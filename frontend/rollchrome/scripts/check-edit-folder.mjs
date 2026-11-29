@@ -201,6 +201,18 @@ try {
       `[${size.width}×${size.height}] second.jpg card caption is "edited", got "${cardData[1].caption}"`
     );
 
+    // Every .thumb-name's bounding box has the same top (±1 px) even when only one card has a caption
+    const nameTops = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[data-testid="thumbnail-item"] .thumb-name')).map(
+        (el) => el.getBoundingClientRect().top,
+      ),
+    );
+    const nameTopDiff = Math.max(...nameTops) - Math.min(...nameTops);
+    assert(
+      nameTops.length === 3 && nameTopDiff <= 1,
+      `[${size.width}×${size.height}] .thumb-name tops align within 1 px (diff ${nameTopDiff.toFixed(2)} px)`
+    );
+
     // 2. Click third.tif: openPreview was called with its path, and its card is is-last-clicked
     const thirdCard = page.locator('[data-filename="third.tif"]');
     await thirdCard.click();

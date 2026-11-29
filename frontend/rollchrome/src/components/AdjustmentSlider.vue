@@ -193,6 +193,7 @@ function resetToDefault() {
   height: 44px;
   font-family: var(--font-body);
   font-size: 16px;
+  font-variant-numeric: tabular-nums;
   padding: var(--space-2) var(--space-2);
   border: var(--border-hair);
   border-radius: var(--radius-none);

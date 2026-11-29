@@ -1377,7 +1377,7 @@ onMounted(async () => {
 
         <!-- Output format settings -->
         <div class="output-box">
-          <span class="box-title mono">Output settings</span>
+          <span class="box-title">Output settings</span>
           <div class="format-toggle" role="radiogroup" aria-label="Output format">
             <label class="format-option">
               <input
@@ -1426,7 +1426,7 @@ onMounted(async () => {
           </div>
 
           <div class="quality-row">
-            <label for="develop-long-edge" class="control-label">Long edge (px)</label>
+            <label for="develop-long-edge" class="control-label">Long edge, px</label>
             <input
               id="develop-long-edge"
               v-model="longEdge"
@@ -1863,8 +1863,19 @@ onMounted(async () => {
 
 .control-label {
   font-family: var(--font-label);
-  font-size: 12px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--text-muted);
+}
+
+.box-title {
+  font-family: var(--font-label);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin: 0;
 }
 
 .control-hint {
@@ -1943,9 +1954,14 @@ onMounted(async () => {
 }
 
 .quality-row label {
-  font-size: 12px;
   color: var(--text-muted);
-  min-width: 60px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.quality-input {
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
 }
 
 .quality-slider {

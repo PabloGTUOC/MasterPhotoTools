@@ -175,7 +175,7 @@ const {
   color: var(--text-heading);
   padding: 0 var(--space-2);
   border-radius: 2px;
-  font-size: 13px;
+  font-size: 16px;
   outline: none;
 }
 

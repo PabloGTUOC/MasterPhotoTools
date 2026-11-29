@@ -181,6 +181,11 @@ try {
       isInsideViewport(statusLineBox, size),
       `[Develop ${size.width}×${size.height}] status-line (${JSON.stringify(statusLineBox)}) not inside viewport`
     );
+    const statusFont = await statusLine.evaluate((el) => getComputedStyle(el).fontFamily);
+    assert(
+      statusFont.replace(/^["']|["']$/g, '').startsWith('Share Tech Mono'),
+      `[Develop ${size.width}×${size.height}] status-line fontFamily is "${statusFont}", expected to start with "Share Tech Mono"`
+    );
 
     // Drawer is open and review-section is inside it, inside the viewport
     const drawer = page.locator('[data-testid="status-details"]');

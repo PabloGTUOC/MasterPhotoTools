@@ -530,9 +530,9 @@ function onGraphKeyDown(event: KeyboardEvent) {
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--color-text-muted, #888888);
-  background: var(--color-surface, #1e1e1e);
-  border: 1px solid var(--color-border, #333333);
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 2px;
   cursor: pointer;
   display: inline-flex;
@@ -542,19 +542,19 @@ function onGraphKeyDown(event: KeyboardEvent) {
 }
 
 .curve-editor__channel-pill:hover:not(:disabled) {
-  color: var(--color-text, #ffffff);
-  border-color: var(--color-text-muted, #888888);
+  color: var(--text);
+  border-color: var(--text-muted);
 }
 
 .curve-editor__channel-pill:focus-visible {
-  outline: 2px solid var(--color-accent, #3b82f6);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 .curve-editor__channel-pill--active {
-  color: var(--color-text, #ffffff);
-  background: var(--color-bg, #121212);
-  border-color: var(--color-accent, #3b82f6);
+  color: var(--text);
+  background: var(--bg);
+  border-color: var(--accent);
   font-weight: 600;
 }
 
@@ -577,8 +577,8 @@ function onGraphKeyDown(event: KeyboardEvent) {
 .curve-editor__graph-container {
   width: 100%;
   aspect-ratio: 1 / 1;
-  background: var(--color-surface, #1e1e1e);
-  border: 1px solid var(--color-border, #333333);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 2px;
   overflow: hidden;
   position: relative;
@@ -592,19 +592,19 @@ function onGraphKeyDown(event: KeyboardEvent) {
 }
 
 .curve-editor__graph:focus-visible {
-  outline: 2px solid var(--color-accent, #3b82f6);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
 /* Grid & Reference lines (strictly no glow) */
 .curve-editor__grid line {
-  stroke: var(--color-border, #333333);
+  stroke: var(--border);
   stroke-width: 1;
   stroke-dasharray: 2 4;
 }
 
 .curve-editor__identity-line {
-  stroke: var(--color-border, #333333);
+  stroke: var(--border);
   stroke-width: 1;
   stroke-dasharray: 4 4;
 }
@@ -617,7 +617,7 @@ function onGraphKeyDown(event: KeyboardEvent) {
 }
 
 .curve-editor__curve--luma {
-  stroke: var(--color-accent, #3b82f6);
+  stroke: var(--accent);
 }
 
 .curve-editor__curve--red {
@@ -648,18 +648,18 @@ function onGraphKeyDown(event: KeyboardEvent) {
 
 .curve-editor__point-ring {
   fill: none;
-  stroke: var(--color-text, #ffffff);
+  stroke: var(--text);
   stroke-width: 1.5;
 }
 
 .curve-editor__point {
-  fill: var(--color-bg, #121212);
+  fill: var(--bg);
   stroke-width: 2;
   transition: transform 0.1s ease;
 }
 
 .curve-editor__point--luma {
-  stroke: var(--color-accent, #3b82f6);
+  stroke: var(--accent);
 }
 
 .curve-editor__point--red {
@@ -675,7 +675,7 @@ function onGraphKeyDown(event: KeyboardEvent) {
 }
 
 .curve-editor__point-group:hover .curve-editor__point {
-  fill: var(--color-text, #ffffff);
+  fill: var(--text);
 }
 
 .curve-editor__point-group:focus-visible {
@@ -683,8 +683,8 @@ function onGraphKeyDown(event: KeyboardEvent) {
 }
 
 .curve-editor__point-group:focus-visible .curve-editor__point {
-  fill: var(--color-text, #ffffff);
-  stroke: var(--color-accent, #3b82f6);
+  fill: var(--text);
+  stroke: var(--accent);
 }
 
 /* Footer readout & reset button */
@@ -693,28 +693,28 @@ function onGraphKeyDown(event: KeyboardEvent) {
   align-items: center;
   justify-content: space-between;
   min-height: 40px;
-  gap: var(--space-sm, 8px);
+  gap: var(--space-2);
 }
 
 .curve-editor__readout {
   display: flex;
   align-items: center;
-  gap: var(--space-sm, 8px);
+  gap: var(--space-2);
   font-size: 13px;
-  font-family: var(--font-mono, monospace);
-  color: var(--color-text-muted, #888888);
+  font-family: var(--font-body);
+  color: var(--text-muted);
 }
 
 .curve-editor__coord {
   padding: 2px 6px;
-  background: var(--color-surface, #1e1e1e);
-  border: 1px solid var(--color-border, #333333);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 2px;
 }
 
 .curve-editor__coord-hint {
   font-size: 12px;
-  color: var(--color-text-muted, #888888);
+  color: var(--text-muted);
 }
 
 .curve-editor__reset-btn {
@@ -722,17 +722,17 @@ function onGraphKeyDown(event: KeyboardEvent) {
   padding: 8px 12px;
   font-family: inherit;
   font-size: 13px;
-  color: var(--color-text-muted, #888888);
+  color: var(--text-muted);
   background: transparent;
-  border: 1px solid var(--color-border, #333333);
+  border: 1px solid var(--border);
   border-radius: 2px;
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .curve-editor__reset-btn:hover:not(:disabled) {
-  color: var(--color-text, #ffffff);
-  border-color: var(--color-text-muted, #888888);
+  color: var(--text);
+  border-color: var(--text-muted);
 }
 
 .curve-editor__reset-btn:disabled {
@@ -741,7 +741,7 @@ function onGraphKeyDown(event: KeyboardEvent) {
 }
 
 .curve-editor__reset-btn:focus-visible {
-  outline: 2px solid var(--color-accent, #3b82f6);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 </style>

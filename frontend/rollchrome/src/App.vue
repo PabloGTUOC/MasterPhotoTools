@@ -169,7 +169,7 @@ nav {
   box-sizing: border-box;
   padding: var(--space-1) 0;
   text-decoration: none;
-  color: var(--text-disabled);
+  color: var(--text-muted);
   /* The active marker is a left border, so the tab never moves as it
      activates — a shifting nav is the fastest way to feel cheap. */
   border-left: 2px solid transparent;
@@ -267,6 +267,9 @@ nav {
   white-space: nowrap;
   display: flex;
   align-items: center;
+  font-family: var(--font-label);
+  font-size: 13px;
+  letter-spacing: 0.04em;
 }
 
 .status-strip__right {

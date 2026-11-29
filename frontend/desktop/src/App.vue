@@ -142,7 +142,7 @@ nav {
   font-size: 13px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--text-disabled);
+  color: var(--text-muted);
   /* The active marker is a left border, so the label never moves as it
      activates — a shifting nav is the fastest way to feel cheap. */
   border-left: 2px solid transparent;
@@ -205,5 +205,9 @@ nav {
   letter-spacing: 0.1em;
   color: var(--text-muted);
   white-space: nowrap;
+}
+.statusbar__right {
+  font-family: var(--font-label);
+  font-size: 13px;
 }
 </style>

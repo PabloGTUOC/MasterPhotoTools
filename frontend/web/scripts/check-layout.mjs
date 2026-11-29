@@ -7,7 +7,7 @@
  * a human to look at.
  */
 import { createServer } from 'node:http';
-import { readFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { chromium } from 'playwright';
 
@@ -49,8 +49,28 @@ const ROUTES = [
   '/split', '/border', '/contact-sheet', '/transform',
 ];
 
-if (!existsSync(DIST)) {
+if (!existsSync(DIST) || !existsSync(join(DIST, 'index.html'))) {
   console.error(`No ${DIST}/ — run \`npm run build\` first.`);
+  process.exit(1);
+}
+
+function newestMtime(dir) {
+  let latest = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      latest = Math.max(latest, newestMtime(p));
+    } else if (entry.isFile()) {
+      latest = Math.max(latest, statSync(p).mtimeMs);
+    }
+  }
+  return latest;
+}
+
+const distMtime = statSync(join(DIST, 'index.html')).mtimeMs;
+const srcMtime = Math.max(newestMtime('src'), newestMtime('../shared/src'));
+if (srcMtime > distMtime) {
+  console.error('dist/ is older than the sources — run `npm run build` first.');
   process.exit(1);
 }
 mkdirSync(OUT, { recursive: true });
@@ -132,6 +152,45 @@ for (const route of ROUTES) {
       documentWidth: document.documentElement.scrollWidth,
       overflowing: overflowing.slice(0, 5),
       small: small.slice(0, 5),
+      chrome: (() => {
+        function parseRgb(str) {
+          const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+          return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+        }
+        function relLum([r, g, b]) {
+          const lin = [r, g, b].map((v) => {
+            const s = v / 255;
+            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+          });
+          return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+        }
+        const bar = document.querySelector('.tabs-wrap');
+        const inactive = document.querySelector('.tabs .tab:not(.router-link-exact-active)');
+        let tabContrast = null;
+        if (bar && inactive) {
+          const bg = parseRgb(getComputedStyle(bar).backgroundColor);
+          const fg = parseRgb(getComputedStyle(inactive).color);
+          if (bg && fg) {
+            const l1 = Math.max(relLum(bg), relLum(fg));
+            const l2 = Math.min(relLum(bg), relLum(fg));
+            tabContrast = (l1 + 0.05) / (l2 + 0.05);
+          }
+        }
+        const topbar = document.querySelector('.topbar');
+        const brandText = document.querySelector('.brand__text');
+        let brandOffset = null;
+        if (topbar && brandText) {
+          const tr = topbar.getBoundingClientRect();
+          const br = brandText.getBoundingClientRect();
+          brandOffset = Math.abs((br.top + br.height / 2) - (tr.top + tr.height / 2));
+        }
+        return {
+          tabContrast,
+          brandOffset,
+          hasLeft: bar?.classList.contains('has-left') ?? false,
+          hasRight: bar?.classList.contains('has-right') ?? false,
+        };
+      })(),
     };
   }, WIDTH);
 
@@ -147,11 +206,39 @@ for (const route of ROUTES) {
   if (report.small.length) {
     failures.push(`${route}: touch target under 40px — ${report.small.join(', ')}`);
   }
+  if (report.chrome.tabContrast === null || report.chrome.tabContrast < 4.5) {
+    failures.push(`${route}: inactive tab contrast is ${report.chrome.tabContrast?.toFixed(2)}, expected >= 4.5`);
+  }
+  if (report.chrome.brandOffset === null || report.chrome.brandOffset > 2) {
+    failures.push(`${route}: brand text vertical offset is ${report.chrome.brandOffset?.toFixed(2)}px, expected <= 2px`);
+  }
+  if (route === '/' && !report.chrome.hasRight) {
+    failures.push(`${route}: at 390px tab bar should show right fade (has-right)`);
+  }
 
   console.log(
     `${route.padEnd(16)} width=${report.documentWidth}px ` +
+      `contrast=${report.chrome.tabContrast?.toFixed(1)} ` +
       `${report.overflowing.length === 0 && report.small.length === 0 ? 'ok' : 'PROBLEM'}`,
   );
+}
+
+// Also verify at 1440×900 on Home and Geotag: no tab bar fade, and save screenshots for UI-13
+await page.setViewportSize({ width: 1440, height: 900 });
+for (const [route, shot] of [['/', 'home-1440.png'], ['/geotag', 'geotag-1440.png']]) {
+  await page.goto(`${base}${route}`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(150);
+  const fades = await page.evaluate(() => {
+    const bar = document.querySelector('.tabs-wrap');
+    return {
+      hasLeft: bar?.classList.contains('has-left') ?? false,
+      hasRight: bar?.classList.contains('has-right') ?? false,
+    };
+  });
+  if (fades.hasLeft || fades.hasRight) {
+    failures.push(`${route} at 1440px: tab bar should have no fade (got ${JSON.stringify(fades)})`);
+  }
+  await page.screenshot({ path: join(OUT, shot), fullPage: true });
 }
 
 await browser.close();

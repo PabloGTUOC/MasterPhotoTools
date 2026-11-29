@@ -102,10 +102,10 @@ const leaf = (p: string) => p.split('/').pop() ?? p;
       </fieldset>
 
       <div v-if="nameFrom === 'fields'" class="prefix-grid">
-        <label class="field"><span>Date</span><input v-model="date" type="text" placeholder="2024-05-01" /></label>
-        <label class="field"><span>Subject</span><input v-model="subject" type="text" placeholder="Lisboa" /></label>
-        <label class="field"><span>Camera</span><input v-model="camera" type="text" placeholder="PENTAX17" /></label>
-        <label class="field"><span>Film</span><input v-model="film" type="text" placeholder="PORTRA400" /></label>
+        <label class="field"><span>Date</span><input v-model="date" type="text" placeholder="e.g. 2024-05-01" /></label>
+        <label class="field"><span>Subject</span><input v-model="subject" type="text" placeholder="e.g. Lisboa" /></label>
+        <label class="field"><span>Camera</span><input v-model="camera" type="text" placeholder="e.g. PENTAX17" /></label>
+        <label class="field"><span>Film</span><input v-model="film" type="text" placeholder="e.g. PORTRA400" /></label>
       </div>
 
       <label class="field">

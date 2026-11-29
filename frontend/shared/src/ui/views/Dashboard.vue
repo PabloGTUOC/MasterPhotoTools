@@ -17,6 +17,7 @@ const reachable = ref<boolean | null>(null);
 const DESCRIBED: Record<string, { name: string; note: string }> = {
   '/dates': { name: 'Dates', note: 'Scan and repair capture dates' },
   '/rename': { name: 'Rename', note: 'Batch rename to a sortable scheme' },
+  '/timeline': { name: 'Timeline', note: 'Where you were, day by day' },
   '/geotag': { name: 'Geotag', note: 'Place photographs from a GPS track' },
   '/tiff-to-jpeg': { name: 'TIFF to JPEG', note: 'Convert scanner output' },
   '/split': { name: 'Half-frame split', note: 'Separate two-up film scans' },

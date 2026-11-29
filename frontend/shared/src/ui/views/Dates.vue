@@ -182,7 +182,7 @@ function stamp(value: string | null): string {
       <PathListField
         v-model="paths"
         label="Paths, one per line"
-        placeholder="/mnt/photos/2024/roll-01.jpg"
+        placeholder="e.g. /mnt/photos/2024/roll-01.jpg"
         :roots="roots"
         :roots-error="rootsError"
         :list="list"
@@ -198,13 +198,13 @@ function stamp(value: string | null): string {
 
       <label v-if="mode === 'Manual'" class="field">
         <span>Date</span>
-        <input v-model="manualDate" type="text" placeholder="2024-05-01T12:00:00" />
+        <input v-model="manualDate" type="text" placeholder="e.g. 2024-05-01T12:00:00" />
         <small class="muted">Date and time, as 2024-05-01T12:00:00. Seconds may be left out.</small>
       </label>
 
       <label v-if="mode === 'Shift'" class="field">
         <span>Delta</span>
-        <input v-model="shiftDelta" type="text" placeholder="+5:0:0 0:0:0" />
+        <input v-model="shiftDelta" type="text" placeholder="e.g. +5:0:0 0:0:0" />
         <small class="muted">Years:months:days hours:minutes:seconds, signed.</small>
       </label>
 

@@ -85,15 +85,15 @@ async function apply() {
       <PathField
         v-model="outDir"
         label="Output directory"
-        placeholder="/mnt/photos/out"
+        placeholder="e.g. /mnt/photos/out"
         :roots="roots"
         :roots-error="rootsError"
         :list="list"
       />
 
       <div class="options">
-        <label class="field"><span>Rotate (degrees)</span><input v-model="rotate" type="text" inputmode="numeric" placeholder="0" /></label>
-        <label class="field"><span>Max long edge (px)</span><input v-model="maxLongEdge" type="text" inputmode="numeric" placeholder="2048" /></label>
+        <label class="field"><span>Rotate (degrees)</span><input v-model="rotate" type="text" inputmode="numeric" placeholder="0 (no rotation)" /></label>
+        <label class="field"><span>Max long edge (px)</span><input v-model="maxLongEdge" type="text" inputmode="numeric" placeholder="2048 px" /></label>
         <label class="field">
           <span>Format</span>
           <select v-model="format">

@@ -72,7 +72,7 @@ async function apply() {
       <PathField
         v-model="outPath"
         label="Output file"
-        placeholder="/mnt/photos/contact.jpg"
+        placeholder="e.g. /mnt/photos/contact.jpg"
         hint="Choosing a folder keeps the file name."
         keep-file-name
         file-name-fallback="contact.jpg"

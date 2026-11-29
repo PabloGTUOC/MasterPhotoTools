@@ -117,7 +117,118 @@ review does that.
 
 ## Report
 
-*Written by the implementer.*
+### Changes (file by file)
+
+- [`crates/rollchrome-core/src/media/develop/apple.rs`](../../crates/rollchrome-core/src/media/develop/apple.rs):
+  - Added `develop_apple_linear(raw, options) -> Result<LinearProPhoto, Error>`: opens `CIRAWFilter`, resets orientation to sensor orientation (`1`) while carrying EXIF orientation in `LinearProPhoto.orientation`, sets `boostAmount(0.0)` and `boostShadowAmount(0.0)` (when supported), renders 32-bit float into `kCGColorSpaceExtendedLinearSRGB` (`kCIFormatRGBAf`) keeping values above `1.0`, and converts to linear ProPhoto via `colour::srgb_to_prophoto_matrix`.
+  - Added `apple_s_linear_picture_has_the_file_s_size` and `apple_s_linear_picture_is_scene_referred`.
+- [`crates/rollchrome-core/examples/look_sources.rs`](../../crates/rollchrome-core/examples/look_sources.rs) & [`crates/rollchrome-core/Cargo.toml`](../../crates/rollchrome-core/Cargo.toml):
+  - Added macOS example (`required-features = ["apple-raw", "film"]`) developing all 12 `builtin:*` and 18 `film:*` looks (grain off, 1920 px long edge) from both sources (A: Rollchrome `develop_neutral_linear`; B: Apple `develop_apple_linear`), writing `<out>/<look>/<stem>_{A,B}.jpg` and 4-up upright comparison sheets `<out>/sheets/<look>.jpg`, and printing source-difference and per-look metrics.
+- [`frontend/rollchrome/src/views/Develop.vue`](../../frontend/rollchrome/src/views/Develop.vue) & [`frontend/rollchrome/scripts/check-develop.mjs`](../../frontend/rollchrome/scripts/check-develop.mjs):
+  - Updated `lookDisplayName` to return `"Neutral (Apple)"` for `null` / `"neutral"` and `"Neutral (Rollchrome)"` for `"neutral-rollchrome"`.
+  - Updated existing unassigned-caption checks (`197`, `561`, `1006`) and added check 36 asserting `"Neutral (Apple)"` and `"Neutral (Rollchrome)"` filmstrip captions.
+- [`CLAUDE.md`](../../CLAUDE.md) & [`docs/rollchrome/apple-raw-plan.md`](../rollchrome/apple-raw-plan.md):
+  - Updated **Gates** counts (`1247`, `558`) and marked AR-3 done in the plan table.
+
+### Deviations & Notes
+
+- None. All 30 looks were run (no cut to 12+6 was needed).
+
+### Run Times & Projection
+
+- Initial 2-look timing probe (`--looks fujifilm-classic-chrome,kodak_portra_400` on 20 RW2s):
+  - Source decode (A + B, 20 files): `29.02 s`
+  - `builtin:fujifilm-classic-chrome`: `7.57 s`
+  - `film:kodak_portra_400`: `22.16 s`
+  - Projected total for 30 looks: `29.02 + 12 * 7.57 + 18 * 22.16 = 518.74 s` (~8.6 min, under the 20-minute limit).
+- Full 30-look run (`target/ar3 --long-edge 1920 ~/Desktop/Revelar/IN/*.RW2`):
+  - Source decode (20 files): `18.70 s`
+  - 12 built-in looks: `7.06 s–8.03 s` each (`89.55 s` total)
+  - 18 film looks: `20.10 s–22.96 s` each (`385.33 s` total)
+  - Total wall time: `493.58 s` (~8.2 min).
+
+### Source Difference & 30-Look Measurement Table (`~/Desktop/Revelar/IN`, 20 RW2s, 1920 px)
+
+```text
+sources (20 files, 18.70s): linear B-A mean_EV=-0.237, chroma_ratio_B/A=0.913 (244016640 px)
+look                                time_s  dR/255  dG/255  dB/255   ev_B-A chroma_B/A
+builtin:fujifilm-classic-chrome      7.44s   10.95   11.17   11.02   -0.275     1.069
+builtin:fujifilm-eterna              7.45s   10.23   10.53   10.79   -0.257     1.074
+builtin:fujifilm-pro-neg-high        7.15s   10.83   11.27   11.53   -0.274     1.078
+builtin:fujifilm-pro-neg-std         8.00s   10.53   10.85   11.25   -0.263     1.082
+builtin:fujifilm-provia              7.51s   10.74   11.21   11.41   -0.271     1.069
+builtin:ricoh-bleach-bypass          7.49s   10.85   11.31   11.32   -0.286     1.023
+builtin:ricoh-negative-film          8.03s    9.12    9.40    9.08   -0.290     1.008
+builtin:ricoh-positive-film          7.06s    9.04    9.16    8.73   -0.344     0.998
+builtin:ricoh-retro                  7.07s    8.35    8.07    6.88   -0.239     1.050
+builtin:ricoh-standard               7.13s    8.85    8.88    8.58   -0.292     1.024
+builtin:ricoh-vivid                  7.20s    9.16    9.34    8.96   -0.308     1.026
+builtin:ricoh-cross-processing       7.62s   12.03   11.32    8.55   -0.316     1.030
+film:kodak_portra_160               22.26s    4.55    4.08    4.22   -0.073     1.044
+film:kodak_portra_400               21.66s    4.56    4.12    4.22   -0.074     1.040
+film:kodak_portra_800               22.27s    4.55    4.05    4.05   -0.075     1.037
+film:kodak_ektar_100                22.06s    4.68    4.22    4.20   -0.074     1.032
+film:kodak_gold_200                 21.50s    4.57    4.12    4.11   -0.074     1.029
+film:kodak_ultramax_400             21.39s    4.57    4.11    4.07   -0.076     1.035
+film:kodak_ektachrome_100           20.14s    4.82    4.29    4.27   -0.079     1.045
+film:kodak_kodachrome_64            20.33s    4.69    4.36    4.19   -0.078     1.039
+film:kodak_vision3_50d              21.17s    4.83    4.24    4.22   -0.082     1.043
+film:kodak_vision3_200t             20.85s    2.90    3.94    4.81   -0.076     0.984
+film:kodak_vision3_250d             21.06s    4.81    4.12    4.10   -0.080     1.041
+film:kodak_vision3_500t             20.90s    2.82    3.90    4.73   -0.076     0.980
+film:kodak_verita_200d              21.15s    4.70    4.04    4.21   -0.079     1.044
+film:fujifilm_c200                  22.38s    5.18    4.83    4.09   -0.085     1.033
+film:fujifilm_pro_400h              21.49s    4.82    4.33    3.99   -0.080     1.046
+film:fujifilm_xtra_400              22.96s    5.26    5.21    4.25   -0.090     1.031
+film:fujifilm_provia_100f           20.10s    4.90    4.44    4.44   -0.081     1.033
+film:fujifilm_velvia_100            21.38s    5.45    5.03    4.59   -0.084     1.031
+```
+
+### Side-by-Side Sheets (30 files under `target/ar3/sheets/`)
+
+- `target/ar3/sheets/builtin-fujifilm-classic-chrome.jpg` (visually verified)
+- `target/ar3/sheets/builtin-fujifilm-eterna.jpg`
+- `target/ar3/sheets/builtin-fujifilm-pro-neg-high.jpg`
+- `target/ar3/sheets/builtin-fujifilm-pro-neg-std.jpg`
+- `target/ar3/sheets/builtin-fujifilm-provia.jpg`
+- `target/ar3/sheets/builtin-ricoh-bleach-bypass.jpg`
+- `target/ar3/sheets/builtin-ricoh-cross-processing.jpg`
+- `target/ar3/sheets/builtin-ricoh-negative-film.jpg`
+- `target/ar3/sheets/builtin-ricoh-positive-film.jpg`
+- `target/ar3/sheets/builtin-ricoh-retro.jpg`
+- `target/ar3/sheets/builtin-ricoh-standard.jpg`
+- `target/ar3/sheets/builtin-ricoh-vivid.jpg`
+- `target/ar3/sheets/film-fujifilm_c200.jpg`
+- `target/ar3/sheets/film-fujifilm_pro_400h.jpg`
+- `target/ar3/sheets/film-fujifilm_provia_100f.jpg`
+- `target/ar3/sheets/film-fujifilm_velvia_100.jpg`
+- `target/ar3/sheets/film-fujifilm_xtra_400.jpg`
+- `target/ar3/sheets/film-kodak_ektachrome_100.jpg`
+- `target/ar3/sheets/film-kodak_ektar_100.jpg`
+- `target/ar3/sheets/film-kodak_gold_200.jpg`
+- `target/ar3/sheets/film-kodak_kodachrome_64.jpg`
+- `target/ar3/sheets/film-kodak_portra_160.jpg`
+- `target/ar3/sheets/film-kodak_portra_400.jpg`
+- `target/ar3/sheets/film-kodak_portra_800.jpg`
+- `target/ar3/sheets/film-kodak_ultramax_400.jpg`
+- `target/ar3/sheets/film-kodak_verita_200d.jpg`
+- `target/ar3/sheets/film-kodak_vision3_200t.jpg`
+- `target/ar3/sheets/film-kodak_vision3_250d.jpg`
+- `target/ar3/sheets/film-kodak_vision3_500t.jpg`
+- `target/ar3/sheets/film-kodak_vision3_50d.jpg`
+
+### Gate Outputs (Before → After)
+
+- `cargo fmt --all --check`: exited 0
+- `cargo clippy --workspace --all-targets -- -D warnings`: exited 0
+- `cargo clippy -p rollchrome-core --features apple-raw,film --all-targets -- -D warnings`: exited 0
+- `cargo test --workspace`: `1245 → 1247 passed, 5 ignored`
+- `cargo test -p rollchrome-core --features apple-raw`: `556 → 558 passed`
+- `cargo test -p rollchrome-core --features film`: `574 → 574 passed, 3 ignored`
+- `npm --prefix frontend/shared run build`: exited 0 (`tsc`)
+- `npm --prefix frontend/rollchrome run typecheck`: exited 0 (`vue-tsc --build --force`)
+- `npm --prefix frontend/rollchrome run build`: exited 0 (`vite build`, `built in 725ms`)
+- `npm --prefix frontend/rollchrome run check:develop`: `35 → 36 checks verified successfully`
 
 ---
 

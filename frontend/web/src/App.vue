@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { sharedToolLinks } from '@ui/routes';
 import { refreshRoots } from '@ui/useRoots';
 import { authReady, initAuth, isConfigured, signIn, signOutOfPhotoTools, user } from './auth';
@@ -46,20 +47,51 @@ const who = computed(() => {
   return user.value?.email?.split('@')[0]?.toUpperCase() ?? 'ANONYMOUS';
 });
 
+const route = useRoute();
+const tabsRef = ref<HTMLElement | null>(null);
+const canScrollLeft = ref(false);
+const canScrollRight = ref(false);
+
+function updateTabFades() {
+  const el = tabsRef.value;
+  if (!el) return;
+  canScrollLeft.value = el.scrollLeft > 1;
+  canScrollRight.value = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+}
+
+function scrollActiveTab() {
+  void nextTick(() => {
+    const el = tabsRef.value;
+    if (!el) return;
+    const active = el.querySelector<HTMLElement>('.router-link-exact-active');
+    active?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    updateTabFades();
+  });
+}
+
+watch(() => route.path, scrollActiveTab);
+
 onMounted(() => {
   initAuth();
   tick();
   ticking = window.setInterval(tick, 1000);
+  scrollActiveTab();
+  window.addEventListener('resize', updateTabFades);
 });
-onUnmounted(() => window.clearInterval(ticking));
+onUnmounted(() => {
+  window.clearInterval(ticking);
+  window.removeEventListener('resize', updateTabFades);
+});
 </script>
 
 <template>
   <div class="shell crt-boot">
     <header class="topbar">
       <RouterLink to="/" class="brand">
-        <span class="brand__name">PHOTOTOOLS</span>
-        <span class="brand__sub">// ARCHIVE</span>
+        <span class="brand__text">
+          <span class="brand__name">PHOTOTOOLS</span>
+          <span class="brand__sub">// ARCHIVE</span>
+        </span>
       </RouterLink>
 
       <div class="session">
@@ -75,11 +107,13 @@ onUnmounted(() => window.clearInterval(ticking));
       </div>
     </header>
 
-    <nav class="tabs" aria-label="Tools">
-      <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="tab">
-        <span v-if="link.step" class="tab__step">{{ link.step }}</span>{{ link.label }}
-      </RouterLink>
-    </nav>
+    <div class="tabs-wrap" :class="{ 'has-left': canScrollLeft, 'has-right': canScrollRight }">
+      <nav ref="tabsRef" class="tabs" aria-label="Tools" @scroll="updateTabFades">
+        <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="tab">
+          <span v-if="link.step" class="tab__step">{{ link.step }}</span>{{ link.label }}
+        </RouterLink>
+      </nav>
+    </div>
 
     <main class="content">
       <div v-if="authReady && !isConfigured" class="notice">
@@ -137,10 +171,14 @@ onUnmounted(() => window.clearInterval(ticking));
 
 .brand {
   display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-2);
+  align-items: center;
   min-height: 44px;
   text-decoration: none;
+}
+.brand__text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
 }
 .brand__name {
   font-family: var(--font-ui);
@@ -174,6 +212,37 @@ onUnmounted(() => window.clearInterval(ticking));
 
 /* --- tabs (§5.1): terminal mode selectors -------------------------------- */
 
+.tabs-wrap {
+  position: relative;
+  border-bottom: var(--border-hair);
+  background: var(--bg-elevated);
+}
+.tabs-wrap::before,
+.tabs-wrap::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.tabs-wrap::before {
+  left: 0;
+  background: linear-gradient(to right, var(--bg-elevated), transparent);
+}
+.tabs-wrap::after {
+  right: 0;
+  background: linear-gradient(to left, var(--bg-elevated), transparent);
+}
+.tabs-wrap.has-left::before {
+  opacity: 1;
+}
+.tabs-wrap.has-right::after {
+  opacity: 1;
+}
+
 .tabs {
   display: flex;
   gap: var(--space-4);
@@ -181,8 +250,6 @@ onUnmounted(() => window.clearInterval(ticking));
      below the fold. A scroller keeps the terminal row intact (§7). */
   overflow-x: auto;
   padding: 0 var(--space-4);
-  border-bottom: var(--border-hair);
-  background: var(--bg-elevated);
   scrollbar-width: none;
 }
 .tabs::-webkit-scrollbar {
@@ -201,7 +268,7 @@ onUnmounted(() => window.clearInterval(ticking));
   text-transform: uppercase;
   text-decoration: none;
   white-space: nowrap;
-  color: var(--text-disabled);
+  color: var(--text-muted);
   border-bottom: 2px solid transparent;
   transition: color var(--dur-fast) var(--ease);
 }
@@ -269,9 +336,13 @@ onUnmounted(() => window.clearInterval(ticking));
   white-space: nowrap;
 }
 .statusbar__zone {
+  font-family: var(--font-label);
+  font-size: 13px;
   color: var(--accent-warm);
 }
 .statusbar__right {
+  font-family: var(--font-label);
+  font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
 }

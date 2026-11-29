@@ -49,9 +49,9 @@ const history = ref<{ id: string; conflicts: RecordedConflict[] } | null>(null);
  * writes to photographs reads as though writing had failed.
  */
 const note = ref<string | null>(null);
-const noteTone = ref<'ok' | 'warn'>('ok');
+const noteTone = ref<'ok' | 'warn' | 'error'>('ok');
 
-function say(message: string, tone: 'ok' | 'warn' = 'ok') {
+function say(message: string, tone: 'ok' | 'warn' | 'error' = 'ok') {
   note.value = message;
   noteTone.value = tone;
 }
@@ -147,7 +147,7 @@ async function loadTracks() {
   } catch (e) {
     say(
       `Could not read the track library: ${e instanceof Error ? e.message : String(e)}`,
-      'warn',
+      'error',
     );
   }
 }
@@ -376,7 +376,7 @@ const suggestionLine = computed(() => {
       <PathListField
         v-model="paths"
         label="Photographs — folders or files, one per line"
-        placeholder="/mnt/photos/2026/berlin"
+        placeholder="e.g. /mnt/photos/2026/berlin"
         :roots="roots"
         :roots-error="rootsError"
         :list="list"
@@ -443,7 +443,7 @@ const suggestionLine = computed(() => {
         <legend>The camera's clock</legend>
         <label class="field">
           <span>UTC offset</span>
-          <input v-model="offset" type="text" placeholder="+02:00" inputmode="text" />
+          <input v-model="offset" type="text" placeholder="e.g. +02:00" inputmode="text" />
           <small class="muted">
             EXIF records local time with no zone, so this is what turns a capture time into a
             moment. A file that recorded its own offset uses that instead. Leave it empty and any
@@ -586,6 +586,9 @@ const suggestionLine = computed(() => {
 }
 .note[data-tone='warn'] {
   color: var(--accent-warm);
+}
+.note[data-tone='error'] {
+  color: var(--danger);
 }
 .suggestion {
   display: flex;

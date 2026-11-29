@@ -224,7 +224,7 @@ function confirm() {
       <PathField
         v-model="outDir"
         label="Output directory"
-        placeholder="/mnt/photos/out"
+        placeholder="e.g. /mnt/photos/out"
         :roots="roots"
         :roots-error="rootsError"
         :list="list"

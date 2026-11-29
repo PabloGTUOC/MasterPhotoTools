@@ -340,26 +340,26 @@ function sourceWord(source: SourcedPoint['source']): string {
       <div class="row">
         <label class="field">
           <span>Place</span>
-          <input v-model="placeName" type="text" placeholder="Alexanderplatz" />
+          <input v-model="placeName" type="text" placeholder="e.g. Alexanderplatz" />
         </label>
         <label class="field">
           <span>Latitude</span>
-          <input v-model="lat" type="text" inputmode="decimal" placeholder="52.521918" />
+          <input v-model="lat" type="text" inputmode="decimal" placeholder="e.g. 52.521918" />
         </label>
         <label class="field">
           <span>Longitude</span>
-          <input v-model="lon" type="text" inputmode="decimal" placeholder="13.413215" />
+          <input v-model="lon" type="text" inputmode="decimal" placeholder="e.g. 13.413215" />
         </label>
       </div>
 
       <div class="row">
         <label class="field">
           <span>From</span>
-          <input v-model="fromTime" type="text" placeholder="14:00" />
+          <input v-model="fromTime" type="text" placeholder="e.g. 14:00" />
         </label>
         <label class="field">
           <span>To</span>
-          <input v-model="toTime" type="text" placeholder="18:00" />
+          <input v-model="toTime" type="text" placeholder="e.g. 18:00" />
           <small class="muted">The same time twice is one instant.</small>
         </label>
       </div>
@@ -374,7 +374,7 @@ function sourceWord(source: SourcedPoint['source']): string {
         <PathField
           v-model="exportPath"
           label="Write to"
-          placeholder="/library/tracks/2013-05-01.gpx"
+          placeholder="e.g. /library/tracks/2013-05-01.gpx"
           :roots="roots"
           :roots-error="rootsError"
           :list="list"

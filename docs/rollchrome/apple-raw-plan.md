@@ -29,8 +29,9 @@ neutral is then Apple's by construction, not by approximation.
 - **Develop's controls map onto Apple's.** Exposure → `exposure`; noise reduction → `luminanceNoiseReductionAmount`
   (and colour NR); capture sharpening → `sharpnessAmount`; lens correction → `isLensCorrectionEnabled`. The
   defaults are Apple's defaults, which is what Quick Look and Photomator show.
-- **Rollchrome's own developer stays** as the fallback for a RAW Core Image cannot open (a camera newer than the
-  installed macOS), for builds on other systems, and for CI, which runs on Linux.
+- **Both neutrals can be chosen** (the owner, 2026-11-29). Develop offers "Neutral (Apple)", the default, and
+  "Neutral (Rollchrome)", today's. Rollchrome's is also the fallback for a RAW Core Image cannot open (a camera
+  newer than the installed macOS), for builds on other systems, and for CI, which runs on Linux.
 
 ## What it costs
 
@@ -52,13 +53,11 @@ neutral is then Apple's by construction, not by approximation.
 |---|---|---|
 | **AR-0** | **Spike.** A Rust example that develops one RW2 through `CIRAWFilter` with default options and writes a 16-bit TIFF; confirm the bindings expose `CIRAWFilter` and its options, measure it against `sips`' rendering of the same file (`measure_neutral.py`), and time it against Develop today. Not merged; it decides whether AR-1 is written as planned. | Architect |
 | **AR-1** | **The Apple path in `rollchrome-core`.** `media::develop::apple`, behind feature `apple-raw` and `cfg(target_os = "macos")`: a RAW's bytes and Develop's options in, linear ProPhoto out at the stage `apply_neutral` hands on today, so everything after it is unchanged. Fallback to the existing path when Core Image refuses a file, reported as a warning. | agy |
-| **AR-2** | **Wire it in.** Develop, the preview, Edit's RAW opening, Batch and the CLI use it on macOS. Acceptance against `sips` on the owner's 20 RW2s (and the XZ-1 and D610 files used before): mean difference ≤ 1/255 per channel, no file worse than 2/255. `check:develop` within its timing budgets. | agy |
+| **AR-2** | **Wire it in.** A choice of neutral in Develop, Apple's by default and Rollchrome's beside it, carried in the sidecar. Develop, the preview, Edit's RAW opening, Batch and the CLI use it on macOS. Acceptance against `sips` on the owner's 20 RW2s (and the XZ-1 and D610 files used before): mean difference ≤ 1/255 per channel, no file worse than 2/255. `check:develop` within its timing budgets. | agy |
 | **AR-3** | **The looks on the new neutral.** Re-measure the built-in looks and film LUTs on the Apple neutral against their DV-6 references; refit only if they moved. | agy, architect measures |
 
-## Questions for the owner
+## The owner's decisions (2026-11-29)
 
-1. **Keep Rollchrome's own neutral as a choice in Develop**, or only as the silent fallback? It can be offered
-   as "Neutral (Rollchrome)" beside "Neutral (Apple)".
-2. **Quick Look as the reference.** Quick Look may show the camera's embedded JPEG rather than Core Image's
-   development for some files. The plan matches Core Image (Photomator, Preview, `sips`). If Quick Look ever
-   differs from Photomator for the same file, Photomator is the target.
+1. **AR-0 goes ahead.**
+2. **Both neutrals are offered in Develop**, Apple's by default.
+3. Quick Look and Photomator: **Photomator is the target** where they differ.

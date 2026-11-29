@@ -1,6 +1,6 @@
 # Rescope — PhotoTools manages, Rollchrome develops
 
-> **Planned 2026-11-13. DV-7, DV-8, RS-3, DV-6 (2026-11-13), RS-1, RS-2, RS-4, DV-9, DV-10, DV-11 and DV-12 (2026-11-14) done; DV-13 (2026-11-15) done; DV-14 (2026-11-18) done; DV-15, DV-16 and DV-17 (2026-11-23) done; DV-18 (2026-11-29) briefed; the interface review's UI steps follow ([ui-review](rollchrome/ui-review.md)). Every step of the rescope is built; what remains is the owner's manual checks.** Steps have stable ids, `RS-1` onwards for PhotoTools and
+> **Planned 2026-11-13. DV-7, DV-8, RS-3, DV-6 (2026-11-13), RS-1, RS-2, RS-4, DV-9, DV-10, DV-11 and DV-12 (2026-11-14) done; DV-13 (2026-11-15) done; DV-14 (2026-11-18) done; DV-15, DV-16 and DV-17 (2026-11-23) done; DV-18 (2026-11-29) done; the interface review's UI steps follow ([ui-review](rollchrome/ui-review.md)). Every step of the rescope is built; what remains is the owner's manual checks.** Steps have stable ids, `RS-1` onwards for PhotoTools and
 > `DV-6` onwards for Develop, like the other plans.
 
 ## Why
@@ -263,6 +263,10 @@ and a fitted matrix restores the reds. [Brief](briefs/DV-18.md).
 
 **Acceptance:** clipping within Apple's + max(0.5, 15%) on all 20 of the owner's files, brightness RMS
 ≤ 0.08 EV, red chroma median ≥ 0.97 of Apple's, grey within 0.015.
+
+**Done 2026-11-29.** Clipping as Apple's on all 20 files without the matrix (P1100560 12.5% → 1.3% with it),
+brightness RMS 0.046, red chroma median 1.01. The owner accepted two misses: near-greys 2–4% cooler on five
+files, and P1100550's reds at 0.83 (Review 3).
 
 ## Order
 

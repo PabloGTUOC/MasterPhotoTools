@@ -5,6 +5,13 @@
 
 use rayon::prelude::*;
 
+/// Range of a pixel's largest pre-gain channel over which [`NeutralCalibration::taper`] fades out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Taper {
+    pub start: f32,
+    pub end: f32,
+}
+
 /// Neutral development calibration parameters.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NeutralCalibration {
@@ -15,6 +22,11 @@ pub struct NeutralCalibration {
     /// so nothing new clips. For a camera whose highlights Apple renders brighter than the standard curve
     /// does, where more exposure would also lift shadows that already match.
     pub highlight_ev: f32,
+    /// Where the calibration's lift fades out, as values of the larger of a pixel's pre-gain ProPhoto
+    /// channel and its linear sRGB channel: full lift up to `start`, none from `end` up. Checking sRGB
+    /// too keeps saturated reds — which reach near-white in sRGB long before they do in ProPhoto —
+    /// from being lifted past clip. `None` lifts every tone alike.
+    pub taper: Option<Taper>,
 }
 
 impl Default for NeutralCalibration {
@@ -23,6 +35,7 @@ impl Default for NeutralCalibration {
             exposure_ev: 0.0,
             colour: None,
             highlight_ev: 0.0,
+            taper: None,
         }
     }
 }
@@ -33,6 +46,14 @@ const XZ1_COLOUR_MATRIX: [[f32; 3]; 3] = [
     [1.20827, -0.16165, -0.04661],
     [0.09254, 0.90609, 0.00137],
     [-0.03717, 0.06336, 0.97382],
+];
+
+// Fitted to Apple's rendering of the owner's 18 LX100 RW2s (excluding P1100539 and P1100560)
+// in pre-curve linear ProPhoto at +0.20 EV (86,242 flat blocks below 0.425). Rows sum to 1.
+const LX100_COLOUR_MATRIX: [[f32; 3]; 3] = [
+    [1.05033, -0.08638, 0.03606],
+    [-0.03967, 1.06805, -0.02838],
+    [-0.00810, -0.12123, 1.12933],
 ];
 
 /// Returns the neutral calibration for a given camera make and model.
@@ -52,12 +73,14 @@ pub fn calibration_for(make: &str, model: &str) -> NeutralCalibration {
                 exposure_ev: 0.0,
                 colour: Some(XZ1_COLOUR_MATRIX),
                 highlight_ev: 0.0,
+                taper: None,
             }
         } else {
             NeutralCalibration {
                 exposure_ev: 0.0,
                 colour: None,
                 highlight_ev: 0.0,
+                taper: None,
             }
         }
     } else if make_lower.contains("nikon") {
@@ -65,26 +88,31 @@ pub fn calibration_for(make: &str, model: &str) -> NeutralCalibration {
             exposure_ev: 0.6,
             colour: None,
             highlight_ev: 0.0,
+            taper: None,
         }
     } else if make_lower.contains("fujifilm") {
         NeutralCalibration {
             exposure_ev: 1.2,
             colour: None,
             highlight_ev: 0.0,
+            taper: None,
         }
     } else if make_lower.contains("panasonic") && is_lx100(model) {
-        // Fitted to Apple's rendering (`sips`) of the owner's five LX100 RW2s from 2026-11-22, by tone
-        // level on pixel-matched images. Exposure alone left the shadows matching and the upper tones
-        // 0.02–0.03 short in every file; +0.2 EV with a +0.1 EV highlight lift is the best of a grid
-        // (exposure 0.15–0.2, lift 0–0.2): RMS 0.0068 on the four files that line up with Apple's,
-        // against 0.0128 with exposure alone, mean within 0.01 EV. P1100539 (14.9 mm, f/11) renders
-        // brighter than Apple's throughout and does not line up pixel for pixel; it was not used to
-        // choose. Colour is within 1% per channel of Apple's without a matrix. Only the LX100: another
-        // Panasonic's baseline is unknown.
+        // Fitted to Apple's rendering (`sips`) of the owner's 20 LX100 RW2s (DV-18):
+        // - `LX100_COLOUR_MATRIX` fitted on the 18 training files (excluding P1100539 and P1100560)
+        //   at +0.20 EV over 86,242 flat blocks below 0.425; median redC 0.92 -> 1.01.
+        // - `+0.20 EV`, `+0.10 EV` highlight lift, and `Taper { start: 0.425, end: 0.85 }` chosen
+        //   from the 144-point `--colour none` grid (all 20 files pass clipping) and confirmed
+        //   with the matrix (18-file hiEV/midEV RMS 0.04602; P1100558/P1100560 reported for
+        //   intense reds). Only the LX100: another Panasonic's baseline is unknown.
         NeutralCalibration {
             exposure_ev: 0.2,
-            colour: None,
+            colour: Some(LX100_COLOUR_MATRIX),
             highlight_ev: 0.1,
+            taper: Some(Taper {
+                start: 0.425,
+                end: 0.85,
+            }),
         }
     } else {
         NeutralCalibration::default()
@@ -182,12 +210,13 @@ fn lift_gain(table: &[f32], v: f32) -> f32 {
     table[i] * (1.0 - f) + table[i + 1] * f
 }
 
-/// Applies exposure adjustment, colour correction matrix and highlight lift to linear ProPhoto pixels,
-/// before the standard tone curve.
+/// Applies colour correction matrix, exposure adjustment, highlight lift and optional highlight taper
+/// to linear ProPhoto pixels, before the standard tone curve.
 ///
-/// Multiplies by 2^exposure_ev, applies the 3x3 colour matrix if present, clamps negative values to
-/// zero, then lifts the upper tones by a gain taken from each pixel's luminance. Operates in parallel via
-/// Rayon.
+/// Applies the 3x3 colour matrix if present, clamps negative values to zero, computes the total gain
+/// `G` (`2^exposure_ev` times the highlight-lift gain for the exposure-scaled luminance), and if
+/// `taper` is `Some`, fades the extra gain `(G - 1)` smoothly to zero between `start` and `end` of
+/// the pre-gain largest channel. Operates in parallel via Rayon.
 pub fn apply_neutral(pixels: &mut [[f32; 3]], cal: &NeutralCalibration) {
     if cal.exposure_ev == 0.0 && cal.colour.is_none() && cal.highlight_ev == 0.0 {
         return;
@@ -195,10 +224,10 @@ pub fn apply_neutral(pixels: &mut [[f32; 3]], cal: &NeutralCalibration) {
     let exp_scale = 2.0f32.powf(cal.exposure_ev);
     let matrix = cal.colour;
     let lift = (cal.highlight_ev != 0.0).then(|| lift_table(cal.highlight_ev));
+    let taper = cal.taper;
+    let srgb_m = taper.map(|_| super::colour::prophoto_to_srgb_matrix());
     pixels.par_iter_mut().for_each(|p| {
-        let mut r = p[0] * exp_scale;
-        let mut g = p[1] * exp_scale;
-        let mut b = p[2] * exp_scale;
+        let (mut r, mut g, mut b) = (p[0], p[1], p[2]);
         if let Some(m) = matrix {
             let nr = m[0][0] * r + m[0][1] * g + m[0][2] * b;
             let ng = m[1][0] * r + m[1][1] * g + m[1][2] * b;
@@ -207,18 +236,40 @@ pub fn apply_neutral(pixels: &mut [[f32; 3]], cal: &NeutralCalibration) {
             g = ng;
             b = nb;
         }
-        p[0] = r.max(0.0);
-        p[1] = g.max(0.0);
-        p[2] = b.max(0.0);
-        if let Some(table) = &lift {
+        let q = [r.max(0.0), g.max(0.0), b.max(0.0)];
+        let total_gain = if let Some(table) = &lift {
             // One gain per pixel, from its luminance: lifting each channel by its own gain raised
             // highlight saturation 6–9% above Apple's on the LX100 files, where it had matched.
-            let y = PROPHOTO_Y[0] * p[0] + PROPHOTO_Y[1] * p[1] + PROPHOTO_Y[2] * p[2];
-            let g = lift_gain(table, y);
-            for c in p.iter_mut() {
-                *c *= g;
-            }
-        }
+            let y = PROPHOTO_Y[0] * (q[0] * exp_scale)
+                + PROPHOTO_Y[1] * (q[1] * exp_scale)
+                + PROPHOTO_Y[2] * (q[2] * exp_scale);
+            exp_scale * lift_gain(table, y)
+        } else {
+            exp_scale
+        };
+        let gain = if let (Some(t), Some(sm)) = (taper, srgb_m) {
+            // Measure near-white in both ProPhoto and linear sRGB: a saturated red is near white
+            // in sRGB long before it is in ProPhoto, because ProPhoto -> sRGB roughly doubles red.
+            // Both measures scale linearly with `q`, so the monotonicity bound holds unchanged.
+            let sr = sm[0][0] * q[0] + sm[0][1] * q[1] + sm[0][2] * q[2];
+            let sg = sm[1][0] * q[0] + sm[1][1] * q[1] + sm[1][2] * q[2];
+            let sb = sm[2][0] * q[0] + sm[2][1] * q[1] + sm[2][2] * q[2];
+            let m = q[0].max(q[1]).max(q[2]).max(sr.max(sg).max(sb));
+            let w = if m <= t.start {
+                1.0
+            } else if m >= t.end {
+                0.0
+            } else {
+                let u = (m - t.start) / (t.end - t.start);
+                1.0 - u * u * (3.0 - 2.0 * u)
+            };
+            1.0 + (total_gain - 1.0) * w
+        } else {
+            total_gain
+        };
+        p[0] = q[0] * gain;
+        p[1] = q[1] * gain;
+        p[2] = q[2] * gain;
     });
 }
 
@@ -249,18 +300,34 @@ mod tests {
     }
 
     #[test]
-    fn the_lx100_gets_its_exposure_and_highlight_lift_and_no_colour() {
+    fn the_lx100_gets_its_calibration() {
         for model in ["DMC-LX100", "dmc-lx100", "LX100"] {
             let cal = calibration_for("Panasonic", model);
             assert_eq!(cal.exposure_ev, 0.2, "model {model}");
             assert_eq!(cal.highlight_ev, 0.1, "model {model}");
-            assert_eq!(cal.colour, None, "model {model}");
+            assert_eq!(cal.colour, Some(LX100_COLOUR_MATRIX), "model {model}");
+            assert_eq!(
+                cal.taper,
+                Some(Taper {
+                    start: 0.425,
+                    end: 0.85,
+                }),
+                "model {model}"
+            );
         }
         assert_eq!(
             calibration_for("Panasonic", "DC-LX100M2"),
             NeutralCalibration::default(),
             "another Panasonic keeps the default until it is measured"
         );
+    }
+
+    #[test]
+    fn the_lx100_colour_matrix_rows_sum_to_one() {
+        for (i, row) in LX100_COLOUR_MATRIX.iter().enumerate() {
+            let sum: f32 = row.iter().sum();
+            assert!((sum - 1.0).abs() < 1e-4, "row {i} summed to {sum}");
+        }
     }
 
     #[test]
@@ -279,6 +346,7 @@ mod tests {
                 exposure_ev: 0.0,
                 colour: None,
                 highlight_ev: 0.0,
+                taper: None,
             }
         );
     }
@@ -312,6 +380,7 @@ mod tests {
             exposure_ev: 1.0,
             colour: None,
             highlight_ev: 0.0,
+            taper: None,
         };
         let mut exp_pixels = vec![[0.5f32, 0.5f32, 0.5f32]];
         apply_neutral(&mut exp_pixels, &exp_cal);
@@ -326,6 +395,7 @@ mod tests {
             exposure_ev: 0.0,
             colour: None,
             highlight_ev,
+            taper: None,
         };
         let mut px = vec![[v, v, v]];
         apply_neutral(&mut px, &cal);
@@ -388,6 +458,7 @@ mod tests {
             exposure_ev: 0.0,
             colour: None,
             highlight_ev: 0.1,
+            taper: None,
         };
         let mut px = vec![[0.4f32, 0.4, 0.4], [0.6f32, 0.4, 0.2]];
         apply_neutral(&mut px, &cal);
@@ -396,5 +467,147 @@ mod tests {
         assert!((px[1][0] / px[1][1] - 1.5).abs() < 1e-5);
         assert!((px[1][2] / px[1][1] - 0.5).abs() < 1e-5);
         assert!(px[1][1] > 0.4, "the colour was not lifted");
+    }
+
+    #[test]
+    fn the_taper_leaves_tones_below_its_start_fully_lifted() {
+        let taper = Taper {
+            start: 0.5,
+            end: 0.9,
+        };
+        let cal_with = NeutralCalibration {
+            exposure_ev: 0.25,
+            colour: None,
+            highlight_ev: 0.1,
+            taper: Some(taper),
+        };
+        let cal_without = NeutralCalibration {
+            exposure_ev: 0.25,
+            colour: None,
+            highlight_ev: 0.1,
+            taper: None,
+        };
+        let mut a = vec![[0.1f32, 0.2, 0.3], [0.4, 0.35, 0.3]];
+        let mut b = a.clone();
+        apply_neutral(&mut a, &cal_with);
+        apply_neutral(&mut b, &cal_without);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn the_taper_leaves_tones_from_its_end_unlifted() {
+        let matrix = [
+            [1.1f32, -0.05, -0.05],
+            [-0.02, 1.04, -0.02],
+            [0.0, -0.05, 1.05],
+        ];
+        let cal = NeutralCalibration {
+            exposure_ev: 0.25,
+            colour: Some(matrix),
+            highlight_ev: 0.1,
+            taper: Some(Taper {
+                start: 0.5,
+                end: 0.9,
+            }),
+        };
+        let cal_matrix_only = NeutralCalibration {
+            exposure_ev: 0.0,
+            colour: Some(matrix),
+            highlight_ev: 0.0,
+            taper: None,
+        };
+        let mut a = vec![[0.9f32, 0.5, 0.2], [1.0, 1.0, 1.0]];
+        let mut b = a.clone();
+        apply_neutral(&mut a, &cal);
+        apply_neutral(&mut b, &cal_matrix_only);
+        for (pa, pb) in a.iter().zip(b.iter()) {
+            for c in 0..3 {
+                assert!(
+                    (pa[c] - pb[c]).abs() < 1e-6,
+                    "channel {c} differed: {} vs {}",
+                    pa[c],
+                    pb[c]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_taper_is_monotonic() {
+        let cal = NeutralCalibration {
+            exposure_ev: 0.3,
+            colour: None,
+            highlight_ev: 0.1,
+            taper: Some(Taper {
+                start: 0.425,
+                end: 0.85,
+            }),
+        };
+        let mut prev = 0.0f32;
+        for i in 0..=10_000 {
+            let m = 1.2 * (i as f32 / 10_000.0);
+            let mut px = vec![[m, m * 0.5, m * 0.25]];
+            apply_neutral(&mut px, &cal);
+            let out_m = px[0][0].max(px[0][1]).max(px[0][2]);
+            assert!(
+                out_m >= prev - 1e-7,
+                "non-monotonic at {m}: {out_m} < {prev}"
+            );
+            prev = out_m;
+        }
+    }
+
+    #[test]
+    fn the_taper_keeps_a_pixel_s_hue() {
+        let cal = NeutralCalibration {
+            exposure_ev: 0.25,
+            colour: None,
+            highlight_ev: 0.1,
+            taper: Some(Taper {
+                start: 0.5,
+                end: 0.9,
+            }),
+        };
+        let mut px = vec![[0.7f32, 0.35, 0.175]];
+        apply_neutral(&mut px, &cal);
+        assert!((px[0][1] / px[0][0] - 0.5).abs() < 1e-5);
+        assert!((px[0][2] / px[0][0] - 0.25).abs() < 1e-5);
+    }
+
+    #[test]
+    fn other_cameras_have_no_taper() {
+        for (make, model) in [
+            ("Olympus", "XZ-1"),
+            ("Olympus", "E-M1"),
+            ("NIKON CORPORATION", "D610"),
+            ("FUJIFILM", "X-Pro2"),
+            ("Canon", "EOS R5"),
+        ] {
+            let cal = calibration_for(make, model);
+            assert_eq!(cal.taper, None, "{make} {model} got a taper");
+        }
+        if let Some(t) = calibration_for("Panasonic", "DMC-LX100").taper {
+            assert!(
+                0.5 * t.end <= t.start && t.start < t.end && t.end <= 1.0,
+                "invalid LX100 taper bounds: {t:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_saturated_red_near_srgb_white_is_not_lifted() {
+        let cal = NeutralCalibration {
+            exposure_ev: 0.25,
+            colour: None,
+            highlight_ev: 0.1,
+            taper: Some(Taper {
+                start: 0.5,
+                end: 0.9,
+            }),
+        };
+        let q = [0.49f32, 0.02, 0.01];
+        let mut px = vec![q];
+        apply_neutral(&mut px, &cal);
+        assert_eq!(px[0], q);
     }
 }

@@ -1,6 +1,6 @@
 # `AR-3` · The looks on Apple's picture: measure first
 
-> **Status:** briefed
+> **Status:** changes requested (review 1)
 > **Plan:** [`docs/rollchrome/apple-raw-plan.md`](../rollchrome/apple-raw-plan.md), step `AR-3` · **Branch:** `ar-3`,
 > cut from `main` after this brief
 
@@ -235,3 +235,22 @@ film:fujifilm_velvia_100            21.38s    5.45    5.03    4.59   -0.084     
 ## Review
 
 *Written by the architect.*
+
+### Review 1 · **Changes requested** (2026-11-29)
+
+**Checked:** the diff (`main...ar-3`, 8 files, within the brief); `develop_apple_linear` as briefed; the three
+existing `check:develop` assertions that expected "None" now expect "Neutral (Apple)", which is the behaviour
+the owner asked for, not a weakening. The run, the table and the 30 sheets are as asked, with no recommendation.
+
+**One change, so the owner judges colour and not brightness.** The source line shows Apple's scene-linear
+picture **0.237 EV darker** than Rollchrome's on the same files (Apple's baseline exposure differs from
+Rollchrome's), and every LUT look's B is 0.24–0.34 EV darker as a result (film looks −0.08 EV, their simulation
+absorbs most of it). Side by side, the sheets mostly show that B is darker, which is not the question.
+
+1. Add **B, matched**: Apple's linear picture scaled per file by `2^(mean_EV(A_source) − mean_EV(B_source))`
+   (the per-file version of the 0.237 EV in the source line), so the two sources start equally bright. Keep the
+   unmatched B images and numbers as they are, labelled as such.
+2. Make the sheets **A above B-matched**, labelled "B: … (Apple, matched)", and print a second table with the
+   three numbers for A ↔ B-matched.
+3. Report the per-file offsets (min, median, max) and the new run time. Images at 1920 px as before; battery
+   rule as before.

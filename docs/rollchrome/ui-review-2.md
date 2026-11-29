@@ -105,16 +105,16 @@ before a dry run, as Develop's filmstrip does.
 
 | Step | What | Size |
 |---|---|---|
-| **UI-10** | **Readable chrome.** Rail inactive tabs to `--text-muted` with a `title`. The strip's message in `--font-label`. One label style and one box-heading style in Develop's settings, "Long edge" on one line. Filmstrip names on one baseline. The raw hex, the 13 px select, `tabular-nums` on every slider's value. A check measures the rail's contrast and the filmstrip's baselines. | Small |
-| **UI-11** | **Edit's panel opens on the adjustments.** The preset block becomes one row: the select and a "⋯" menu holding Save, Rename, Delete, Copy and Paste. The histogram's default height drops to about 120 px (it already collapses and remembers). Acceptance: with the histogram open, Basic's first slider is fully visible at 1280×800 and at 1024×700. | Small |
+| **UI-10** | **Readable chrome.** [Brief](../briefs/UI-10.md). Rail inactive tabs to `--text-muted` with a `title`. The strip's message in `--font-label`. One label style and one box-heading style in Develop's settings, "Long edge" on one line. Filmstrip names on one baseline. The raw hex, the 13 px select, `tabular-nums` on every slider's value. A check measures the rail's contrast and the filmstrip's baselines. | Small |
+| **UI-11** | **Edit's panel opens on the adjustments.** [Brief](../briefs/UI-11.md). The preset block becomes two rows: the select with a "⋯" menu (Save, Rename, Delete), then Copy and Paste. The histogram's clipping readout moves into the plot. Acceptance: Basic's first slider fully visible at 1280×800 with the histogram open, and at 1024×700 with it collapsed. | Small |
 | **UI-12** | **Batch shows what it will grade.** The sources field takes its natural height; the photographs in the sources show below it as a strip before any dry run. | Small to medium |
 
 UI-10 and UI-11 are independent and can go to agy in either order. UI-12 is the least used screen.
 
-## Questions for the owner
+## The owner's decisions (2026-11-29)
 
-1. **The rail's abbreviations.** Keep DEV / EDT / BAT (with a tooltip), or full words in a wider rail
-   (about 72 px instead of 56)?
-2. **Presets in a menu (UI-11).** Copy and Paste settings are used more than Save and Rename. Should they
-   stay as two visible buttons beside the select, with the rest in the menu?
-3. **PhotoTools' front ends.** This pass covered Rollchrome. Review the web app and the ingest screen next?
+1. **The rail keeps its abbreviations** (DEV / EDT / BAT) and its 56 px width; a `title` gives the full name.
+2. **Presets:** Copy settings and Paste settings stay visible; Save, Rename and Delete go into a "⋯" menu.
+3. **PhotoTools' front ends are reviewed next.**
+
+Briefs: [UI-10](../briefs/UI-10.md), [UI-11](../briefs/UI-11.md). UI-12 is briefed after these two.

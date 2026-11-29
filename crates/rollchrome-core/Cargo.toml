@@ -89,6 +89,10 @@ required-features = ["film"]
 name = "apple_preview_bench"
 required-features = ["apple-raw"]
 
+[[example]]
+name = "look_sources"
+required-features = ["apple-raw", "film"]
+
 [[test]]
 name = "film_tests"
 required-features = ["film"]

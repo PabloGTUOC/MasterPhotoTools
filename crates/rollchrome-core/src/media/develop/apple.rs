@@ -7,12 +7,14 @@
 use std::ptr::NonNull;
 
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{kCGColorSpaceROMMRGB, kCGColorSpaceSRGB, CGColorSpace};
-use objc2_core_image::{kCIFormatRGBA16, kCIFormatRGBA8, CIContext, CIRAWFilter};
+use objc2_core_graphics::{
+    kCGColorSpaceExtendedLinearSRGB, kCGColorSpaceROMMRGB, kCGColorSpaceSRGB, CGColorSpace,
+};
+use objc2_core_image::{kCIFormatRGBA16, kCIFormatRGBA8, kCIFormatRGBAf, CIContext, CIRAWFilter};
 use objc2_foundation::NSData;
 use phototools_core::error::Error;
 
-use super::{Demosaic, Developed, Rendered};
+use super::{Demosaic, Developed, LinearProPhoto, Rendered};
 
 /// Options passed to Apple's Core Image RAW engine (`CIRAWFilter`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -339,6 +341,110 @@ pub fn render_apple_preview(
     })
 }
 
+/// Develops RAW bytes through Core Image's `CIRAWFilter` into scene-referred linear ProPhoto RGB
+/// in sensor orientation, with Apple's tone curve disabled (`boostAmount = 0`, `boostShadowAmount = 0`).
+///
+/// Values above `1.0` are kept because the looks expect scene-referred input (AR-3).
+pub fn develop_apple_linear(raw: &[u8], options: &AppleOptions) -> Result<LinearProPhoto, Error> {
+    let filter = open_raw_filter(raw, options.exposure_ev)?;
+
+    // SAFETY: `filter` is a valid `CIRAWFilter` instance; `CGImagePropertyOrientation` is `#[repr(u32)]`.
+    let raw_orientation = unsafe { filter.orientation() } as u16;
+    let orientation = if (1..=8).contains(&raw_orientation) {
+        raw_orientation
+    } else {
+        1
+    };
+
+    // SAFETY: `filter` is a valid `CIRAWFilter`. Resetting orientation to 1 (Up) keeps pixels in
+    // sensor orientation; setting `boostAmount` (and `boostShadowAmount` when supported) to 0.0
+    // keeps the output scene-referred linear without Apple's tone curve.
+    unsafe {
+        let _: () = objc2::msg_send![&*filter, setOrientation: 1u32];
+        filter.setBoostAmount(0.0);
+        let has_shadow_boost: bool = objc2::msg_send![
+            &*filter,
+            respondsToSelector: objc2::sel!(setBoostShadowAmount:)
+        ];
+        if has_shadow_boost {
+            filter.setBoostShadowAmount(0.0);
+        }
+        apply_apple_options(&filter, options);
+    }
+
+    // SAFETY: `filter` is a valid `CIRAWFilter`; `outputImage()` returns `Option<Retained<CIImage>>`.
+    let image = unsafe { filter.outputImage() }
+        .ok_or_else(|| Error::Internal("Core Image produced no linear output image".to_string()))?;
+
+    // SAFETY: `image` is a valid `CIImage`.
+    let extent = unsafe { image.extent() };
+    let w = if extent.size.width.is_finite() && extent.size.width > 0.0 {
+        extent.size.width as usize
+    } else {
+        return Err(Error::Internal(format!(
+            "Core Image linear output image has invalid width: {extent:?}"
+        )));
+    };
+    let h = if extent.size.height.is_finite() && extent.size.height > 0.0 {
+        extent.size.height as usize
+    } else {
+        return Err(Error::Internal(
+            "Core Image linear output image has invalid height".to_string(),
+        ));
+    };
+
+    // Render into extended linear sRGB so out-of-sRGB-gamut values and scene highlights > 1.0 are
+    // preserved before converting to linear ProPhoto RGB.
+    let cs = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceExtendedLinearSRGB })).ok_or_else(
+        || Error::Internal("failed to create ExtendedLinearSRGB CGColorSpace".to_string()),
+    )?;
+
+    let pixel_count = w.checked_mul(h).ok_or_else(|| {
+        Error::Internal("Core Image linear output dimensions overflow".to_string())
+    })?;
+    let rgba_len = pixel_count
+        .checked_mul(4)
+        .ok_or_else(|| Error::Internal("Core Image linear buffer size overflow".to_string()))?;
+    let mut buf = vec![0f32; rgba_len];
+    let row_bytes = isize::try_from(w * 16)
+        .map_err(|_| Error::Internal("Core Image linear rowBytes overflow".to_string()))?;
+    let ptr = NonNull::new(buf.as_mut_ptr().cast())
+        .ok_or_else(|| Error::Internal("Core Image linear buffer pointer is null".to_string()))?;
+
+    let bounds = CGRect::new(
+        CGPoint::new(extent.origin.x, extent.origin.y),
+        CGSize::new(w as f64, h as f64),
+    );
+
+    // SAFETY: `ctx` is a thread-local `CIContext`; `buf` is allocated with `w * h * 4` `f32`s
+    // (`row_bytes = w * 16`) matching `bounds` (`w x h`) and `kCIFormatRGBAf`.
+    with_ci_context(|ctx| unsafe {
+        ctx.render_toBitmap_rowBytes_bounds_format_colorSpace(
+            &image,
+            ptr,
+            row_bytes,
+            bounds,
+            kCIFormatRGBAf,
+            Some(&cs),
+        );
+    });
+
+    let m = super::colour::srgb_to_prophoto_matrix();
+    let mut pixels = Vec::with_capacity(pixel_count);
+    for px in buf.as_chunks::<4>().0 {
+        let p = super::colour::mul_3x3_vec(m, [px[0], px[1], px[2]]);
+        pixels.push([p[0].max(0.0), p[1].max(0.0), p[2].max(0.0)]);
+    }
+
+    Ok(LinearProPhoto {
+        width: w as u32,
+        height: h as u32,
+        pixels,
+        orientation,
+        demosaic: Demosaic::Bayer,
+    })
+}
+
 #[cfg(test)]
 #[allow(dead_code, clippy::duplicate_mod)]
 #[path = "../../../tests/support/dng.rs"]
@@ -427,5 +533,47 @@ mod tests {
             rendered.height
         );
         assert_eq!(rendered.height, 200);
+    }
+
+    #[test]
+    fn apple_s_linear_picture_has_the_file_s_size() {
+        let raw = make_test_dng(256, 192, Some(6), 4000);
+        let linear = develop_apple_linear(&raw, &AppleOptions::default())
+            .expect("develop linear apple image");
+        assert_eq!(linear.width, 256);
+        assert_eq!(linear.height, 192);
+        assert_eq!(linear.orientation, 6);
+        assert_eq!(linear.pixels.len(), 256 * 192);
+    }
+
+    #[test]
+    fn apple_s_linear_picture_is_scene_referred() {
+        let raw = make_test_dng(256, 192, None, 2000);
+        let base = develop_apple_linear(&raw, &AppleOptions::default()).expect("base linear");
+        let plus_one_ev = develop_apple_linear(
+            &raw,
+            &AppleOptions {
+                exposure_ev: 1.0,
+                ..AppleOptions::default()
+            },
+        )
+        .expect("+1 EV linear");
+
+        let mean_rgb = |p: &LinearProPhoto| -> f64 {
+            let sum: f64 = p
+                .pixels
+                .iter()
+                .map(|px| f64::from(px[0]) + f64::from(px[1]) + f64::from(px[2]))
+                .sum();
+            sum / (p.pixels.len() * 3) as f64
+        };
+        let b = mean_rgb(&base);
+        let e = mean_rgb(&plus_one_ev);
+        assert!(b > 0.0, "base linear mean must be positive, got {b}");
+        let ratio = e / b;
+        assert!(
+            (1.8..=2.2).contains(&ratio),
+            "expected +1 EV to double linear values within 10% (1.8..=2.2), got {ratio:.4} ({b:.6} -> {e:.6})"
+        );
     }
 }

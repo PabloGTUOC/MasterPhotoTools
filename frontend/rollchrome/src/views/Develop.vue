@@ -623,7 +623,8 @@ const selectedNoiseReduction = computed(() => {
 
 // Helper: look display name on thumbnails (RP-1 review item 6)
 function lookDisplayName(lookId: string | null | undefined): string {
-  if (!lookId) return 'None';
+  if (!lookId || lookId === NEUTRAL_LOOK) return 'Neutral (Apple)';
+  if (lookId === NEUTRAL_ROLLCHROME_LOOK) return 'Neutral (Rollchrome)';
   if (lookId === SKIP_LOOK) return 'Skip';
   const builtin = builtinLooks.value.find((b) => b.id === lookId);
   if (builtin) return builtin.name;

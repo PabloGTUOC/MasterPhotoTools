@@ -194,8 +194,8 @@ try {
       `Photo 1 should show display name "Classic Chrome", got: "${card1Look}"`,
     );
   }
-  if (card2Look !== 'None') {
-    failures.push(`Photo 2 should show display name "None", got: "${card2Look}"`);
+  if (card2Look !== 'Neutral (Apple)') {
+    failures.push(`Photo 2 should show display name "Neutral (Apple)", got: "${card2Look}"`);
   }
 
   // Click Select all and assign Ricoh Positive Film to all
@@ -558,9 +558,9 @@ try {
   const folder2Card1Look = await page
     .locator('.thumbnail-card[data-filename="DSCF0001.RAF"] .thumb-look')
     .innerText();
-  if (folder2Card1Look !== 'None') {
+  if (folder2Card1Look !== 'Neutral (Apple)') {
     failures.push(
-      `Changing to folder with same-named file should show "None", got "${folder2Card1Look}"`,
+      `Changing to folder with same-named file should show "Neutral (Apple)", got "${folder2Card1Look}"`,
     );
   }
 
@@ -1003,8 +1003,8 @@ try {
   const noneLabel23 = await page
     .locator('.thumbnail-card[data-filename="DSCF0001.RAF"] .thumb-look')
     .textContent();
-  if (noneLabel23?.trim() !== 'None') {
-    failures.push(`An unassigned thumbnail must still read "None", got "${noneLabel23}"`);
+  if (noneLabel23?.trim() !== 'Neutral (Apple)') {
+    failures.push(`An unassigned thumbnail must read "Neutral (Apple)", got "${noneLabel23}"`);
   }
 
   await lookSelect23.selectOption('skip');
@@ -1592,6 +1592,23 @@ try {
   ) {
     failures.push(`Neutral (Rollchrome) must send look="neutral-rollchrome" and (25, 50), got ${JSON.stringify(itemRc35)}`);
   }
+
+  // -------------------------------------------------------------------------
+  // 36. Filmstrip caption for neutral looks (AR-3)
+  // -------------------------------------------------------------------------
+  console.log('36. Checking unassigned photograph filmstrip caption reads Neutral (Apple)...');
+  const unassignedCard36 = await page
+    .locator('.thumbnail-card[data-filename="DSCF0002.RAF"] .thumb-look')
+    .textContent();
+  if (unassignedCard36?.trim() !== 'Neutral (Apple)') {
+    failures.push(`Unassigned photograph filmstrip caption must read "Neutral (Apple)", got "${unassignedCard36}"`);
+  }
+  const rcCard36 = await page
+    .locator('.thumbnail-card[data-filename="DSCF0001.RAF"] .thumb-look')
+    .textContent();
+  if (rcCard36?.trim() !== 'Neutral (Rollchrome)') {
+    failures.push(`Rollchrome neutral filmstrip caption must read "Neutral (Rollchrome)", got "${rcCard36}"`);
+  }
 } catch (err) {
   failures.push(`Test execution threw: ${err instanceof Error ? err.stack : String(err)}`);
 } finally {
@@ -1606,5 +1623,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('\ncheck:develop PASSED: all 35 checks verified successfully.');
+  console.log('\ncheck:develop PASSED: all 36 checks verified successfully.');
 }

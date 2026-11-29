@@ -14,6 +14,7 @@ import type {
 } from '@phototools/shared';
 import { api } from '@host/api';
 import ToolPage from '../components/ToolPage.vue';
+import FieldHint from '../components/FieldHint.vue';
 import PathListField from '../components/PathListField.vue';
 import PathField from '../components/PathField.vue';
 import { useRoots } from '../useRoots';
@@ -234,10 +235,10 @@ function confirm() {
 
       <fieldset v-if="props.operation === 'tiffToJpeg'" class="field settings">
         <legend>Output size and quality</legend>
-        <p class="muted">
-          §F8's defaults suit scanner output being sent somewhere. A 36 MP camera TIFF reduced to
-          2048 px keeps about 8% of its pixels — raise the long edge to keep more.
-        </p>
+        <FieldHint short="§F8's defaults suit scanner output being sent somewhere.">
+          A 36 MP camera TIFF reduced to 2048 px keeps about 8% of its pixels — raise the long edge
+          to keep more.
+        </FieldHint>
         <div class="settings__grid">
           <label class="field">
             <span>Longest edge (px)</span>
@@ -254,10 +255,12 @@ function confirm() {
         <input v-model="trimDarkEdges" type="checkbox" />
         Trim dark scan edges first
       </label>
-      <p v-if="props.operation === 'border'" class="muted">
-        A side is trimmed while more than 70% of a sampled band falls below luma 28, up to 40 px.
+      <FieldHint
+        v-if="props.operation === 'border'"
+        short="A side is trimmed while more than 70% of a sampled band falls below luma 28, up to 40 px."
+      >
         Turn it off for a photograph that is genuinely dark at the edges.
-      </p>
+      </FieldHint>
 
       <fieldset v-if="props.operation === 'border'" class="field settings">
         <legend>Canvas</legend>
@@ -271,17 +274,19 @@ function confirm() {
           Image plus margin — the photograph at its own size, the canvas grown around it
         </label>
 
-        <p class="muted">
-          <template v-if="borderSizing === 'FixedCanvas'">
-            §F7's canvas: 4:5 for portrait, 5:4 for landscape, so a set looks like a set and a feed
-            cannot crop it unpredictably. The photograph is rescaled to fit — a 36 MP frame on a
-            3000 px canvas comes out near 6 MP, and a smaller one is enlarged.
-          </template>
-          <template v-else>
-            Nothing is rescaled, so nothing is lost, and the shape follows the photograph. The
-            canvas width is ignored — the output is the image plus the margin on every side.
-          </template>
-        </p>
+        <FieldHint
+          v-if="borderSizing === 'FixedCanvas'"
+          short="§F7's canvas: 4:5 for portrait, 5:4 for landscape, so a set looks like a set."
+        >
+          The photograph is rescaled to fit — a 36 MP frame on a 3000 px canvas comes out near 6 MP,
+          and a smaller one is enlarged.
+        </FieldHint>
+        <FieldHint
+          v-else
+          short="Nothing is rescaled, so nothing is lost, and the shape follows the photograph."
+        >
+          The canvas width is ignored — the output is the image plus the margin on every side.
+        </FieldHint>
         <div class="settings__grid">
           <label class="field">
             <span>Colour</span>
@@ -304,10 +309,10 @@ function confirm() {
 
       <fieldset v-if="props.operation === 'split'" class="field settings">
         <legend>Split settings</legend>
-        <p class="muted">
-          The specification's defaults. Move them when the preview shows the divider in the wrong
-          place — a lab scan with a soft divider or a heavy border may need it.
-        </p>
+        <FieldHint short="The specification's defaults.">
+          Move them when the preview shows the divider in the wrong place — a lab scan with a soft
+          divider or a heavy border may need it.
+        </FieldHint>
         <div class="settings__grid">
           <label class="field">
             <span>Frame ratio (height ÷ width)</span>
@@ -384,7 +389,9 @@ function confirm() {
           path{{ inputList.length === 1 ? '' : 's' }} listed into
           <code>{{ outDir }}</code>. Originals are never modified.
         </p>
-        <small class="muted">A folder counts as one path here; it contributes the files inside it, and subfolders only when "Include subfolders" is ticked.</small>
+        <FieldHint short="A folder counts as one path here.">
+          It contributes the files inside it, and subfolders only when "Include subfolders" is ticked.
+        </FieldHint>
       </div>
     </template>
   </ToolPage>

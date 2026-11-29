@@ -4,6 +4,7 @@ import { computed, ref, useTemplateRef } from 'vue';
 import type { TargetFormat } from '@phototools/shared';
 import { api } from '@host/api';
 import ToolPage from '../components/ToolPage.vue';
+import FieldHint from '../components/FieldHint.vue';
 import PathListField from '../components/PathListField.vue';
 import PathField from '../components/PathField.vue';
 import { useRoots } from '../useRoots';
@@ -117,7 +118,9 @@ async function apply() {
           path{{ inputList.length === 1 ? '' : 's' }} listed into
           <code>{{ outDir }}</code>.
         </p>
-        <small class="muted">A folder counts as one path here; it contributes the files inside it, and subfolders only when "Include subfolders" is ticked.</small>
+        <FieldHint short="A folder counts as one path here.">
+          It contributes the files inside it, and subfolders only when "Include subfolders" is ticked.
+        </FieldHint>
       </div>
     </template>
   </ToolPage>

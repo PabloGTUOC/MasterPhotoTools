@@ -43,16 +43,21 @@ defineExpose({ setJob, setReviewed, setFailure });
 
 <template>
   <article class="tool">
-    <header>
+    <header class="tool__header">
       <h1>{{ props.title }}</h1>
       <p class="muted">{{ props.blurb }}</p>
     </header>
 
     <slot name="form" />
 
-    <p v-if="failure" class="error" role="alert">{{ failure }}</p>
-
-    <slot name="preview" />
+    <section class="tool__results" aria-live="polite">
+      <p v-if="!failure && !reviewed && !jobId" class="muted tool__empty">
+        {{ props.hasPreview ? 'Preview changes to see what would change here.' : 'Progress appears here.' }}
+      </p>
+      <p v-if="failure" class="error" role="alert">{{ failure }}</p>
+      <slot name="preview" />
+      <JobProgress :job-id="jobId" />
+    </section>
 
     <footer class="actions">
       <button
@@ -77,8 +82,6 @@ defineExpose({ setJob, setReviewed, setFailure });
     <p v-if="props.hasPreview && !reviewed" class="muted gate">
       Preview first. Nothing is written until you have seen what would change.
     </p>
-
-    <JobProgress :job-id="jobId" />
   </article>
 </template>
 
@@ -87,6 +90,51 @@ defineExpose({ setJob, setReviewed, setFailure });
   display: grid;
   gap: var(--space-5);
   max-width: 46rem;
+}
+.tool__results {
+  display: grid;
+  gap: var(--space-4);
+}
+.tool__empty {
+  display: none;
+  font-size: 13px;
+}
+@media (min-width: 1200px) {
+  .tool {
+    max-width: 110rem;
+    grid-template-columns: minmax(26rem, 40rem) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--space-6);
+  }
+  .tool > :deep(*) {
+    grid-column: 1;
+  }
+  .tool > .tool__header {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .tool > .actions {
+    position: sticky;
+    bottom: 0;
+    padding: var(--space-3) 0;
+    background: var(--bg);
+    border-top: var(--border-hair);
+    z-index: 10;
+  }
+  .tool > .tool__results {
+    grid-column: 2;
+    grid-row: 2 / span 4;
+    position: sticky;
+    top: var(--space-4);
+    max-height: calc(100dvh - var(--space-6));
+    overflow-y: auto;
+    padding: var(--space-4);
+    border: var(--border-hair);
+    background: var(--bg-elevated);
+  }
+  .tool__empty {
+    display: block;
+  }
 }
 /* No font-size here: the display scale in base.css owns headings, and a
    scoped override is how a page ends up off the type scale by accident. */

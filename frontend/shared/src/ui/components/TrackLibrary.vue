@@ -20,6 +20,7 @@ import type {
   TrackSummary,
 } from '@phototools/shared';
 import PathField from './PathField.vue';
+import FieldHint from './FieldHint.vue';
 
 const props = defineProps<{
   tracks: TrackSummary[];
@@ -171,18 +172,18 @@ function metres(value: number): string {
       </div>
     </div>
 
-    <p v-else class="muted">
-      No tracks yet. Load the <code>.gpx</code> your phone exported and every photograph taken
-      while it was recording can be placed.
-    </p>
+    <FieldHint v-else short="No tracks yet.">
+      Load the <code>.gpx</code> your phone exported and every photograph taken while it was
+      recording can be placed.
+    </FieldHint>
 
     <!-- Each application keeps its own ledger, so each keeps its own timeline.
          Without this, importing on the Mac and then opening the web UI looks
          like the import having failed. -->
-    <p class="muted footnote">
-      This library belongs to this application. The desktop app and the server keep separate
-      ledgers, so a track loaded here is not visible in the other one.
-    </p>
+    <FieldHint class="footnote" short="This library belongs to this application.">
+      The desktop app and the server keep separate ledgers, so a track loaded here is not visible
+      in the other one.
+    </FieldHint>
 
     <PathField
       :model-value="props.path"

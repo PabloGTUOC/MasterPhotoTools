@@ -23,6 +23,7 @@ use crate::media::looks::builtin::{builtin_look_list, BuiltinLookInfo};
 use crate::tools::develop::{
     execute_develop_with, plan_develop_with as core_plan_develop_with, Concurrency, DevelopItem,
     DevelopOutput, DevelopPlan, DevelopSummary, DEFAULT_JOBS, NEUTRAL_LOOK,
+    NEUTRAL_ROLLCHROME_LOOK,
 };
 use crate::tools::develop_folder::{raw_names, refuse_card_folder, FolderStore};
 use crate::tools::edit::{
@@ -419,5 +420,8 @@ impl Automation {
 /// A look the plan hash must cover by its LUT's content: anything that is not built in, a film stock
 /// or the neutral development, all of which are fixed by the program itself.
 fn is_library_look(look: &str) -> bool {
-    look != NEUTRAL_LOOK && !look.starts_with("builtin:") && !look.starts_with("film:")
+    look != NEUTRAL_LOOK
+        && look != NEUTRAL_ROLLCHROME_LOOK
+        && !look.starts_with("builtin:")
+        && !look.starts_with("film:")
 }

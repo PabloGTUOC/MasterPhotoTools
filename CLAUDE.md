@@ -127,11 +127,13 @@ From the build plan. They apply to any change, not only to the phases already bu
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings
 cargo build --workspace
-cargo test --workspace          # 1235 passing (5 ignored)
+cargo test --workspace          # 1241 passing (5 ignored) on Mac
 cargo test -p phototools-core   # 546 passing — G2
-cargo test -p rollchrome-core   # 547 passing — G2
-cargo test -p rollchrome-core --features film # 572 passing (3 ignored)
+cargo test -p rollchrome-core   # 549 passing — G2 (no features: the Linux CI's view)
+cargo test -p rollchrome-core --features apple-raw # 553 passing (macOS only)
+cargo test -p rollchrome-core --features film # 574 passing (3 ignored)
 cargo test -p phototools-desktop   # 26 passing
 cargo test -p rollchrome-desktop   # 30 passing
 cargo test -p rollchrome-cli       # 8 passing

@@ -38,7 +38,7 @@ impl<'a> From<&'a str> for PreviewLook<'a> {
 impl<'a> From<&'a ResolvedLook> for PreviewLook<'a> {
     fn from(r: &'a ResolvedLook) -> Self {
         match r {
-            ResolvedLook::Neutral => PreviewLook::Neutral,
+            ResolvedLook::Neutral { .. } => PreviewLook::Neutral,
             ResolvedLook::Look(l) => PreviewLook::Look(l),
             ResolvedLook::Film { stock } => PreviewLook::Film(stock.as_str()),
         }

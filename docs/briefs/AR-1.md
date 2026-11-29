@@ -166,7 +166,107 @@ Linux; anything you could not verify. Do not tick the acceptance boxes above; th
 
 ## Report
 
-*Written by the implementer.*
+### Changes (file by file)
+
+- [`crates/rollchrome-core/Cargo.toml`](../../crates/rollchrome-core/Cargo.toml):
+  - Added macOS-only optional dependencies under `[target.'cfg(target_os = "macos")'.dependencies]`: `objc2`, `objc2-foundation` (`NSData`, `NSString`), `objc2-core-foundation` (`CFString`, `CFCGTypes`), `objc2-core-graphics` (`CGColorSpace`), and `objc2-core-image` (`CIRAWFilter`, `CIFilter`, `CIImage`, `CIContext`, `objc2-core-graphics`), behind non-default feature `apple-raw`, with G2/G8 rationale comment.
+- [`crates/rollchrome-core/src/media/develop/mod.rs`](../../crates/rollchrome-core/src/media/develop/mod.rs):
+  - Declared `#[cfg(all(feature = "apple-raw", target_os = "macos"))] pub mod apple;`.
+- [`crates/rollchrome-core/src/media/develop/apple.rs`](../../crates/rollchrome-core/src/media/develop/apple.rs) (new):
+  - Implemented `AppleOptions`, `AppleDefaults`, `apple_defaults`, and `develop_apple` using `CIRAWFilter::filterWithImageData_identifierHint` and a thread-local `CIContext` rendering 16-bit `kCGColorSpaceROMMRGB` (`kCIFormatRGBA16`) in sensor orientation (`orientation = 1` on the filter, original EXIF orientation carried in `Developed.orientation`). Every `unsafe` block carries a `// SAFETY:` comment; no bare `unwrap` on Core Image fallibles (G10).
+  - Checked `rg -n "\.demosaic" crates/`: all reads are on `LinearProPhoto::demosaic`; nothing downstream of `Developed` reads `Developed.demosaic`.
+  - Added the 4 required unit tests (`a_dng_develops_through_apple_s_engine_to_its_full_size`, `the_file_s_orientation_is_carried_not_applied`, `more_exposure_gives_a_brighter_picture`, `bytes_core_image_cannot_read_are_an_error_not_a_panic`).
+- [`crates/rollchrome-core/src/tools/develop.rs`](../../crates/rollchrome-core/src/tools/develop.rs):
+  - Added `NEUTRAL_ROLLCHROME_LOOK = "neutral-rollchrome"`, `NeutralEngine { Apple, Rollchrome }`, `ResolvedLook::Neutral { engine }`, and updated `resolve_look`, `develop_one`, and `develop_for_edit` (with `APPLE_FALLBACK_WARNING` returned through the warning channel when Core Image cannot open a file). `develop_for_edit_with` remains Rollchrome's for `fit_neutral`.
+  - Added `neutral_rollchrome_always_resolves_to_rollchrome_s_engine` and `neutral_resolves_to_apple_only_where_apple_s_engine_is_built`.
+- [`crates/rollchrome-core/src/media/develop/preview.rs`](../../crates/rollchrome-core/src/media/develop/preview.rs) & [`crates/rollchrome-core/src/automation/mod.rs`](../../crates/rollchrome-core/src/automation/mod.rs):
+  - Updated `PreviewLook` `From` impl for `ResolvedLook::Neutral { .. }` and `is_library_look` to exclude `NEUTRAL_ROLLCHROME_LOOK`.
+- [`crates/rollchrome-desktop/Cargo.toml`](../../crates/rollchrome-desktop/Cargo.toml) & [`crates/rollchrome-cli/Cargo.toml`](../../crates/rollchrome-cli/Cargo.toml):
+  - Enabled `rollchrome-core` feature `apple-raw` under `[target.'cfg(target_os = "macos")'.dependencies]`.
+- [`crates/rollchrome-core/examples/apple_neutral.rs`](../../crates/rollchrome-core/examples/apple_neutral.rs) (new):
+  - CLI example developing RAWs via `plan_develop_with` + `execute_develop` (`develop_one` path, `NEUTRAL_LOOK`, Develop defaults, optional `--long-edge`), writing `<stem>.jpg` and carrying EXIF metadata via `ExifWriter`.
+- [`CLAUDE.md`](../../CLAUDE.md) & [`docs/rollchrome/apple-raw-plan.md`](../rollchrome/apple-raw-plan.md):
+  - Updated **Gates** counts and added the macOS `apple-raw` clippy/test commands; marked AR-1 done in the plan table.
+
+### Deviations & Notes
+
+1. **Test DNG photometric in `apple::tests`**: Apple's `RawCamera.bundle` returns `CGRectNull` for synthetic CFA (`32803`) DNGs without camera-specific tables; `apple::tests::make_test_dng` sets `photometric = 34892` (`LinearRaw`) and `samples_per_pixel = 3` on `DngBuilder`, which Core Image decodes cleanly.
+2. **Existing fallback warning test**: `develop::tests::a_raw_whose_lens_cannot_be_corrected_opens_in_edit_with_a_warning` uses a synthetic CFA DNG; under `cfg(all(feature = "apple-raw", target_os = "macos"))`, `develop_for_edit` falls back to Rollchrome's neutral and returns 2 warnings (lens correction + `APPLE_FALLBACK_WARNING`), and 1 warning otherwise. Both cases are asserted explicitly by `cfg`.
+3. **JPEG 95 vs TIFF mean difference**: `apple_neutral` exports JPEG quality 95 via `develop_one` and is compared against uncompressed `target/dv18/apple_srgb/*.tif`, giving per-channel mean abs differences of `0.631–1.633 / 255` (overall `0.722–1.421 / 255`). For reference, re-encoding `target/dv18/apple_srgb/P1100556.tif` directly to PIL JPEG 95 gives `2.135 / 255` (`R=2.380, G=1.371, B=2.621`). On `P1100558` (23% clipped highlights), `clip%` is `22.92 / 23.04` and `B/G` is `0.983`.
+4. **Timings (`Concurrency::sequential()` vs `jobs=4`)**: `apple_neutral` calls `execute_develop` (`Concurrency::sequential()`, `DEFAULT_LENS_CORRECTION = true`) and ran in `17.900s (0.895s/photo)`. Running `develop_bench ~/Desktop/Revelar/IN neutral jpeg 4` (`jobs=4`, `lens=false`) ran in **`6.83 s, 0.34 s per photograph, 175.7 photographs per minute`** (vs `0.67 s` baseline).
+
+### Portrait Check
+
+- `P1100528.jpg`: `raw size=(4272, 2856), exif_transpose size=(2856, 4272), upright=True` (sensor orientation stored, EXIF orientation 6 carried, not rotated twice).
+
+### `measure_neutral.py` & Per-File Mean Difference (vs `target/dv18/apple_srgb`)
+
+```text
+file        clip% ours/apple   hiEV  midEV  redC  red%    R/G    B/G
+P1100528      0.00 /   0.00  +0.00  +0.00  1.00   0.1  0.998  0.999
+P1100532      1.56 /   1.56  +0.00  +0.00  1.00   4.0  0.999  1.003
+P1100535      0.00 /   0.00  +0.00  +0.00  1.00   0.4  1.000  1.002
+P1100536      0.00 /   0.00  +0.00  +0.00  1.00   0.4  1.000  1.003
+P1100539      0.00 /   0.00  +0.00  +0.00  1.00   1.6  0.997  0.996
+P1100550      3.88 /   3.88  +0.00  +0.00  1.00   1.5  0.999  0.995
+P1100554      0.00 /   0.00  +0.00  +0.00  1.00  20.4  1.000  0.999
+P1100555      0.00 /   0.00  +0.00  +0.00  1.00  17.5  1.000  0.999
+P1100556      0.00 /   0.00  +0.00  +0.00  1.00   9.6  1.000  1.000
+P1100558     22.92 /  23.04  +0.00  +0.00  1.00  41.3  0.997  0.983
+P1100560      0.58 /   0.58  +0.00  +0.00  1.00  68.1  1.002  0.998
+P1100599      0.00 /   0.00  -0.00  +0.00     -   0.0  1.002  1.002
+P1100601      0.00 /   0.00  -0.00  +0.00     -   0.0  0.997  0.997
+P1100602      0.00 /   0.00  +0.00  +0.00     -   0.0  0.996  0.997
+P1100603      0.00 /   0.00      -  +0.00     -   0.0  0.995  0.999
+P1100604      0.00 /   0.00  +0.00  +0.00     -   0.0  0.998  0.998
+P1100605      5.93 /   5.91  +0.00  +0.00  1.00  26.2  0.999  0.998
+P1100606      0.62 /   0.59  +0.00  +0.00  1.00  34.9  1.000  0.998
+P1100607      0.01 /   0.01  -0.00  +0.00  1.00   2.3  1.001  0.999
+P1100608      0.00 /   0.00  +0.00  -0.00  1.00   3.3  1.000  1.001
+redC over files with red >= 1% of the frame: median 1.00, min 1.00 (12 files)
+```
+
+```text
+P1100528: mean_abs_diff R=0.930 G=0.862 B=1.016 (overall=0.936/255)
+P1100532: mean_abs_diff R=0.837 G=0.729 B=0.844 (overall=0.804/255)
+P1100535: mean_abs_diff R=1.102 G=1.048 B=1.181 (overall=1.110/255)
+P1100536: mean_abs_diff R=1.035 G=0.988 B=1.126 (overall=1.050/255)
+P1100539: mean_abs_diff R=0.854 G=0.758 B=0.911 (overall=0.841/255)
+P1100550: mean_abs_diff R=0.949 G=0.816 B=0.981 (overall=0.915/255)
+P1100554: mean_abs_diff R=0.793 G=0.661 B=0.861 (overall=0.772/255)
+P1100555: mean_abs_diff R=0.989 G=0.846 B=1.121 (overall=0.985/255)
+P1100556: mean_abs_diff R=1.360 G=1.255 B=1.633 (overall=1.421/255)
+P1100558: mean_abs_diff R=0.794 G=0.703 B=0.667 (overall=0.722/255)
+P1100560: mean_abs_diff R=0.946 G=0.749 B=0.631 (overall=0.775/255)
+P1100599: mean_abs_diff R=0.843 G=0.760 B=0.905 (overall=0.836/255)
+P1100601: mean_abs_diff R=1.014 G=0.938 B=1.054 (overall=1.002/255)
+P1100602: mean_abs_diff R=1.044 G=0.996 B=1.104 (overall=1.048/255)
+P1100603: mean_abs_diff R=1.175 G=1.182 B=1.361 (overall=1.239/255)
+P1100604: mean_abs_diff R=1.078 G=1.030 B=1.128 (overall=1.079/255)
+P1100605: mean_abs_diff R=1.111 G=0.893 B=0.972 (overall=0.992/255)
+P1100606: mean_abs_diff R=1.124 G=0.922 B=0.985 (overall=1.010/255)
+P1100607: mean_abs_diff R=1.100 G=1.016 B=1.188 (overall=1.101/255)
+P1100608: mean_abs_diff R=1.114 G=1.050 B=1.355 (overall=1.173/255)
+```
+
+### Linux `cargo tree` Check
+
+`cargo tree -p rollchrome-core -e normal --target x86_64-unknown-linux-gnu` exited 0 with `objc2 count: 0` (direct dependencies: `dirs`, `fast_image_resize`, `image`, `libc`, `moxcms`, `phototools-core`, `quick-xml`, `rawler`, `rayon`, `reqwest`, `serde`, `serde_json`, `sha2`, `tiff`).
+
+### Gate Outputs
+
+- `cargo fmt --all --check`: exited 0
+- `cargo clippy --workspace --all-targets -- -D warnings`: exited 0
+- `cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings`: exited 0
+- `cargo build --workspace`: exited 0
+- `cargo test --workspace`: exited 0 (`1241 passed, 5 ignored`)
+- `cargo test -p phototools-core`: exited 0 (`546 passed, 0 ignored`)
+- `cargo test -p rollchrome-core`: exited 0 (`549 passed, 0 ignored`)
+- `cargo test -p rollchrome-core --features apple-raw`: exited 0 (`553 passed, 0 ignored`)
+- `cargo test -p rollchrome-core --features film`: exited 0 (`574 passed, 3 ignored`)
+- `cargo test -p rollchrome-desktop`: exited 0 (`30 passed, 0 ignored`)
+- `cargo test -p rollchrome-cli`: exited 0 (`8 passed, 0 ignored`)
+- `npm --prefix frontend/rollchrome run check:develop`: exited 0 (`all 34 checks verified successfully`)
 
 ---
 

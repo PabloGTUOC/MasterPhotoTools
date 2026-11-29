@@ -205,8 +205,8 @@ function onKeyDown(e: KeyboardEvent) {
 
 .thumb-container {
   width: 100%;
-  aspect-ratio: 3 / 2;
-  flex-shrink: 0;
+  flex: 1;
+  min-height: 0;
   background: var(--bg);
   display: flex;
   align-items: center;
@@ -236,7 +236,7 @@ function onKeyDown(e: KeyboardEvent) {
   display: grid;
   gap: 2px;
   font-size: 11px;
-  margin-top: auto;
+  flex-shrink: 0;
 }
 
 .thumb-name {

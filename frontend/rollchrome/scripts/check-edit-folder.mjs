@@ -213,6 +213,26 @@ try {
       `[${size.width}×${size.height}] .thumb-name tops align within 1 px (diff ${nameTopDiff.toFixed(2)} px)`
     );
 
+    // Every .thumb-look's bounding box is inside its card's bounding box (±1 px)
+    const lookInside = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[data-testid="thumbnail-item"]')).every((card) => {
+        const look = card.querySelector('.thumb-look');
+        if (!look) return false;
+        const c = card.getBoundingClientRect();
+        const l = look.getBoundingClientRect();
+        return (
+          l.left >= c.left - 1 &&
+          l.right <= c.right + 1 &&
+          l.top >= c.top - 1 &&
+          l.bottom <= c.bottom + 1
+        );
+      }),
+    );
+    assert(
+      lookInside,
+      `[${size.width}×${size.height}] Every .thumb-look fits inside its card (±1 px)`
+    );
+
     // 2. Click third.tif: openPreview was called with its path, and its card is is-last-clicked
     const thirdCard = page.locator('[data-filename="third.tif"]');
     await thirdCard.click();

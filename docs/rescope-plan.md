@@ -264,6 +264,10 @@ and a fitted matrix restores the reds. [Brief](briefs/DV-18.md).
 **Acceptance:** clipping within Apple's + max(0.5, 15%) on all 20 of the owner's files, brightness RMS
 ≤ 0.08 EV, red chroma median ≥ 0.97 of Apple's, grey within 0.015.
 
+**Done 2026-11-29.** Clipping as Apple's on all 20 files without the matrix (P1100560 12.5% → 1.3% with it),
+brightness RMS 0.046, red chroma median 1.01. The owner accepted two misses: near-greys 2–4% cooler on five
+files, and P1100550's reds at 0.83 (Review 3).
+
 ## Order
 
 | # | Step | Why here | Who |

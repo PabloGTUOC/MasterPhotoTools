@@ -81,3 +81,11 @@ AR-1 goes ahead as planned.
 1. **AR-0 goes ahead.**
 2. **Both neutrals are offered in Develop**, Apple's by default.
 3. Quick Look and Photomator: **Photomator is the target** where they differ.
+
+## The owner's decision on AR-3 (2026-11-29)
+
+After the exposure-matched sheets (`target/ar3/sheets/`, AR-3 Review 2): **the looks stay on Rollchrome's
+development, as they are.** "A as today is quite good already." Apple's engine is the neutral (Develop's export
+and preview, Edit's RAW opening); the 12 built-in looks and the 18 film simulations keep starting from
+Rollchrome's own development. `develop_apple_linear` stays in the code, used by `look_sources`, so the question can
+be measured again if the looks are ever revisited. The Apple-raw plan is complete.

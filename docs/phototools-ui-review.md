@@ -82,11 +82,14 @@ than the sources, or build first.
 
 | Step | What | Size |
 |---|---|---|
-| **UI-13** | **PhotoTools' chrome.** Findings 2–8 and 10: tab contrast, Timeline's note, the brand centred, the status bar's face, placeholders as patterns, one colour per severity, the phone's tab bar, and `check:layout` refusing a stale build. | Small |
-| **UI-14** | **The tools on a laptop.** From 1200 px wide, each tool in two columns: the form on the left, the preview and results on the right, beside the form rather than below it. Long explanations become a one-line hint with the rest behind a "Why?" disclosure. The phone layout unchanged (`check:layout` at 390 still clean); a 1440×900 run added to it. | Medium |
-| **UI-15** | **The ingest grid.** Passing checks quiet, failures loud; numeric columns aligned. `check:ingest`'s timing budgets unchanged. | Small |
+| **UI-13** | **PhotoTools' chrome.** [Brief](briefs/UI-13.md). Findings 2–8 and 10: tab contrast, Timeline's note, the brand centred, the status bar's face, placeholders as patterns, one colour per severity, the phone's tab bar, and `check:layout` refusing a stale build. | Small |
+| **UI-14** | **The tools on a laptop.** [Brief](briefs/UI-14.md). From 1200 px wide, each tool in two columns: the form on the left, the preview and results on the right, beside the form rather than below it. Long explanations become a one-line hint with the rest behind a "Why?" disclosure. The phone layout unchanged (`check:layout` at 390 still clean); a 1440×900 run added to it. | Medium |
+| **UI-15** | **The ingest grid.** [Brief](briefs/UI-15.md). Passing checks quiet, failures loud; numeric columns aligned. `check:ingest`'s timing budgets unchanged. | Small |
 
-## Questions for the owner
+## The owner's decisions (2026-11-29)
 
-1. **Where is the web app used most: a laptop browser or the phone?** If the phone, UI-14 can wait.
-2. **The long explanations** (Geotag's matching, the clock): keep them in the page, or behind "Why?"?
+1. **The web app is used mostly in a laptop browser.** UI-14 matters; the phone keeps working as it does.
+2. **Long explanations go behind a "Why?" link.** UI-14 does it, with a shared `FieldHint` component.
+
+Briefs: [UI-13](briefs/UI-13.md), [UI-14](briefs/UI-14.md), [UI-15](briefs/UI-15.md). Order: UI-13, then UI-14
+(both touch the web app's chrome and the shared views), with UI-15 independent of either.

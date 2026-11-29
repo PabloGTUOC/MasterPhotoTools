@@ -1,6 +1,6 @@
 # `AR-2` · Apple's neutral on Develop's screen
 
-> **Status:** briefed
+> **Status:** changes requested (review 1)
 > **Plan:** [`docs/rollchrome/apple-raw-plan.md`](../rollchrome/apple-raw-plan.md), step `AR-2` · **Branch:** `ar-2`,
 > cut from `main` after this brief
 
@@ -206,3 +206,23 @@ above; the review does that.
 ## Review
 
 *Written by the architect.*
+
+### Review 1 · **Changes requested** (2026-11-29)
+
+**Checked:** the diff (`main...ar-2`, 28 files); the three test files outside `develop.rs` only add the two new
+fields as `None` to struct literals. The timings meet the targets (draft 100.7–137.6 ms, full 193.1–336.7 ms).
+Decoding full previews at full size and downscaling, instead of `scaleFactor`, is an accepted deviation: it is
+what makes the preview match the export, and it stays inside the budget. **The preview-versus-export
+difference** (3.17 / 255 against 2) is JPEG noise, as the report says: shrunk to a 400 px and a 200 px long edge,
+the two measure **0.41** and **0.21 / 255**, with a signed mean of 0.04 / 255. They are the same picture.
+
+**One change:**
+
+1. `apple_s_noise_reduction_and_sharpness_reach_the_export_when_set` reads
+   `$HOME/Desktop/Revelar/IN/P1100556.RW2` when it exists. A test must not depend on a file outside the
+   repository: it passes differently on this Mac and on any other, and silently skips its strongest part. Remove
+   that branch. Rename the test to what its remaining assertions show,
+   `apple_s_noise_reduction_and_sharpness_reach_core_image_s_options`. Show the real-file effect instead in the
+   report, by running `apple_neutral` (or a flag on `apple_preview_bench`) on P1100556 with Apple's defaults and
+   with NR 60 / sharpness 80, and reporting the mean difference between the two outputs (it must not be 0).
+   Report the counts after.

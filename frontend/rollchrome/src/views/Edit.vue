@@ -6037,10 +6037,10 @@ provide(EDIT_CONTEXT, {
 }
 
 .adjustment-panel__export-label {
-  font-family: var(--font-label, sans-serif);
+  font-family: var(--font-label);
   font-size: 11px;
   font-weight: 500;
-  color: var(--text-muted, #888);
+  color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -6049,11 +6049,11 @@ provide(EDIT_CONTEXT, {
 .adjustment-panel__export-input {
   min-height: 40px;
   height: 40px;
-  padding: 0 var(--space-2, 8px);
-  background: var(--bg-secondary, #1a1a1a);
-  color: var(--text-primary, #fff);
-  border: var(--border-hair, 1px solid #333);
-  border-radius: var(--radius-sm, 2px);
+  padding: 0 var(--space-2);
+  background: var(--bg-panel);
+  color: var(--text);
+  border: var(--border-hair);
+  border-radius: var(--radius-pill);
   font-size: 13px;
   box-sizing: border-box;
   width: 100%;
@@ -6062,31 +6062,31 @@ provide(EDIT_CONTEXT, {
 .adjustment-panel__export-select:focus,
 .adjustment-panel__export-input:focus {
   outline: none;
-  border-color: var(--accent, #3b82f6);
+  border-color: var(--accent);
 }
 
 .adjustment-panel__export-notice {
   font-size: 12px;
-  color: var(--text-muted, #888);
+  color: var(--text-muted);
   font-style: italic;
 }
 
 .adjustment-panel__export-tokens {
   font-size: 11px;
-  color: var(--text-muted, #888);
+  color: var(--text-muted);
   margin-top: 2px;
 }
 
 .adjustment-panel__export-example {
   font-size: 12px;
-  color: var(--text-muted, #888);
-  font-family: var(--font-mono, monospace);
+  color: var(--text-muted);
+  font-family: var(--font-body);
   word-break: break-all;
 }
 
 .adjustment-panel__export-size-error {
   font-size: 12px;
-  color: var(--color-error, #f44336);
+  color: var(--danger);
 }
 
 .adjustment-panel__export-btn {

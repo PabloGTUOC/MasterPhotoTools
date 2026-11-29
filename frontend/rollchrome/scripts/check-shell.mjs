@@ -320,7 +320,40 @@ try {
         ariaLabel === expectedLabels[i],
         `[Rail ${size.width}×${size.height}] Nav link #${i} aria-label is "${ariaLabel}", expected "${expectedLabels[i]}"`
       );
+      const titleAttr = await link.getAttribute('title');
+      assert(
+        Boolean(titleAttr && titleAttr.trim().length > 0),
+        `[Rail ${size.width}×${size.height}] Nav link #${i} has non-empty title (got "${titleAttr}")`
+      );
     }
+
+    // Check WCAG contrast of inactive nav link against .sidebar background
+    const contrast = await page.evaluate(() => {
+      function parseRgb(str) {
+        const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+      }
+      function relLum([r, g, b]) {
+        const lin = [r, g, b].map((v) => {
+          const s = v / 255;
+          return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+      }
+      const sidebar = document.querySelector('.sidebar');
+      const inactive = document.querySelector('nav a.nav-item:not(.router-link-exact-active)');
+      if (!sidebar || !inactive) return null;
+      const bg = parseRgb(getComputedStyle(sidebar).backgroundColor);
+      const fg = parseRgb(getComputedStyle(inactive).color);
+      if (!bg || !fg) return null;
+      const l1 = Math.max(relLum(bg), relLum(fg));
+      const l2 = Math.min(relLum(bg), relLum(fg));
+      return (l1 + 0.05) / (l2 + 0.05);
+    });
+    assert(
+      contrast !== null && contrast >= 4.5,
+      `[Rail ${size.width}×${size.height}] Inactive nav contrast is ${contrast?.toFixed(2)}, expected >= 4.5`
+    );
 
     // Test navigation by clicking each tab
     for (let i = 0; i < 3; i++) {

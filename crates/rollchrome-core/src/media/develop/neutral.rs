@@ -5,6 +5,13 @@
 
 use rayon::prelude::*;
 
+/// Range of a pixel's largest pre-gain channel over which [`NeutralCalibration::taper`] fades out.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Taper {
+    pub start: f32,
+    pub end: f32,
+}
+
 /// Neutral development calibration parameters.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NeutralCalibration {
@@ -15,11 +22,9 @@ pub struct NeutralCalibration {
     /// so nothing new clips. For a camera whose highlights Apple renders brighter than the standard curve
     /// does, where more exposure would also lift shadows that already match.
     pub highlight_ev: f32,
-    /// Where the highlight shoulder starts, as a linear value before the standard tone curve. Above it,
-    /// a pixel's largest channel is compressed smoothly so that sensor white (which the calibration's
-    /// exposure carries to 2^exposure_ev) lands exactly on 1.0 and nothing below sensor white reaches it.
-    /// 1.0 means no shoulder.
-    pub shoulder_knee: f32,
+    /// Where the calibration's lift fades out, as values of a pixel's largest channel before any gain:
+    /// full lift up to `start`, none from `end` up. `None` lifts every tone alike.
+    pub taper: Option<Taper>,
 }
 
 impl Default for NeutralCalibration {
@@ -28,7 +33,7 @@ impl Default for NeutralCalibration {
             exposure_ev: 0.0,
             colour: None,
             highlight_ev: 0.0,
-            shoulder_knee: 1.0,
+            taper: None,
         }
     }
 }
@@ -58,14 +63,14 @@ pub fn calibration_for(make: &str, model: &str) -> NeutralCalibration {
                 exposure_ev: 0.0,
                 colour: Some(XZ1_COLOUR_MATRIX),
                 highlight_ev: 0.0,
-                shoulder_knee: 1.0,
+                taper: None,
             }
         } else {
             NeutralCalibration {
                 exposure_ev: 0.0,
                 colour: None,
                 highlight_ev: 0.0,
-                shoulder_knee: 1.0,
+                taper: None,
             }
         }
     } else if make_lower.contains("nikon") {
@@ -73,14 +78,14 @@ pub fn calibration_for(make: &str, model: &str) -> NeutralCalibration {
             exposure_ev: 0.6,
             colour: None,
             highlight_ev: 0.0,
-            shoulder_knee: 1.0,
+            taper: None,
         }
     } else if make_lower.contains("fujifilm") {
         NeutralCalibration {
             exposure_ev: 1.2,
             colour: None,
             highlight_ev: 0.0,
-            shoulder_knee: 1.0,
+            taper: None,
         }
     } else if make_lower.contains("panasonic") && is_lx100(model) {
         // Fitted to Apple's rendering (`sips`) of the owner's five LX100 RW2s from 2026-11-22, by tone
@@ -95,7 +100,7 @@ pub fn calibration_for(make: &str, model: &str) -> NeutralCalibration {
             exposure_ev: 0.2,
             colour: None,
             highlight_ev: 0.1,
-            shoulder_knee: 1.0,
+            taper: None,
         }
     } else {
         NeutralCalibration::default()
@@ -193,27 +198,23 @@ fn lift_gain(table: &[f32], v: f32) -> f32 {
     table[i] * (1.0 - f) + table[i + 1] * f
 }
 
-/// Applies exposure adjustment, colour correction matrix, highlight lift and highlight shoulder to
-/// linear ProPhoto pixels, before the standard tone curve.
+/// Applies colour correction matrix, exposure adjustment, highlight lift and optional highlight taper
+/// to linear ProPhoto pixels, before the standard tone curve.
 ///
-/// Multiplies by 2^exposure_ev, applies the 3x3 colour matrix if present, clamps negative values to
-/// zero, lifts the upper tones by a gain taken from each pixel's luminance, then compresses highlights
-/// above `shoulder_knee` so sensor white lands on 1.0. Operates in parallel via Rayon.
+/// Applies the 3x3 colour matrix if present, clamps negative values to zero, computes the total gain
+/// `G` (`2^exposure_ev` times the highlight-lift gain for the exposure-scaled luminance), and if
+/// `taper` is `Some`, fades the extra gain `(G - 1)` smoothly to zero between `start` and `end` of
+/// the pre-gain largest channel. Operates in parallel via Rayon.
 pub fn apply_neutral(pixels: &mut [[f32; 3]], cal: &NeutralCalibration) {
-    let apply_shoulder = cal.shoulder_knee < 1.0 && cal.exposure_ev > 0.0;
-    if cal.exposure_ev == 0.0 && cal.colour.is_none() && cal.highlight_ev == 0.0 && !apply_shoulder
-    {
+    if cal.exposure_ev == 0.0 && cal.colour.is_none() && cal.highlight_ev == 0.0 {
         return;
     }
     let exp_scale = 2.0f32.powf(cal.exposure_ev);
     let matrix = cal.colour;
     let lift = (cal.highlight_ev != 0.0).then(|| lift_table(cal.highlight_ev));
-    let knee = cal.shoulder_knee;
-    let span = exp_scale - knee;
+    let taper = cal.taper;
     pixels.par_iter_mut().for_each(|p| {
-        let mut r = p[0] * exp_scale;
-        let mut g = p[1] * exp_scale;
-        let mut b = p[2] * exp_scale;
+        let (mut r, mut g, mut b) = (p[0], p[1], p[2]);
         if let Some(m) = matrix {
             let nr = m[0][0] * r + m[0][1] * g + m[0][2] * b;
             let ng = m[1][0] * r + m[1][1] * g + m[1][2] * b;
@@ -222,40 +223,37 @@ pub fn apply_neutral(pixels: &mut [[f32; 3]], cal: &NeutralCalibration) {
             g = ng;
             b = nb;
         }
-        p[0] = r.max(0.0);
-        p[1] = g.max(0.0);
-        p[2] = b.max(0.0);
-        if let Some(table) = &lift {
+        let q = [r.max(0.0), g.max(0.0), b.max(0.0)];
+        let total_gain = if let Some(table) = &lift {
             // One gain per pixel, from its luminance: lifting each channel by its own gain raised
             // highlight saturation 6–9% above Apple's on the LX100 files, where it had matched.
-            let y = PROPHOTO_Y[0] * p[0] + PROPHOTO_Y[1] * p[1] + PROPHOTO_Y[2] * p[2];
-            let g = lift_gain(table, y);
-            for c in p.iter_mut() {
-                *c *= g;
-            }
-        }
-        if apply_shoulder {
-            // The standard tone curve clips at 1.0; a positive exposure gain before it pushes the
-            // top of the sensor's range past 1.0, and the shoulder gives that range back smoothly.
-            let m = p[0].max(p[1]).max(p[2]);
-            if m > knee {
-                let c = if m >= exp_scale {
-                    1.0
-                } else {
-                    let t = (m - knee) / span;
-                    let t2 = t * t;
-                    let t3 = t2 * t;
-                    let h00 = 2.0 * t3 - 3.0 * t2 + 1.0;
-                    let h10 = t3 - 2.0 * t2 + t;
-                    let h01 = -2.0 * t3 + 3.0 * t2;
-                    h00 * knee + h10 * span + h01
-                };
-                let g = c / m;
-                p[0] *= g;
-                p[1] *= g;
-                p[2] *= g;
-            }
-        }
+            let y = PROPHOTO_Y[0] * (q[0] * exp_scale)
+                + PROPHOTO_Y[1] * (q[1] * exp_scale)
+                + PROPHOTO_Y[2] * (q[2] * exp_scale);
+            exp_scale * lift_gain(table, y)
+        } else {
+            exp_scale
+        };
+        let gain = if let Some(t) = taper {
+            // The output's largest channel is m · (1 + (G - 1)·w(m)). Its derivative is at least
+            // 1 - m·(G - 1)·|w'|, and smoothstep's slope is at most 1.5 / (end - start). With
+            // start >= end / 2 and G <= 2^0.3 · 2^0.1, that bound stays positive, so tones never reverse.
+            let m = q[0].max(q[1]).max(q[2]);
+            let w = if m <= t.start {
+                1.0
+            } else if m >= t.end {
+                0.0
+            } else {
+                let u = (m - t.start) / (t.end - t.start);
+                1.0 - u * u * (3.0 - 2.0 * u)
+            };
+            1.0 + (total_gain - 1.0) * w
+        } else {
+            total_gain
+        };
+        p[0] = q[0] * gain;
+        p[1] = q[1] * gain;
+        p[2] = q[2] * gain;
     });
 }
 
@@ -316,7 +314,7 @@ mod tests {
                 exposure_ev: 0.0,
                 colour: None,
                 highlight_ev: 0.0,
-                shoulder_knee: 1.0,
+                taper: None,
             }
         );
     }
@@ -350,7 +348,7 @@ mod tests {
             exposure_ev: 1.0,
             colour: None,
             highlight_ev: 0.0,
-            shoulder_knee: 1.0,
+            taper: None,
         };
         let mut exp_pixels = vec![[0.5f32, 0.5f32, 0.5f32]];
         apply_neutral(&mut exp_pixels, &exp_cal);
@@ -365,7 +363,7 @@ mod tests {
             exposure_ev: 0.0,
             colour: None,
             highlight_ev,
-            shoulder_knee: 1.0,
+            taper: None,
         };
         let mut px = vec![[v, v, v]];
         apply_neutral(&mut px, &cal);
@@ -428,7 +426,7 @@ mod tests {
             exposure_ev: 0.0,
             colour: None,
             highlight_ev: 0.1,
-            shoulder_knee: 1.0,
+            taper: None,
         };
         let mut px = vec![[0.4f32, 0.4, 0.4], [0.6f32, 0.4, 0.2]];
         apply_neutral(&mut px, &cal);
@@ -440,22 +438,24 @@ mod tests {
     }
 
     #[test]
-    fn the_shoulder_leaves_tones_below_the_knee_alone() {
-        let knee = 0.7f32;
+    fn the_taper_leaves_tones_below_its_start_fully_lifted() {
+        let taper = Taper {
+            start: 0.5,
+            end: 0.9,
+        };
         let cal_with = NeutralCalibration {
-            exposure_ev: 0.2,
+            exposure_ev: 0.25,
             colour: None,
-            highlight_ev: 0.0,
-            shoulder_knee: knee,
+            highlight_ev: 0.1,
+            taper: Some(taper),
         };
         let cal_without = NeutralCalibration {
-            exposure_ev: 0.2,
+            exposure_ev: 0.25,
             colour: None,
-            highlight_ev: 0.0,
-            shoulder_knee: 1.0,
+            highlight_ev: 0.1,
+            taper: None,
         };
-        let scale = 2.0f32.powf(0.2);
-        let mut a = vec![[0.1f32, 0.2, 0.3], [knee / scale, 0.5 / scale, 0.0]];
+        let mut a = vec![[0.1f32, 0.2, 0.3], [0.5, 0.4, 0.0]];
         let mut b = a.clone();
         apply_neutral(&mut a, &cal_with);
         apply_neutral(&mut b, &cal_without);
@@ -463,63 +463,87 @@ mod tests {
     }
 
     #[test]
-    fn the_shoulder_brings_sensor_white_to_white_and_nothing_past_it() {
+    fn the_taper_leaves_tones_from_its_end_unlifted() {
+        let matrix = [
+            [1.1f32, -0.05, -0.05],
+            [-0.02, 1.04, -0.02],
+            [0.0, -0.05, 1.05],
+        ];
         let cal = NeutralCalibration {
-            exposure_ev: 0.2,
-            colour: None,
-            highlight_ev: 0.05,
-            shoulder_knee: 0.7,
+            exposure_ev: 0.25,
+            colour: Some(matrix),
+            highlight_ev: 0.1,
+            taper: Some(Taper {
+                start: 0.5,
+                end: 0.9,
+            }),
         };
-        let mut white = vec![[1.0f32, 1.0, 1.0]];
-        apply_neutral(&mut white, &cal);
-        for c in white[0] {
-            assert!((c - 1.0).abs() < 1e-6, "sensor white came out {c}");
-        }
-        for i in 0..1000 {
-            let m = i as f32 / 1000.0;
-            let mut px = vec![[m, m * 0.8, m * 0.5]];
-            apply_neutral(&mut px, &cal);
-            let max_c = px[0][0].max(px[0][1]).max(px[0][2]);
-            assert!(max_c < 1.0, "below sensor white m={m} reached {max_c}");
+        let cal_matrix_only = NeutralCalibration {
+            exposure_ev: 0.0,
+            colour: Some(matrix),
+            highlight_ev: 0.0,
+            taper: None,
+        };
+        let mut a = vec![[0.9f32, 0.5, 0.2], [1.0, 1.0, 1.0]];
+        let mut b = a.clone();
+        apply_neutral(&mut a, &cal);
+        apply_neutral(&mut b, &cal_matrix_only);
+        for (pa, pb) in a.iter().zip(b.iter()) {
+            for c in 0..3 {
+                assert!(
+                    (pa[c] - pb[c]).abs() < 1e-6,
+                    "channel {c} differed: {} vs {}",
+                    pa[c],
+                    pb[c]
+                );
+            }
         }
     }
 
     #[test]
-    fn the_shoulder_is_monotonic() {
+    fn the_taper_is_monotonic() {
         let cal = NeutralCalibration {
-            exposure_ev: 0.2,
+            exposure_ev: 0.3,
             colour: None,
-            highlight_ev: 0.0,
-            shoulder_knee: 0.7,
+            highlight_ev: 0.1,
+            taper: Some(Taper {
+                start: 0.425,
+                end: 0.85,
+            }),
         };
-        let scale = 2.0f32.powf(0.2);
         let mut prev = 0.0f32;
         for i in 0..=10_000 {
-            let v = (i as f32 / 10_000.0) * (1.0 / scale) * scale;
-            let mut px = vec![[v, v * 0.5, v * 0.25]];
+            let m = 1.2 * (i as f32 / 10_000.0);
+            let mut px = vec![[m, m * 0.5, m * 0.25]];
             apply_neutral(&mut px, &cal);
-            let m = px[0][0].max(px[0][1]).max(px[0][2]);
-            assert!(m >= prev - 1e-7, "non-monotonic at {v}: {m} < {prev}");
-            prev = m;
+            let out_m = px[0][0].max(px[0][1]).max(px[0][2]);
+            assert!(
+                out_m >= prev - 1e-7,
+                "non-monotonic at {m}: {out_m} < {prev}"
+            );
+            prev = out_m;
         }
     }
 
     #[test]
-    fn the_shoulder_keeps_a_pixel_s_hue() {
+    fn the_taper_keeps_a_pixel_s_hue() {
         let cal = NeutralCalibration {
-            exposure_ev: 0.2,
+            exposure_ev: 0.25,
             colour: None,
-            highlight_ev: 0.0,
-            shoulder_knee: 0.7,
+            highlight_ev: 0.1,
+            taper: Some(Taper {
+                start: 0.5,
+                end: 0.9,
+            }),
         };
-        let mut px = vec![[0.9f32, 0.45, 0.225]];
+        let mut px = vec![[0.7f32, 0.35, 0.175]];
         apply_neutral(&mut px, &cal);
         assert!((px[0][1] / px[0][0] - 0.5).abs() < 1e-5);
         assert!((px[0][2] / px[0][0] - 0.25).abs() < 1e-5);
     }
 
     #[test]
-    fn other_cameras_have_no_shoulder() {
+    fn other_cameras_have_no_taper() {
         for (make, model) in [
             ("Olympus", "XZ-1"),
             ("Olympus", "E-M1"),
@@ -528,7 +552,13 @@ mod tests {
             ("Canon", "EOS R5"),
         ] {
             let cal = calibration_for(make, model);
-            assert_eq!(cal.shoulder_knee, 1.0, "{make} {model} got a shoulder");
+            assert_eq!(cal.taper, None, "{make} {model} got a taper");
+        }
+        if let Some(t) = calibration_for("Panasonic", "DMC-LX100").taper {
+            assert!(
+                0.5 * t.end <= t.start && t.start < t.end && t.end <= 1.0,
+                "invalid LX100 taper bounds: {t:?}"
+            );
         }
     }
 }

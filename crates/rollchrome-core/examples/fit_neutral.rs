@@ -1,16 +1,16 @@
 //! Measuring tool for a camera's neutral calibration (`media::develop::neutral`).
 //!
 //! Develops RAW files through Develop's own neutral path (`develop_for_edit_with`) at a grid of
-//! exposure, highlight-lift and shoulder-knee values, so the result can be compared with a reference
+//! exposure, highlight-lift and taper values, so the result can be compared with a reference
 //! rendering of the same files — Apple's, from `sips` — and the values that match chosen.
 //!
-//! cargo run --release -p rollchrome-core --example fit_neutral -- [--colour none] <out dir> <ev,ev,...> <hl,hl,...> <knee,knee,...> <raw files...>
+//! cargo run --release -p rollchrome-core --example fit_neutral -- [--colour none] <out dir> <ev,ev,...> <hl,hl,...> <start,start,...> <end,end,...> <raw files...>
 //!
-//! Writes `<out dir>/<ev>_<hl>_<knee>/<stem>.jpg` and prints each file's camera make and model and
-//! its current calibration.
+//! Writes `<out dir>/<ev>_<hl>_<start>_<end>/<stem>.jpg` and prints each file's camera make and
+//! model and its current calibration.
 
 use rollchrome_core::media::develop::neutral::{
-    apply_neutral, calibration_for, NeutralCalibration,
+    apply_neutral, calibration_for, NeutralCalibration, Taper,
 };
 use rollchrome_core::media::develop::{
     linear_to_developed_with, output_sharpen, prophoto_to_srgb16, ToneCurve,
@@ -44,16 +44,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             i += 1;
         }
     }
-    if args.len() < 5 {
-        eprintln!("usage: fit_neutral [--colour none] <out dir> <ev,ev,...> <hl,hl,...> <knee,knee,...> <raw files...>");
+    if args.len() < 6 {
+        eprintln!(
+            "usage: fit_neutral [--colour none] <out dir> <ev,ev,...> <hl,hl,...> <start,start,...> <end,end,...> <raw files...>"
+        );
         std::process::exit(2);
     }
     let out = Path::new(&args[0]);
     let evs = parse_f32_list(&args[1])?;
     let hls = parse_f32_list(&args[2])?;
-    let knees = parse_f32_list(&args[3])?;
+    let starts = parse_f32_list(&args[3])?;
+    let ends = parse_f32_list(&args[4])?;
 
-    for file in &args[4..] {
+    for file in &args[5..] {
         let path = Path::new(file);
         let raw = std::fs::read(path)?;
         let current = match rollchrome_core::media::lens::lens_info(&raw) {
@@ -81,33 +84,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let colour = if colour_none { None } else { current.colour };
         for ev in &evs {
             for hl in &hls {
-                for knee in &knees {
-                    let cal = NeutralCalibration {
-                        exposure_ev: *ev,
-                        colour,
-                        highlight_ev: *hl,
-                        shoulder_knee: *knee,
-                    };
-                    let mut pixels = linear.pixels.clone();
-                    apply_neutral(&mut pixels, &cal);
-                    let mut developed = linear_to_developed_with(
-                        linear.width,
-                        linear.height,
-                        &pixels,
-                        linear.orientation,
-                        linear.demosaic,
-                        ToneCurve::Standard,
-                    )?;
-                    output_sharpen(&mut developed.image);
-                    let img16 = prophoto_to_srgb16(&developed);
-                    let (w, h) = img16.dimensions();
-                    let img8 = image::RgbImage::from_fn(w, h, |x, y| {
-                        let p = img16.get_pixel(x, y);
-                        image::Rgb([(p[0] >> 8) as u8, (p[1] >> 8) as u8, (p[2] >> 8) as u8])
-                    });
-                    let dir = out.join(format!("{ev:+.2}_{hl:+.2}_{knee:.2}"));
-                    std::fs::create_dir_all(&dir)?;
-                    img8.save(dir.join(format!("{stem}.jpg")))?;
+                for start in &starts {
+                    for end in &ends {
+                        if start >= end {
+                            continue;
+                        }
+                        let cal = NeutralCalibration {
+                            exposure_ev: *ev,
+                            colour,
+                            highlight_ev: *hl,
+                            taper: Some(Taper {
+                                start: *start,
+                                end: *end,
+                            }),
+                        };
+                        let mut pixels = linear.pixels.clone();
+                        apply_neutral(&mut pixels, &cal);
+                        let mut developed = linear_to_developed_with(
+                            linear.width,
+                            linear.height,
+                            &pixels,
+                            linear.orientation,
+                            linear.demosaic,
+                            ToneCurve::Standard,
+                        )?;
+                        output_sharpen(&mut developed.image);
+                        let img16 = prophoto_to_srgb16(&developed);
+                        let (w, h) = img16.dimensions();
+                        let img8 = image::RgbImage::from_fn(w, h, |x, y| {
+                            let p = img16.get_pixel(x, y);
+                            image::Rgb([(p[0] >> 8) as u8, (p[1] >> 8) as u8, (p[2] >> 8) as u8])
+                        });
+                        let dir = out.join(format!("{ev:+.2}_{hl:+.2}_{start:.3}_{end:.3}"));
+                        std::fs::create_dir_all(&dir)?;
+                        img8.save(dir.join(format!("{stem}.jpg")))?;
+                    }
                 }
             }
         }

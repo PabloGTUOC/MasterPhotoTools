@@ -22,6 +22,7 @@ import type {
 } from '@phototools/shared';
 import { api } from '@host/api';
 import ToolPage from '../components/ToolPage.vue';
+import FieldHint from '../components/FieldHint.vue';
 import PathListField from '../components/PathListField.vue';
 import TrackLibrary from '../components/TrackLibrary.vue';
 import { useRoots } from '../useRoots';
@@ -444,11 +445,10 @@ const suggestionLine = computed(() => {
         <label class="field">
           <span>UTC offset</span>
           <input v-model="offset" type="text" placeholder="e.g. +02:00" inputmode="text" />
-          <small class="muted">
-            EXIF records local time with no zone, so this is what turns a capture time into a
-            moment. A file that recorded its own offset uses that instead. Leave it empty and any
-            file without one is skipped rather than guessed at.
-          </small>
+          <FieldHint short="EXIF records local time with no zone, so this is what turns a capture time into a moment.">
+            A file that recorded its own offset uses that instead. Leave it empty and any file
+            without one is skipped rather than guessed at.
+          </FieldHint>
         </label>
         <label class="field">
           <span>Clock correction (seconds)</span>
@@ -467,24 +467,22 @@ const suggestionLine = computed(() => {
           <input v-model="mode" type="radio" value="Nearest" />
           Nearest — the closest fix in time, from either side
         </label>
-        <small class="muted">
-          Every position written is one the phone recorded; nothing is computed between two of
-          them. A tracker that reports when you move leaves no gaps to fill — between two fixes you
-          were still at the first, which is why carrying forward is the default and why the nearer
-          fix is often the wrong one.
-        </small>
+        <FieldHint short="Every position written is one the phone recorded; nothing is computed between two of them.">
+          A tracker that reports when you move leaves no gaps to fill — between two fixes you were
+          still at the first, which is why carrying forward is the default and why the nearer fix
+          is often the wrong one.
+        </FieldHint>
         <div class="row">
           <label class="field">
             <span>Stop trusting a fix after (hours)</span>
             <input v-model.number="oldestFixHours" type="number" min="0" step="1" />
-            <small class="muted">
-              <strong>0 means no limit</strong>, which is the default: a tracker that reports on
-              movement is right however long it stays quiet, because the silence <em>is</em> the
-              evidence that you did not move. Every row reports how old its fix was, so an old
-              position is offered rather than hidden. Set a number when you know a track does not
-              cover what you are matching — a frame from March against a September track would
-              otherwise take September's last fix.
-            </small>
+            <FieldHint short="0 means no limit, which is the default.">
+              A tracker that reports on movement is right however long it stays quiet, because the
+              silence <em>is</em> the evidence that you did not move. Every row reports how old its
+              fix was, so an old position is offered rather than hidden. Set a number when you know
+              a track does not cover what you are matching — a frame from March against a September
+              track would otherwise take September's last fix.
+            </FieldHint>
           </label>
         </div>
         <div class="row">

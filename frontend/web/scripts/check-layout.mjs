@@ -223,23 +223,97 @@ for (const route of ROUTES) {
   );
 }
 
-// Also verify at 1440×900 on Home and Geotag: no tab bar fade, and save screenshots for UI-13
-await page.setViewportSize({ width: 1440, height: 900 });
-for (const [route, shot] of [['/', 'home-1440.png'], ['/geotag', 'geotag-1440.png']]) {
+// UI-14: run every route at 1440×900 as well
+const LAPTOP_W = 1440;
+const LAPTOP_H = 900;
+await page.setViewportSize({ width: LAPTOP_W, height: LAPTOP_H });
+let laptopAssertions = 0;
+
+for (const route of ROUTES) {
   await page.goto(`${base}${route}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(150);
-  const fades = await page.evaluate(() => {
+
+  const laptop = await page.evaluate((w) => {
     const bar = document.querySelector('.tabs-wrap');
+    const results = document.querySelector('.tool__results');
+    const form = document.querySelector('.tool > form, .tool > div');
+    const previewBtn = Array.from(document.querySelectorAll('.actions button')).find((b) =>
+      b.textContent?.includes('Preview changes'),
+    );
+    const rr = results?.getBoundingClientRect();
+    const fr = form?.getBoundingClientRect();
+    const pr = previewBtn?.getBoundingClientRect();
     return {
+      docWidth: document.documentElement.scrollWidth,
+      docHeight: document.documentElement.scrollHeight,
       hasLeft: bar?.classList.contains('has-left') ?? false,
       hasRight: bar?.classList.contains('has-right') ?? false,
+      hasResults: Boolean(results),
+      resultsRightOfForm: rr && fr ? rr.left >= fr.right - 1 : false,
+      resultsLeft: rr?.left ?? null,
+      formRight: fr?.right ?? null,
+      previewBtnBottom: pr?.bottom ?? null,
+      previewBtnTop: pr?.top ?? null,
     };
-  });
-  if (fades.hasLeft || fades.hasRight) {
-    failures.push(`${route} at 1440px: tab bar should have no fade (got ${JSON.stringify(fades)})`);
+  }, LAPTOP_W);
+
+  laptopAssertions++;
+  if (laptop.docWidth > LAPTOP_W) {
+    failures.push(`${route} at 1440px: horizontal scroll (${laptop.docWidth}px > ${LAPTOP_W}px)`);
   }
-  await page.screenshot({ path: join(OUT, shot), fullPage: true });
+  laptopAssertions++;
+  if (laptop.hasLeft || laptop.hasRight) {
+    failures.push(`${route} at 1440px: tab bar should have no fade`);
+  }
+
+  if (route !== '/') {
+    laptopAssertions++;
+    if (!laptop.hasResults || !laptop.resultsRightOfForm) {
+      failures.push(
+        `${route} at 1440px: .tool__results (left=${laptop.resultsLeft}) not right of form (right=${laptop.formRight})`,
+      );
+    }
+  }
+
+  if (route === '/geotag') {
+    laptopAssertions++;
+    if (
+      laptop.previewBtnTop === null ||
+      laptop.previewBtnTop < 0 ||
+      laptop.previewBtnBottom > LAPTOP_H
+    ) {
+      failures.push(
+        `/geotag at 1440px: Preview changes button (${laptop.previewBtnTop}..${laptop.previewBtnBottom}) outside 900px viewport`,
+      );
+    }
+    console.log(`  /geotag at 1440x900: scrollHeight=${laptop.docHeight}px, Preview changes bottom=${Math.round(laptop.previewBtnBottom)}px`);
+
+    // Keyboard test on FieldHint "Why?" disclosure
+    const firstSummary = page.locator('.field-hint__summary').first();
+    await firstSummary.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(50);
+    const isOpen = await page.locator('.field-hint__details').first().evaluate((el) => el.open);
+    laptopAssertions++;
+    if (!isOpen) {
+      failures.push('/geotag at 1440px: FieldHint "Why?" did not open on Enter key');
+    }
+    // Close it again before screenshot
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(50);
+  }
+
+  const name = route === '/' ? 'home' : route.slice(1);
+  await page.screenshot({ path: join(OUT, `${name}-1440.png`), fullPage: true });
+
+  if (route === '/geotag' || route === '/timeline' || route === '/rename') {
+    const previewBtn = page.locator('.actions button', { hasText: 'Preview changes' });
+    await previewBtn.click();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: join(OUT, `${name}-1440-after.png`), fullPage: true });
+  }
 }
+console.log(`Laptop (1440x900): ${ROUTES.length} routes checked, ${laptopAssertions} assertions.`);
 
 await browser.close();
 server.close();

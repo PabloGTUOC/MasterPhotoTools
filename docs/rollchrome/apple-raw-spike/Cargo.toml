@@ -1,0 +1,15 @@
+[package]
+name = "ar0"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSURL", "NSDictionary"] }
+objc2-core-foundation = { version = "0.3", features = ["CFString", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", features = ["CGColorSpace"] }
+objc2-core-image = { version = "0.3", features = ["CIRAWFilter", "CIFilter", "CIImage", "CIContext", "objc2-core-graphics"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+debug = false

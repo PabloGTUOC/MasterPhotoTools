@@ -56,6 +56,26 @@ neutral is then Apple's by construction, not by approximation.
 | **AR-2** | **Wire it in.** A choice of neutral in Develop, Apple's by default and Rollchrome's beside it, carried in the sidecar. Develop, the preview, Edit's RAW opening, Batch and the CLI use it on macOS. Acceptance against `sips` on the owner's 20 RW2s (and the XZ-1 and D610 files used before): mean difference ≤ 1/255 per channel, no file worse than 2/255. `check:develop` within its timing budgets. | agy |
 | **AR-3** | **The looks on the new neutral.** Re-measure the built-in looks and film LUTs on the Apple neutral against their DV-6 references; refit only if they moved. | agy, architect measures |
 
+## AR-0 · the spike (2026-11-29): it works, and it matches Apple exactly
+
+[`apple-raw-spike/`](apple-raw-spike/) holds the spike: 60 lines of Rust over `objc2-core-image` 0.3.2,
+`objc2-core-graphics` and `objc2-foundation` (the bindings expose all of `CIRAWFilter`: exposure, boost, local
+tone map, noise reduction, sharpness, lens correction, gamut mapping, highlight recovery, and a filter slot in
+linear space). It opens a RAW with `CIRAWFilter::filterWithImageURL`, takes `outputImage` with Apple's defaults,
+and renders it through a `CIContext` into memory.
+
+On the owner's 20 RW2s, against `sips`' renderings:
+
+| | Result |
+|---|---|
+| Mean difference per channel | **0.02–0.05 / 255** on every file |
+| 99th percentile | **1 / 255** on every file (rounding, and `sips`' P3 → sRGB step) |
+| `measure_neutral.py` | clipping, brightness and red chroma equal to Apple's on all 20 (redC 1.00, EV ±0.00) |
+| Time to develop one 12 MP RW2 | **about 250 ms** on the M4 Pro (GPU), against 0.67 s for Develop's neutral today (DV-8) |
+| Linear output | 32-bit float, linear, extended range (values above 1.0 kept: max 1.083 on P1100560), so Develop's later stages can take it |
+
+AR-1 goes ahead as planned.
+
 ## The owner's decisions (2026-11-29)
 
 1. **AR-0 goes ahead.**

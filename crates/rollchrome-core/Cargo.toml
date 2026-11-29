@@ -38,8 +38,26 @@ spektrafilm-math = { git = "https://github.com/turbasvin/spektrafilm-rs", rev = 
 [target.'cfg(target_os = "linux")'.dependencies]
 openblas-src = { version = "0.10", optional = true, features = ["system"] }
 
+# AR-1: Apple's Core Image RAW engine (CIRAWFilter) for Rollchrome's neutral on macOS, the
+# owner's choice after AR-0 matched sips to 0.02-0.05 / 255 per channel. Not in §2.6 —
+# recorded in AR-1's brief and report (G8). macOS-only and optional behind `apple-raw`, so
+# `rollchrome-core` builds and tests without it (G2) and Linux CI never links it.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", features = ["NSData", "NSString"], optional = true }
+objc2-core-foundation = { version = "0.3", features = ["CFString", "CFCGTypes"], optional = true }
+objc2-core-graphics = { version = "0.3", features = ["CGColorSpace"], optional = true }
+objc2-core-image = { version = "0.3", features = ["CIRAWFilter", "CIFilter", "CIImage", "CIContext", "objc2-core-graphics"], optional = true }
+
 [features]
 segment = ["dep:ort"]
+apple-raw = [
+    "dep:objc2",
+    "dep:objc2-foundation",
+    "dep:objc2-core-foundation",
+    "dep:objc2-core-graphics",
+    "dep:objc2-core-image",
+]
 film = [
     "dep:spektrafilm-core",
     "dep:spektrafilm-gpu",

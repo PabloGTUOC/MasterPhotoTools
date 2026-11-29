@@ -33,6 +33,11 @@ pub const DEFAULT_CAPTURE_SHARPENING: f32 = 50.0;
 /// Default lens correction setting Develop gives a new photograph (`developState.ts`).
 pub const DEFAULT_LENS_CORRECTION: bool = true;
 
+/// Warning returned when Apple's Core Image RAW engine cannot open a file and Rollchrome's
+/// neutral is used as the fallback (AR-1).
+const APPLE_FALLBACK_WARNING: &str =
+    "Apple's RAW engine could not open this file; developed with Rollchrome's neutral";
+
 /// The neutral development exactly as Develop exports it with default settings
 /// (DEFAULT_NOISE_REDUCTION, DEFAULT_CAPTURE_SHARPENING, DEFAULT_LENS_CORRECTION),
 /// in sensor orientation, converted to 16-bit sRGB, along with any development warnings.
@@ -40,11 +45,34 @@ pub const DEFAULT_LENS_CORRECTION: bool = true;
 pub fn develop_for_edit(
     raw: &[u8],
 ) -> Result<(image::ImageBuffer<image::Rgb<u16>, Vec<u16>>, Vec<String>), Error> {
+    #[cfg(all(feature = "apple-raw", target_os = "macos"))]
+    let fallback_warning = {
+        let opts = crate::media::develop::apple::AppleOptions {
+            exposure_ev: 0.0,
+            lens_correction: DEFAULT_LENS_CORRECTION,
+            luminance_noise_reduction: None,
+            sharpness: None,
+        };
+        if let Ok(developed) = crate::media::develop::apple::develop_apple(raw, &opts) {
+            return Ok((
+                crate::media::develop::prophoto_to_srgb16(&developed),
+                Vec::new(),
+            ));
+        }
+        Some(APPLE_FALLBACK_WARNING.to_string())
+    };
+    #[cfg(not(all(feature = "apple-raw", target_os = "macos")))]
+    let fallback_warning: Option<String> = None;
+
     let cal = match crate::media::lens::lens_info(raw) {
         Some(ref info) => crate::media::develop::neutral::calibration_for(&info.make, &info.model),
         None => crate::media::develop::neutral::NeutralCalibration::default(),
     };
-    develop_for_edit_with(raw, &cal)
+    let (image, mut warnings) = develop_for_edit_with(raw, &cal)?;
+    if let Some(w) = fallback_warning {
+        warnings.push(w);
+    }
+    Ok((image, warnings))
 }
 
 /// Develops a RAW file to the linear ProPhoto stage just before [`apply_neutral`],
@@ -141,6 +169,10 @@ pub struct DevelopItem {
 /// Distinct from `look: None`, which leaves the photograph out of the run: "develop it plainly" and
 /// "not this one" are different requests, and before DV-7 the second was the only one reachable.
 pub const NEUTRAL_LOOK: &str = "neutral";
+
+/// The reserved look id that develops a photograph with Rollchrome's own neutral engine even on
+/// macOS: the owner chose to keep both neutrals selectable (2026-11-29).
+pub const NEUTRAL_ROLLCHROME_LOOK: &str = "neutral-rollchrome";
 
 /// Where and how a run writes its outputs (DV-7). The default is what Develop always did: one
 /// format, full size, into `Developed` beside the photographs.
@@ -438,25 +470,43 @@ pub fn plan_develop_with(
     }
 }
 
-/// A resolved look for development: either a 3D LUT look or a film stock (DV-4).
+/// Which neutral RAW engine develops a photograph (AR-1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NeutralEngine {
+    Apple,
+    Rollchrome,
+}
+
+/// A resolved look for development: neutral, a 3D LUT look or a film stock (DV-4, AR-1).
 #[derive(Debug, Clone)]
 pub enum ResolvedLook {
-    /// No look: the neutral development itself (DV-7).
-    Neutral,
+    /// No look: the neutral development itself (DV-7, AR-1).
+    Neutral {
+        engine: NeutralEngine,
+    },
     Look(Look),
     Film {
         stock: String,
     },
 }
 
-/// Resolves a look identifier into a `ResolvedLook` (RP-1, DV-4).
+/// Resolves a look identifier into a `ResolvedLook` (RP-1, DV-4, AR-1).
 ///
-/// Resolves `film:<stock>`, `builtin:<id>`, and custom LUT identifiers from `DevelopStore::look`.
+/// Resolves `neutral`, `neutral-rollchrome`, `film:<stock>`, `builtin:<id>`, and custom LUT
+/// identifiers from `DevelopStore::look`.
 pub fn resolve_look(id: &str, store: &dyn DevelopStore) -> Result<ResolvedLook, Error> {
-    // Before the library: a LUT the owner happened to call "neutral" must not change what the
-    // reserved id means on another machine.
+    // Before the library: a LUT the owner happened to call "neutral" or "neutral-rollchrome"
+    // must not change what the reserved ids mean on another machine.
     if id == NEUTRAL_LOOK {
-        Ok(ResolvedLook::Neutral)
+        #[cfg(all(feature = "apple-raw", target_os = "macos"))]
+        let engine = NeutralEngine::Apple;
+        #[cfg(not(all(feature = "apple-raw", target_os = "macos")))]
+        let engine = NeutralEngine::Rollchrome;
+        Ok(ResolvedLook::Neutral { engine })
+    } else if id == NEUTRAL_ROLLCHROME_LOOK {
+        Ok(ResolvedLook::Neutral {
+            engine: NeutralEngine::Rollchrome,
+        })
     } else if let Some(stock) = id.strip_prefix("film:") {
         #[cfg(feature = "film")]
         {
@@ -512,6 +562,41 @@ fn develop_one(
             .chain(plan.also.zip(action.also_output.clone()))
             .collect();
 
+    #[cfg(all(feature = "apple-raw", target_os = "macos"))]
+    let apple_fallback_note: Option<&'static str> = if matches!(
+        look,
+        ResolvedLook::Neutral {
+            engine: NeutralEngine::Apple
+        }
+    ) {
+        let opts = crate::media::develop::apple::AppleOptions {
+            exposure_ev: action.exposure_ev,
+            lens_correction: action.lens_correction,
+            luminance_noise_reduction: None,
+            sharpness: None,
+        };
+        if let Ok(developed) = crate::media::develop::apple::develop_apple(raw_bytes, &opts) {
+            let mut encoded = Vec::with_capacity(outputs.len());
+            for (format, output) in outputs {
+                let r = render_sized(&developed, None, format, plan.long_edge)
+                    .map_err(|e| e.to_string())?;
+                encoded.push(Encoded {
+                    format,
+                    output,
+                    bytes: r.bytes,
+                    width: r.width,
+                    height: r.height,
+                });
+            }
+            return Ok((encoded, None));
+        }
+        Some(APPLE_FALLBACK_WARNING)
+    } else {
+        None
+    };
+    #[cfg(not(all(feature = "apple-raw", target_os = "macos")))]
+    let apple_fallback_note: Option<&'static str> = None;
+
     // A film look takes exposure inside the simulation, as light reaching the negative; a LUT or
     // neutral development takes it on the linear data.
     let exposure_ev = match look {
@@ -554,7 +639,7 @@ fn develop_one(
 
     let mut encoded = Vec::with_capacity(outputs.len());
     match look {
-        ResolvedLook::Neutral | ResolvedLook::Look(_) => {
+        ResolvedLook::Neutral { .. } | ResolvedLook::Look(_) => {
             // A LUT look was fitted on the base curve; a photograph with no look gets the standard one.
             let (look_arg, tone, pixels) = match look {
                 ResolvedLook::Look(l) => (Some(l), ToneCurve::Base, denoised),
@@ -580,7 +665,7 @@ fn develop_one(
                 tone,
             )
             .map_err(|e| e.to_string())?;
-            if matches!(look, ResolvedLook::Neutral) {
+            if matches!(look, ResolvedLook::Neutral { .. }) {
                 output_sharpen(&mut developed.image);
             }
             for (format, output) in outputs {
@@ -642,7 +727,13 @@ fn develop_one(
             }
         }
     }
-    Ok((encoded, lens_note))
+    let note = match (lens_note, apple_fallback_note) {
+        (Some(ln), Some(an)) => Some(format!("{ln}; {an}")),
+        (Some(ln), None) => Some(ln),
+        (None, Some(an)) => Some(an.to_string()),
+        (None, None) => None,
+    };
+    Ok((encoded, note))
 }
 
 /// Encodes a film render's display sRGB as an 8-bit JPEG.
@@ -1702,11 +1793,44 @@ mod tests {
         let (image, warnings) = develop_for_edit(&raw).expect("develop_for_edit succeeded");
         assert_eq!(image.width(), 24);
         assert_eq!(image.height(), 24);
-        assert_eq!(warnings.len(), 1);
+        #[cfg(all(feature = "apple-raw", target_os = "macos"))]
+        {
+            assert_eq!(warnings.len(), 2, "got {warnings:?}");
+            assert_eq!(warnings[1], APPLE_FALLBACK_WARNING);
+        }
+        #[cfg(not(all(feature = "apple-raw", target_os = "macos")))]
+        assert_eq!(warnings.len(), 1, "got {warnings:?}");
         assert!(
             warnings[0].starts_with("developed without lens correction: "),
             "expected lens warning, got {:?}",
             warnings[0]
         );
+    }
+
+    #[test]
+    fn neutral_rollchrome_always_resolves_to_rollchrome_s_engine() {
+        let store = InMemoryStore::new();
+        let resolved =
+            resolve_look(NEUTRAL_ROLLCHROME_LOOK, &store).expect("resolve neutral-rollchrome");
+        assert!(matches!(
+            resolved,
+            ResolvedLook::Neutral {
+                engine: NeutralEngine::Rollchrome
+            }
+        ));
+    }
+
+    #[test]
+    fn neutral_resolves_to_apple_only_where_apple_s_engine_is_built() {
+        let store = InMemoryStore::new();
+        let resolved = resolve_look(NEUTRAL_LOOK, &store).expect("resolve neutral");
+        #[cfg(all(feature = "apple-raw", target_os = "macos"))]
+        let expected = NeutralEngine::Apple;
+        #[cfg(not(all(feature = "apple-raw", target_os = "macos")))]
+        let expected = NeutralEngine::Rollchrome;
+        assert!(matches!(
+            resolved,
+            ResolvedLook::Neutral { engine } if engine == expected
+        ));
     }
 }

@@ -1,6 +1,6 @@
 # `AR-2` · Apple's neutral on Develop's screen
 
-> **Status:** changes requested (review 1)
+> **Status:** **approved**
 > **Plan:** [`docs/rollchrome/apple-raw-plan.md`](../rollchrome/apple-raw-plan.md), step `AR-2` · **Branch:** `ar-2`,
 > cut from `main` after this brief
 
@@ -242,3 +242,15 @@ the two measure **0.41** and **0.21 / 255**, with a signed mean of 0.04 / 255. T
   - `cargo test -p rollchrome-core`: `549 passed, 0 ignored`
   - `cargo test -p rollchrome-core --features apple-raw`: `556 passed, 0 ignored`
   - `cargo test --workspace`: `1245 passed, 5 ignored`
+
+### Review 2 · **Approved** (2026-11-29)
+
+`2e0cc1f`: the test no longer reads anything outside the repository (no `Desktop/Revelar` left in the code) and
+is named for what it checks; the real-file effect is in the report (NR 60 / sharpness 80 against Apple's
+defaults on P1100556: 2.75 / 255, so the sliders reach Core Image). Gates re-run: fmt and both clippy runs clean;
+workspace **1245** (5 ignored), `rollchrome-core` **549**, `--features apple-raw` **556**, `--features film` **574**
+(3 ignored), `rollchrome-desktop` **31**; typecheck and build clean; `check:develop` **35**, `check:strip`,
+`check:shell`, `check:transport` passing. The screenshot shows both slider labels tagged "Apple".
+
+**For later, not this step:** the filmstrip's caption still says "None" for a photograph on the default neutral,
+while the picker now says "Neutral (Apple)".

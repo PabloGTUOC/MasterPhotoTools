@@ -623,6 +623,7 @@ try {
     // Save a preset WarmGlow with exposure 1.5
     await setSliderValue('exposure', 1.5);
     await page.waitForTimeout(400);
+    await page.locator('button[data-testid="preset-menu-btn"]').click();
     await page.locator('button[data-testid="preset-save-btn"]').click();
     await page.waitForTimeout(100);
     await page.locator('input[data-testid="preset-name-input"]').fill('WarmGlow');

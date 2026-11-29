@@ -425,6 +425,123 @@ try {
   // Clear key at end
   await page.evaluate(() => localStorage.removeItem('rollchrome.edit.histogramOpen'));
 
+  // (i) UI-11: panel opens on Basic's first slider, preset block <= 100px, and "..." menu is an overlay
+  console.log('Asserting UI-11 panel opening, preset block height, and preset menu overlay (i)...');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload({ waitUntil: 'networkidle' });
+  const ui11Inp = page.locator('input[placeholder="/path/to/image.jpg"]');
+  await ui11Inp.fill('/Volumes/Photos/sample.jpg');
+  await ui11Inp.press('Enter');
+  await page.waitForSelector('canvas[data-testid="edit-canvas"]', { timeout: 10000 });
+  await page.waitForTimeout(150);
+
+  // Ensure histogram is open at 1280×800 and panel is scrolled to top
+  assert(
+    await page.locator('.adjustment-panel__histogram [data-testid="histogram-plot"]').isVisible(),
+    '[1280×800] Histogram is open on reload'
+  );
+  await page.evaluate(() => {
+    const panel = document.querySelector('.adjustment-panel');
+    if (panel) panel.scrollTop = 0;
+  });
+  await page.waitForTimeout(50);
+
+  const metrics1280 = await page.evaluate(() => {
+    const panel = document.querySelector('.adjustment-panel');
+    const presetBar = document.querySelector('[data-testid="preset-bar"]');
+    const label = document.querySelector('[data-testid="exposure-label"]');
+    const slider = document.querySelector('[data-testid="exposure-slider"]');
+    const basicToggle = document.querySelector('.collapsible-section__toggle');
+    if (!panel || !presetBar || !label || !slider || !basicToggle) return null;
+    const pr = panel.getBoundingClientRect();
+    const pbr = presetBar.getBoundingClientRect();
+    const lr = label.getBoundingClientRect();
+    const sr = slider.getBoundingClientRect();
+    return {
+      presetHeight: pbr.height,
+      labelVisible: lr.top >= pr.top - 1 && lr.bottom <= pr.bottom + 1,
+      sliderVisible: sr.top >= pr.top - 1 && sr.bottom <= pr.bottom + 1,
+      basicTop: basicToggle.getBoundingClientRect().top,
+    };
+  });
+  assert(
+    metrics1280 && metrics1280.presetHeight <= 100,
+    `[1280×800] Preset block height is ${metrics1280?.presetHeight}px, expected <= 100px`
+  );
+  assert(
+    metrics1280 && metrics1280.labelVisible && metrics1280.sliderVisible,
+    `[1280×800] Basic first slider is fully visible in panel without scrolling: ${JSON.stringify(metrics1280)}`
+  );
+  await page.screenshot({ path: join(OUT, 'edit-panel-1280.png') });
+
+  // Open "..." menu, verify overlay, no layout shift, Escape closes and returns focus
+  await page.locator('[data-testid="preset-menu-btn"]').click();
+  await page.waitForTimeout(50);
+  const menuEl = page.locator('[data-testid="preset-menu"]');
+  assert(await menuEl.isVisible(), '[1280×800] Preset "..." menu is visible after click');
+  await page.screenshot({ path: join(OUT, 'edit-preset-menu-1280.png') });
+
+  const basicTopAfter = await page.evaluate(
+    () => document.querySelector('.collapsible-section__toggle')?.getBoundingClientRect().top ?? null
+  );
+  assert(
+    basicTopAfter !== null && metrics1280 !== null && Math.abs(basicTopAfter - metrics1280.basicTop) <= 1,
+    `[1280×800] Basic header did not move when menu opened (${metrics1280?.basicTop} -> ${basicTopAfter})`
+  );
+
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  assert(!(await menuEl.isVisible()), '[1280×800] Preset "..." menu closed on Escape');
+  const focusedTestId = await page.evaluate(
+    () => document.activeElement?.getAttribute('data-testid') ?? null
+  );
+  assert(
+    focusedTestId === 'preset-menu-btn',
+    `[1280×800] Focus returned to preset-menu-btn on Escape (got ${focusedTestId})`
+  );
+
+  // At 1024×700 with histogram collapsed, Basic's first slider is visible without scrolling
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.locator('[data-testid="histogram-toggle"]').click();
+  await page.waitForTimeout(50);
+  assert(
+    !(await page.locator('.adjustment-panel__histogram [data-testid="histogram-plot"]').isVisible()),
+    '[1024×700] Histogram is collapsed'
+  );
+  await page.evaluate(() => {
+    const panel = document.querySelector('.adjustment-panel');
+    if (panel) panel.scrollTop = 0;
+  });
+  await page.waitForTimeout(50);
+
+  const metrics1024 = await page.evaluate(() => {
+    const panel = document.querySelector('.adjustment-panel');
+    const presetBar = document.querySelector('[data-testid="preset-bar"]');
+    const label = document.querySelector('[data-testid="exposure-label"]');
+    const slider = document.querySelector('[data-testid="exposure-slider"]');
+    if (!panel || !presetBar || !label || !slider) return null;
+    const pr = panel.getBoundingClientRect();
+    const pbr = presetBar.getBoundingClientRect();
+    const lr = label.getBoundingClientRect();
+    const sr = slider.getBoundingClientRect();
+    return {
+      presetHeight: pbr.height,
+      labelVisible: lr.top >= pr.top - 1 && lr.bottom <= pr.bottom + 1,
+      sliderVisible: sr.top >= pr.top - 1 && sr.bottom <= pr.bottom + 1,
+    };
+  });
+  assert(
+    metrics1024 && metrics1024.presetHeight <= 100,
+    `[1024×700] Preset block height is ${metrics1024?.presetHeight}px, expected <= 100px`
+  );
+  assert(
+    metrics1024 && metrics1024.labelVisible && metrics1024.sliderVisible,
+    `[1024×700] Basic first slider is fully visible in panel without scrolling: ${JSON.stringify(metrics1024)}`
+  );
+  await page.screenshot({ path: join(OUT, 'edit-panel-1024.png') });
+
+  await page.evaluate(() => localStorage.removeItem('rollchrome.edit.histogramOpen'));
+
 } catch (err) {
   failures.push(`Execution error: ${err.message}\n${err.stack}`);
   console.error(err);

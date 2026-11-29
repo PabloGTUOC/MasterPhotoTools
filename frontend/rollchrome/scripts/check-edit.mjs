@@ -1546,6 +1546,7 @@ try {
   await setNumber('geometry-straighten-number', 5);
 
   // Save as preset: the dialog opens with the name field focused.
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
   await page.locator('button[data-testid="preset-save-btn"]').click();
   const nameFocused = await page.evaluate(
     () => document.activeElement?.getAttribute('data-testid') === 'preset-name-input',
@@ -1565,6 +1566,7 @@ try {
 
   // Saving again under the same name asks before replacing.
   await setNumber('exposure-number', 1.2);
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
   await page.locator('button[data-testid="preset-save-btn"]').click();
   await submitDialog('Warm');
   const replaceAsk = await page.evaluate(() => ({
@@ -1579,6 +1581,7 @@ try {
   if (replaced !== 1.2) failures.push(`Replacing the preset should store exposure 1.2; got ${replaced}`);
 
   // Escape closes a dialog without acting.
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
   await page.locator('button[data-testid="preset-save-btn"]').click();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(50);
@@ -1655,6 +1658,7 @@ try {
   // Rename and delete act on the selected preset; an unreadable file is reported, not hidden.
   await page.selectOption('select[data-testid="preset-select"]', 'Warm');
   await page.waitForTimeout(100);
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
   await page.locator('button[data-testid="preset-rename-btn"]').click();
   await submitDialog('Warm 2');
   v = await values();
@@ -1665,6 +1669,7 @@ try {
   await page.evaluate(() => {
     window.__STUB__.presetErrors = [{ name: 'Broken', error: 'invalid JSON' }];
   });
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
   await page.locator('button[data-testid="preset-delete-btn"]').click();
   const deleteText = await page.locator('[data-testid="preset-dialog"]').textContent();
   if (!deleteText.includes('Warm 2')) failures.push(`Delete dialog should name the preset; got "${deleteText}"`);

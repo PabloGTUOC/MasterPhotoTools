@@ -254,3 +254,57 @@ absorbs most of it). Side by side, the sheets mostly show that B is darker, whic
    three numbers for A ↔ B-matched.
 3. Report the per-file offsets (min, median, max) and the new run time. Images at 1920 px as before; battery
    rule as before.
+
+### Report 2
+
+- [`crates/rollchrome-core/examples/look_sources.rs`](../../crates/rollchrome-core/examples/look_sources.rs):
+  - Added per-file exposure matching (`linear_b_matched` scaled by `2^(mean_EV(A_source) - mean_EV(B_source))`), writing `<stem>_B_matched.jpg` alongside `<stem>_A.jpg` and `<stem>_B.jpg`.
+  - Updated all 30 sheets under `target/ar3/sheets/` to show **A above B-matched** labelled `A: <stem> (ROLLCHROME)` and `B: <stem> (APPLE, MATCHED)` (visually verified on `target/ar3/sheets/builtin-fujifilm-classic-chrome.jpg`).
+  - Kept all unmatched results (`Table 1`) and added `Table 2: A <-> B-matched`.
+- **Per-file match offsets (`A - B` EV):** `min=+0.157, median=+0.223, max=+0.475`
+  - `P1100528: +0.237`, `P1100532: +0.157`, `P1100535: +0.177`, `P1100536: +0.180`, `P1100539: +0.310`, `P1100550: +0.351`, `P1100554: +0.203`, `P1100555: +0.248`, `P1100556: +0.276`, `P1100558: +0.296`, `P1100560: +0.475`, `P1100599: +0.219`, `P1100601: +0.212`, `P1100602: +0.229`, `P1100603: +0.223`, `P1100604: +0.182`, `P1100605: +0.229`, `P1100606: +0.176`, `P1100607: +0.195`, `P1100608: +0.223`
+- **Run time (all 30 looks × A, B, B-matched on 20 RW2s at 1920 px):**
+  - Source decode: `20.22 s` (`linear B-A mean_EV=-0.237, chroma_ratio_B/A=0.913`)
+  - 12 built-in looks: `11.57 s–13.85 s` each (`149.29 s` total)
+  - 18 film looks: `31.63 s–36.18 s` each (`603.64 s` total)
+  - Total wall time: `773.15 s` (~12.9 min).
+
+#### Table 2: `A <-> B-matched`
+
+```text
+look                                time_s  dR/255  dG/255  dB/255  ev_Bm-A chroma_Bm/A
+builtin:fujifilm-classic-chrome     11.57s    5.49    4.88    5.64   -0.032     1.056
+builtin:fujifilm-eterna             11.84s    5.14    4.70    5.85   -0.035     1.081
+builtin:fujifilm-pro-neg-high       12.30s    5.55    4.90    6.17   -0.031     1.077
+builtin:fujifilm-pro-neg-std        12.42s    5.39    4.80    6.13   -0.035     1.084
+builtin:fujifilm-provia             13.10s    5.75    4.91    6.18   -0.034     1.068
+builtin:ricoh-bleach-bypass         12.37s    4.79    4.79    5.28   -0.013     1.033
+builtin:ricoh-negative-film         12.70s    4.72    4.02    4.37   +0.007     1.037
+builtin:ricoh-positive-film         11.86s    4.62    4.00    4.10   +0.012     1.053
+builtin:ricoh-retro                 11.90s    3.91    3.62    3.80   -0.010     1.030
+builtin:ricoh-standard              11.98s    4.56    3.90    4.47   +0.005     1.071
+builtin:ricoh-vivid                 13.40s    4.84    4.10    4.85   +0.005     1.071
+builtin:ricoh-cross-processing      13.85s    6.12    4.85    5.28   +0.001     1.013
+film:kodak_portra_160               35.82s    4.55    4.08    4.22   -0.073     1.044
+film:kodak_portra_400               34.93s    4.56    4.12    4.22   -0.074     1.040
+film:kodak_portra_800               33.69s    4.55    4.05    4.05   -0.075     1.037
+film:kodak_ektar_100                34.31s    4.68    4.22    4.20   -0.074     1.032
+film:kodak_gold_200                 33.61s    4.57    4.12    4.11   -0.074     1.029
+film:kodak_ultramax_400             33.30s    4.57    4.11    4.07   -0.076     1.035
+film:kodak_ektachrome_100           31.67s    4.82    4.29    4.27   -0.079     1.045
+film:kodak_kodachrome_64            31.82s    4.69    4.36    4.19   -0.078     1.039
+film:kodak_vision3_50d              32.92s    4.83    4.24    4.22   -0.082     1.043
+film:kodak_vision3_200t             32.62s    2.90    3.94    4.81   -0.076     0.984
+film:kodak_vision3_250d             32.96s    4.81    4.12    4.10   -0.080     1.041
+film:kodak_vision3_500t             32.92s    2.82    3.90    4.73   -0.076     0.980
+film:kodak_verita_200d              33.20s    4.70    4.04    4.21   -0.079     1.044
+film:fujifilm_c200                  35.08s    5.18    4.83    4.09   -0.085     1.033
+film:fujifilm_pro_400h              33.62s    4.82    4.33    3.99   -0.080     1.046
+film:fujifilm_xtra_400              36.18s    5.26    5.21    4.25   -0.090     1.031
+film:fujifilm_provia_100f           31.63s    4.90    4.44    4.44   -0.081     1.033
+film:fujifilm_velvia_100            33.38s    5.45    5.03    4.59   -0.084     1.031
+```
+
+- **Gates after final edit:**
+  - `cargo fmt --all --check`: exited 0
+  - `cargo clippy -p rollchrome-core --features apple-raw,film --all-targets -- -D warnings`: exited 0

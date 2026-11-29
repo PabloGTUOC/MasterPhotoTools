@@ -73,41 +73,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         stem: String,
         linear_a: LinearProPhoto,
         linear_b: LinearProPhoto,
+        linear_b_matched: LinearProPhoto,
+        offset_ev: f64,
     }
 
     let t_src = Instant::now();
-    let sources: Vec<SourcePair> = raw_paths
+    let mut raw_sources: Vec<(String, LinearProPhoto, LinearProPhoto)> = raw_paths
         .par_iter()
-        .map(|path| -> Result<SourcePair, String> {
-            let stem = Path::new(path)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .ok_or_else(|| format!("bad stem: {}", path.display()))?
-                .to_string();
-            let raw = std::fs::read(path).map_err(|e| format!("{stem}: {e}"))?;
-            let (linear_a, _) =
-                develop_neutral_linear(&raw).map_err(|e| format!("{stem} A: {e}"))?;
-            let linear_b = develop_apple_linear(&raw, &AppleOptions::default())
-                .map_err(|e| format!("{stem} B: {e}"))?;
-            Ok(SourcePair {
-                stem,
-                linear_a,
-                linear_b,
-            })
-        })
+        .map(
+            |path| -> Result<(String, LinearProPhoto, LinearProPhoto), String> {
+                let stem = Path::new(path)
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .ok_or_else(|| format!("bad stem: {}", path.display()))?
+                    .to_string();
+                let raw = std::fs::read(path).map_err(|e| format!("{stem}: {e}"))?;
+                let (linear_a, _) =
+                    develop_neutral_linear(&raw).map_err(|e| format!("{stem} A: {e}"))?;
+                let linear_b = develop_apple_linear(&raw, &AppleOptions::default())
+                    .map_err(|e| format!("{stem} B: {e}"))?;
+                Ok((stem, linear_a, linear_b))
+            },
+        )
         .collect::<Result<Vec<_>, _>>()?;
+    raw_sources.sort_by(|a, b| a.0.cmp(&b.0));
 
-    // Source difference (Rollchrome linear vs Apple linear) across all files.
+    // Source difference (Rollchrome linear vs Apple linear) across all files, plus per-file EV match.
     let (mut src_ev_sum, mut src_ev_cnt) = (0.0f64, 0u64);
     let (mut src_ca_sum, mut src_cb_sum, mut src_px_cnt) = (0.0f64, 0.0f64, 0u64);
-    for s in &sources {
-        let mut a = s.linear_a.pixels.clone();
-        let mut b = s.linear_b.pixels.clone();
-        // Compare at matching dimensions if camera frame crop differs slightly.
-        let n = a.len().min(b.len());
-        a.truncate(n);
-        b.truncate(n);
-        for (pa, pb) in a.iter().zip(b.iter()) {
+    let mut sources: Vec<SourcePair> = Vec::with_capacity(raw_sources.len());
+    for (stem, linear_a, linear_b) in raw_sources {
+        let n = linear_a.pixels.len().min(linear_b.pixels.len());
+        let (mut f_ev_sum, mut f_ev_cnt) = (0.0f64, 0u64);
+        for (pa, pb) in linear_a.pixels[..n].iter().zip(linear_b.pixels[..n].iter()) {
             let la =
                 0.2126 * f64::from(pa[0]) + 0.7152 * f64::from(pa[1]) + 0.0722 * f64::from(pa[2]);
             let lb =
@@ -115,6 +113,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if la > 0.01 && lb > 0.01 {
                 src_ev_sum += (lb / la).log2();
                 src_ev_cnt += 1;
+                f_ev_sum += (la / lb).log2();
+                f_ev_cnt += 1;
             }
             let ca = f64::from(pa[0].max(pa[1]).max(pa[2]) - pa[0].min(pa[1]).min(pa[2]));
             let cb = f64::from(pb[0].max(pb[1]).max(pb[2]) - pb[0].min(pb[1]).min(pb[2]));
@@ -122,6 +122,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             src_cb_sum += cb;
             src_px_cnt += 1;
         }
+        let offset_ev = if f_ev_cnt > 0 {
+            f_ev_sum / f_ev_cnt as f64
+        } else {
+            0.0
+        };
+        let scale = 2.0f32.powf(offset_ev as f32);
+        let matched_pixels = linear_b
+            .pixels
+            .iter()
+            .map(|p| [p[0] * scale, p[1] * scale, p[2] * scale])
+            .collect();
+        let linear_b_matched = LinearProPhoto {
+            width: linear_b.width,
+            height: linear_b.height,
+            pixels: matched_pixels,
+            orientation: linear_b.orientation,
+            demosaic: linear_b.demosaic,
+        };
+        sources.push(SourcePair {
+            stem,
+            linear_a,
+            linear_b,
+            linear_b_matched,
+            offset_ev,
+        });
+    }
+    let mut offsets: Vec<f64> = sources.iter().map(|s| s.offset_ev).collect();
+    offsets.sort_by(|a, b| a.total_cmp(b));
+    let off_min = offsets.first().copied().unwrap_or(0.0);
+    let off_med = offsets[offsets.len() / 2];
+    let off_max = offsets.last().copied().unwrap_or(0.0);
+    println!(
+        "per-file match offsets (A - B EV): min={:+.3}, median={:+.3}, max={:+.3}",
+        off_min, off_med, off_max
+    );
+    for s in &sources {
+        println!("  offset {}: {:+.3} EV", s.stem, s.offset_ev);
     }
     let src_ev = if src_ev_cnt > 0 {
         src_ev_sum / src_ev_cnt as f64
@@ -172,10 +209,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let sheet_stems = ["P1100528", "P1100556", "P1100560", "P1100606"];
+    println!("\nTable 1: A <-> B (unmatched)");
     println!(
         "{:<34} {:>7} {:>7} {:>7} {:>7} {:>8} {:>9}",
         "look", "time_s", "dR/255", "dG/255", "dB/255", "ev_B-A", "chroma_B/A"
     );
+
+    struct LookMetrics {
+        id: String,
+        time_s: f64,
+        unmatched: (f64, f64, f64, f64, f64),
+        matched: (f64, f64, f64, f64, f64),
+    }
+    let mut all_metrics: Vec<LookMetrics> = Vec::with_capacity(looks.len());
 
     let format = OutputFormat::Jpeg { quality: 95 };
 
@@ -244,85 +290,108 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             LookKind::Film { .. } => None,
         };
 
-        let results: Vec<(String, u16, RgbImage, RgbImage)> = match look_kind {
+        let results: Vec<(String, u16, RgbImage, RgbImage, RgbImage)> = match look_kind {
             LookKind::Builtin { .. } => {
                 let lut = builtin_opt.as_ref().expect("builtin look");
                 sources
                     .par_iter()
-                    .map(|s| -> Result<(String, u16, RgbImage, RgbImage), String> {
-                        let (bytes_a, img_a) = render_lut(&s.linear_a, lut)?;
-                        let (bytes_b, img_b) = render_lut(&s.linear_b, lut)?;
-                        std::fs::write(look_out.join(format!("{}_A.jpg", s.stem)), bytes_a)
+                    .map(
+                        |s| -> Result<(String, u16, RgbImage, RgbImage, RgbImage), String> {
+                            let (bytes_a, img_a) = render_lut(&s.linear_a, lut)?;
+                            let (bytes_b, img_b) = render_lut(&s.linear_b, lut)?;
+                            let (bytes_bm, img_bm) = render_lut(&s.linear_b_matched, lut)?;
+                            std::fs::write(look_out.join(format!("{}_A.jpg", s.stem)), bytes_a)
+                                .map_err(|e| e.to_string())?;
+                            std::fs::write(look_out.join(format!("{}_B.jpg", s.stem)), bytes_b)
+                                .map_err(|e| e.to_string())?;
+                            std::fs::write(
+                                look_out.join(format!("{}_B_matched.jpg", s.stem)),
+                                bytes_bm,
+                            )
                             .map_err(|e| e.to_string())?;
-                        std::fs::write(look_out.join(format!("{}_B.jpg", s.stem)), bytes_b)
-                            .map_err(|e| e.to_string())?;
-                        Ok((s.stem.clone(), s.linear_a.orientation, img_a, img_b))
-                    })
+                            Ok((s.stem.clone(), s.linear_a.orientation, img_a, img_b, img_bm))
+                        },
+                    )
                     .collect::<Result<Vec<_>, _>>()?
             }
             LookKind::Film { stock, .. } => sources
                 .iter()
-                .map(|s| -> Result<(String, u16, RgbImage, RgbImage), String> {
-                    let (bytes_a, img_a) = render_stock(&s.linear_a, stock)?;
-                    let (bytes_b, img_b) = render_stock(&s.linear_b, stock)?;
-                    std::fs::write(look_out.join(format!("{}_A.jpg", s.stem)), bytes_a)
+                .map(
+                    |s| -> Result<(String, u16, RgbImage, RgbImage, RgbImage), String> {
+                        let (bytes_a, img_a) = render_stock(&s.linear_a, stock)?;
+                        let (bytes_b, img_b) = render_stock(&s.linear_b, stock)?;
+                        let (bytes_bm, img_bm) = render_stock(&s.linear_b_matched, stock)?;
+                        std::fs::write(look_out.join(format!("{}_A.jpg", s.stem)), bytes_a)
+                            .map_err(|e| e.to_string())?;
+                        std::fs::write(look_out.join(format!("{}_B.jpg", s.stem)), bytes_b)
+                            .map_err(|e| e.to_string())?;
+                        std::fs::write(
+                            look_out.join(format!("{}_B_matched.jpg", s.stem)),
+                            bytes_bm,
+                        )
                         .map_err(|e| e.to_string())?;
-                    std::fs::write(look_out.join(format!("{}_B.jpg", s.stem)), bytes_b)
-                        .map_err(|e| e.to_string())?;
-                    Ok((s.stem.clone(), s.linear_a.orientation, img_a, img_b))
-                })
+                        Ok((s.stem.clone(), s.linear_a.orientation, img_a, img_b, img_bm))
+                    },
+                )
                 .collect::<Result<Vec<_>, _>>()?,
         };
 
-        // Metrics across all files
-        let (mut dr, mut dg, mut db, mut px_n) = (0.0f64, 0.0f64, 0.0f64, 0u64);
-        let (mut ev_sum, mut ev_n) = (0.0f64, 0u64);
-        let (mut ca_sum, mut cb_sum) = (0.0f64, 0.0f64);
-        for (_, _, img_a, img_b) in &results {
-            let (w, h) = (
-                img_a.width().min(img_b.width()),
-                img_a.height().min(img_b.height()),
-            );
-            for y in 0..h {
-                for x in 0..w {
-                    let pa = img_a.get_pixel(x, y).0;
-                    let pb = img_b.get_pixel(x, y).0;
-                    dr += (f64::from(pa[0]) - f64::from(pb[0])).abs();
-                    dg += (f64::from(pa[1]) - f64::from(pb[1])).abs();
-                    db += (f64::from(pa[2]) - f64::from(pb[2])).abs();
-                    let ra = srgb_to_lin(f64::from(pa[0]) / 255.0);
-                    let ga = srgb_to_lin(f64::from(pa[1]) / 255.0);
-                    let ba = srgb_to_lin(f64::from(pa[2]) / 255.0);
-                    let rb = srgb_to_lin(f64::from(pb[0]) / 255.0);
-                    let gb = srgb_to_lin(f64::from(pb[1]) / 255.0);
-                    let bb = srgb_to_lin(f64::from(pb[2]) / 255.0);
-                    let la = 0.2126 * ra + 0.7152 * ga + 0.0722 * ba;
-                    let lb = 0.2126 * rb + 0.7152 * gb + 0.0722 * bb;
-                    if la > 0.02 {
-                        ev_sum += ((lb + 1e-4) / (la + 1e-4)).log2();
-                        ev_n += 1;
+        let compute_metrics = |use_matched: bool| -> (f64, f64, f64, f64, f64) {
+            let (mut dr, mut dg, mut db, mut px_n) = (0.0f64, 0.0f64, 0.0f64, 0u64);
+            let (mut ev_sum, mut ev_n) = (0.0f64, 0u64);
+            let (mut ca_sum, mut cb_sum) = (0.0f64, 0.0f64);
+            for (_, _, img_a, img_b, img_bm) in &results {
+                let target = if use_matched { img_bm } else { img_b };
+                let (w, h) = (
+                    img_a.width().min(target.width()),
+                    img_a.height().min(target.height()),
+                );
+                for y in 0..h {
+                    for x in 0..w {
+                        let pa = img_a.get_pixel(x, y).0;
+                        let pb = target.get_pixel(x, y).0;
+                        dr += (f64::from(pa[0]) - f64::from(pb[0])).abs();
+                        dg += (f64::from(pa[1]) - f64::from(pb[1])).abs();
+                        db += (f64::from(pa[2]) - f64::from(pb[2])).abs();
+                        let ra = srgb_to_lin(f64::from(pa[0]) / 255.0);
+                        let ga = srgb_to_lin(f64::from(pa[1]) / 255.0);
+                        let ba = srgb_to_lin(f64::from(pa[2]) / 255.0);
+                        let rb = srgb_to_lin(f64::from(pb[0]) / 255.0);
+                        let gb = srgb_to_lin(f64::from(pb[1]) / 255.0);
+                        let bb = srgb_to_lin(f64::from(pb[2]) / 255.0);
+                        let la = 0.2126 * ra + 0.7152 * ga + 0.0722 * ba;
+                        let lb = 0.2126 * rb + 0.7152 * gb + 0.0722 * bb;
+                        if la > 0.02 {
+                            ev_sum += ((lb + 1e-4) / (la + 1e-4)).log2();
+                            ev_n += 1;
+                        }
+                        let ca =
+                            f64::from(pa[0].max(pa[1]).max(pa[2]) - pa[0].min(pa[1]).min(pa[2]))
+                                / 255.0;
+                        let cb =
+                            f64::from(pb[0].max(pb[1]).max(pb[2]) - pb[0].min(pb[1]).min(pb[2]))
+                                / 255.0;
+                        ca_sum += ca;
+                        cb_sum += cb;
+                        px_n += 1;
                     }
-                    let ca = f64::from(pa[0].max(pa[1]).max(pa[2]) - pa[0].min(pa[1]).min(pa[2]))
-                        / 255.0;
-                    let cb = f64::from(pb[0].max(pb[1]).max(pb[2]) - pb[0].min(pb[1]).min(pb[2]))
-                        / 255.0;
-                    ca_sum += ca;
-                    cb_sum += cb;
-                    px_n += 1;
                 }
             }
-        }
-        let n = px_n.max(1) as f64;
-        let ev_shift = if ev_n > 0 { ev_sum / ev_n as f64 } else { 0.0 };
-        let chroma_ratio = if ca_sum > 0.0 { cb_sum / ca_sum } else { 1.0 };
+            let n = px_n.max(1) as f64;
+            let ev_shift = if ev_n > 0 { ev_sum / ev_n as f64 } else { 0.0 };
+            let chroma_ratio = if ca_sum > 0.0 { cb_sum / ca_sum } else { 1.0 };
+            (dr / n, dg / n, db / n, ev_shift, chroma_ratio)
+        };
+        let m_unmatched = compute_metrics(false);
+        let m_matched = compute_metrics(true);
 
-        // Side-by-side sheet: 4 columns (P1100528, P1100556, P1100560, P1100606), A above B.
+        // Side-by-side sheet: 4 columns (P1100528, P1100556, P1100560, P1100606), A above B-matched.
         let mut cols: Vec<(&str, RgbImage, RgbImage)> = Vec::new();
         for stem in sheet_stems {
-            if let Some((_, ori, a, b)) = results.iter().find(|(st, _, _, _)| st == stem) {
+            if let Some((_, ori, a, _, bm)) = results.iter().find(|(st, _, _, _, _)| st == stem) {
                 let ua = to_upright(a, u32::from(*ori));
-                let ub = to_upright(b, u32::from(*ori));
-                cols.push((stem, fit_width(&ua, 480)?, fit_width(&ub, 480)?));
+                let ubm = to_upright(bm, u32::from(*ori));
+                cols.push((stem, fit_width(&ua, 480)?, fit_width(&ubm, 480)?));
             }
         }
         if !cols.is_empty() {
@@ -345,7 +414,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 draw_label(&mut sheet, x, y_a_lbl, &format!("A: {stem} (ROLLCHROME)"));
                 let _ = sheet.copy_from(a, x, y_a_lbl + label_h);
                 let y_b = y_a_lbl + label_h + max_h + pad;
-                draw_label(&mut sheet, x, y_b, &format!("B: {stem} (APPLE)"));
+                draw_label(&mut sheet, x, y_b, &format!("B: {stem} (APPLE, MATCHED)"));
                 let _ = sheet.copy_from(b, x, y_b + label_h);
             }
             let sheet_bytes = encode(
@@ -358,15 +427,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )?;
         }
 
+        let elapsed = t_look.elapsed().as_secs_f64();
         println!(
             "{:<34} {:>6.2}s {:>7.2} {:>7.2} {:>7.2} {:>+8.3} {:>9.3}",
             look_id,
-            t_look.elapsed().as_secs_f64(),
-            dr / n,
-            dg / n,
-            db / n,
-            ev_shift,
-            chroma_ratio
+            elapsed,
+            m_unmatched.0,
+            m_unmatched.1,
+            m_unmatched.2,
+            m_unmatched.3,
+            m_unmatched.4
+        );
+        all_metrics.push(LookMetrics {
+            id: look_id.to_string(),
+            time_s: elapsed,
+            unmatched: m_unmatched,
+            matched: m_matched,
+        });
+    }
+
+    println!("\nTable 2: A <-> B-matched");
+    println!(
+        "{:<34} {:>7} {:>7} {:>7} {:>7} {:>8} {:>9}",
+        "look", "time_s", "dR/255", "dG/255", "dB/255", "ev_Bm-A", "chroma_Bm/A"
+    );
+    for m in &all_metrics {
+        let _ = m.unmatched;
+        println!(
+            "{:<34} {:>6.2}s {:>7.2} {:>7.2} {:>7.2} {:>+8.3} {:>9.3}",
+            m.id, m.time_s, m.matched.0, m.matched.1, m.matched.2, m.matched.3, m.matched.4
         );
     }
 
@@ -477,6 +566,7 @@ fn glyph_5x7(ch: u8) -> [u8; 7] {
         b'8' => [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
         b'9' => [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
         b':' => [0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00],
+        b',' => [0x00, 0x00, 0x00, 0x00, 0x04, 0x04, 0x08],
         b'-' => [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
         b'_' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1F],
         b'(' => [0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02],

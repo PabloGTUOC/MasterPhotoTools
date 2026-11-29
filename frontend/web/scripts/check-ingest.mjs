@@ -211,6 +211,60 @@ try {
     document.querySelector('[data-testid="shot-viewport"]').scrollTo(0, 0),
   );
   await page.waitForTimeout(80);
+
+  const styleCheck = await page.evaluate(() => {
+    const passChip = document.querySelector('.chip[data-status="pass"]');
+    const failChip = document.querySelector('.chip[data-status="fail"]');
+    const failRow = document.querySelector('[data-testid="shot-row"][data-failed="true"]');
+    const passRow = document.querySelector('[data-testid="shot-row"]:not([data-failed])');
+    const pxCell = failRow?.querySelector(':scope > :nth-child(4)');
+    const sizeCell = failRow?.querySelector(':scope > :nth-child(5)');
+    const sizeHead = document.querySelector('.head > :nth-child(5)');
+    const checksHead = document.querySelector('.head > :nth-child(6)');
+    const sizeRight = sizeHead ? sizeHead.getBoundingClientRect().right : null;
+    const checksLeft = checksHead
+      ? checksHead.getBoundingClientRect().left +
+        parseFloat(getComputedStyle(checksHead).paddingLeft || '0')
+      : null;
+    const checksGapPx =
+      sizeRight != null && checksLeft != null ? checksLeft - sizeRight : null;
+    const cs = (el) => (el ? getComputedStyle(el) : null);
+    return {
+      passBorder: cs(passChip)?.borderTopColor ?? null,
+      passBg: cs(passChip)?.backgroundColor ?? null,
+      failBorder: cs(failChip)?.borderTopColor ?? null,
+      failRowShadow: cs(failRow)?.boxShadow ?? null,
+      passRowShadow: cs(passRow)?.boxShadow ?? null,
+      pxAlign: cs(pxCell)?.textAlign ?? null,
+      pxTabular: cs(pxCell)?.fontVariantNumeric ?? null,
+      sizeAlign: cs(sizeCell)?.textAlign ?? null,
+      sizeTabular: cs(sizeCell)?.fontVariantNumeric ?? null,
+      checksGapPx,
+    };
+  });
+  note(`chip/row styles: ${JSON.stringify(styleCheck)}`);
+  if (styleCheck.passBorder !== 'rgba(0, 0, 0, 0)' || styleCheck.passBg !== 'rgba(0, 0, 0, 0)') {
+    failures.push(`passing chip should have transparent border and fill, got ${styleCheck.passBorder} / ${styleCheck.passBg}`);
+  }
+  if (!styleCheck.failBorder || styleCheck.failBorder === 'rgba(0, 0, 0, 0)') {
+    failures.push(`failing chip should keep visible border, got ${styleCheck.failBorder}`);
+  }
+  if (!styleCheck.failRowShadow || styleCheck.failRowShadow.includes('rgba(0, 0, 0, 0)')) {
+    failures.push(`failing row should have red left bar, got ${styleCheck.failRowShadow}`);
+  }
+  if (!styleCheck.passRowShadow || (!styleCheck.passRowShadow.includes('rgba(0, 0, 0, 0)') && styleCheck.passRowShadow !== 'none')) {
+    failures.push(`passing row should have no left bar, got ${styleCheck.passRowShadow}`);
+  }
+  if (styleCheck.pxAlign !== 'right' || !styleCheck.pxTabular?.includes('tabular-nums')) {
+    failures.push(`Pixels column should be right-aligned tabular-nums, got ${styleCheck.pxAlign} / ${styleCheck.pxTabular}`);
+  }
+  if (styleCheck.sizeAlign !== 'right' || !styleCheck.sizeTabular?.includes('tabular-nums')) {
+    failures.push(`Size column should be right-aligned tabular-nums, got ${styleCheck.sizeAlign} / ${styleCheck.sizeTabular}`);
+  }
+  if (styleCheck.checksGapPx == null || styleCheck.checksGapPx < 12) {
+    failures.push(`Size header right edge should be at least 12 px left of Checks header left edge, got ${styleCheck.checksGapPx}`);
+  }
+
   await page.screenshot({ path: join(OUT, 'shot-grid-400.png'), fullPage: false });
 } finally {
   await browser.close();

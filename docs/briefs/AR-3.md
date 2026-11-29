@@ -1,6 +1,6 @@
 # `AR-3` · The looks on Apple's picture: measure first
 
-> **Status:** changes requested (review 1)
+> **Status:** **approved**
 > **Plan:** [`docs/rollchrome/apple-raw-plan.md`](../rollchrome/apple-raw-plan.md), step `AR-3` · **Branch:** `ar-3`,
 > cut from `main` after this brief
 
@@ -308,3 +308,14 @@ film:fujifilm_velvia_100            33.38s    5.45    5.03    4.59   -0.084     
 - **Gates after final edit:**
   - `cargo fmt --all --check`: exited 0
   - `cargo clippy -p rollchrome-core --features apple-raw,film --all-targets -- -D warnings`: exited 0
+
+### Review 2 · **Approved** (2026-11-29)
+
+`9601f64` adds the exposure-matched source as asked; the built-in looks now start within −0.035 to +0.012 EV of
+each other, so the sheets show colour and detail rather than brightness. The film looks' numbers are the same
+matched or not because Develop meters every photograph for a film look (`media/film.rs`): a constant scale on
+the input cancels. That is expected, not a fault. fmt and clippy (`apple-raw,film`) clean; only the example
+changed since Review 1, whose gates (workspace 1247, `apple-raw` 558, film 574, `check:develop` 36) stand.
+
+**The decision is the owner's**, from `target/ar3/sheets/`: per look, or for all looks, whether the looks should
+start from Apple's picture (B) or Rollchrome's (A).

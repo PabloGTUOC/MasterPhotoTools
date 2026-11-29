@@ -1,6 +1,6 @@
 # `AR-1` · Apple's neutral in Rollchrome's core
 
-> **Status:** briefed
+> **Status:** **approved**
 > **Plan:** [`docs/rollchrome/apple-raw-plan.md`](../rollchrome/apple-raw-plan.md), step `AR-1` · **Branch:** `ar-1`,
 > cut from `main` after this brief
 
@@ -273,3 +273,24 @@ P1100608: mean_abs_diff R=1.114 G=1.050 B=1.355 (overall=1.173/255)
 ## Review
 
 *Written by the architect.*
+
+### Review 1 · **Approved** (2026-11-29)
+
+**Checked:** the diff (`main...ar-1`, 13 files, all within the brief; `preview.rs` changed by one pattern only,
+as allowed). `apple.rs`: every `unsafe` block has a `SAFETY` comment, Core Image's failures are `Error`s, the
+file's orientation is read before the filter is set to sensor orientation and carried in `Developed`.
+Gates re-run on `0eb1b20`: fmt and both clippy runs clean; workspace **1241** passed, 5 ignored;
+`rollchrome-core` **549**, `--features apple-raw` **553**, `--features film` **574** (3 ignored); no `objc2` in the
+Linux dependency tree.
+
+**Two deviations, both accepted:**
+1. **The 1 / 255 criterion** is missed on half the files at the example's JPEG quality 95 (up to 1.42 / 255).
+   The report's explanation holds: re-exported at quality 100, P1100528, P1100556 and P1100603 measure
+   **0.48–0.50 / 255**; the rest is JPEG compression, not the engine. Every `measure_neutral.py` column equals
+   Apple's. The criterion should have named an uncompressed output; the brief was imprecise.
+2. **`a_raw_whose_lens_cannot_be_corrected_opens_in_edit_with_a_warning`** gained a `cfg` branch: on the Mac
+   with Apple's engine it expects the fallback warning as well. Its original assertion (the lens warning) is
+   intact; nothing was weakened (G7).
+
+**Speed:** `develop_bench … neutral jpeg 4` on the 20 files: **0.35 s a photograph** (0.67 s with Rollchrome's
+neutral, DV-8).

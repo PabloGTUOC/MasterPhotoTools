@@ -108,6 +108,7 @@ fn main() {
             commands::list_develop_folder,
             commands::develop_thumbnail,
             commands::preview_develop,
+            commands::develop_neutral_defaults,
             commands::list_edit_folder,
             commands::edit_thumbnail,
         ])

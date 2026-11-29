@@ -378,6 +378,8 @@ export class RollchromeClient {
     grain?: Grain,
     noiseReduction?: number,
     lensCorrection?: boolean,
+    appleNoiseReduction?: number | null,
+    appleSharpness?: number | null,
   ): Promise<Uint8Array> {
     const res = await invoke<ArrayBuffer | Uint8Array>('preview_develop', {
       folder,
@@ -388,8 +390,14 @@ export class RollchromeClient {
       grain,
       noiseReduction,
       lensCorrection,
+      appleNoiseReduction: appleNoiseReduction ?? null,
+      appleSharpness: appleSharpness ?? null,
     });
     return res instanceof Uint8Array ? res : new Uint8Array(res);
+  }
+
+  developNeutralDefaults(folder: string, name: string): Promise<NeutralDefaults | null> {
+    return invoke<NeutralDefaults | null>('develop_neutral_defaults', { folder, name });
   }
 
   planDevelop(
@@ -953,6 +961,12 @@ export type LutBalance = 'asfilm' | 'neutralgrey';
 /** Grain setting for film simulations (DV-4). */
 export type Grain = 'off' | 'fine' | 'standard';
 
+/** Apple's default slider values (0–100) for a RAW photograph (AR-2). */
+export interface NeutralDefaults {
+  noise_reduction: number;
+  sharpness: number;
+}
+
 /** One item in a develop plan. */
 export interface DevelopItem {
   name: string;
@@ -964,6 +978,10 @@ export interface DevelopItem {
   lens_correction?: boolean;
   /** Capture sharpening strength, 0–100 (DV-10). */
   capture_sharpening?: number;
+  /** Luminance noise reduction 0–100 for Apple's neutral (AR-2). */
+  apple_noise_reduction?: number | null;
+  /** Capture sharpness 0–100 for Apple's neutral (AR-2). */
+  apple_sharpness?: number | null;
 }
 
 /**

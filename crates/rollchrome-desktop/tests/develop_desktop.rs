@@ -59,6 +59,8 @@ fn plan_develop_refuses_a_folder_outside_the_roots() {
         noise_reduction: 0.0,
         lens_correction: false,
         capture_sharpening: 0.0,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }];
 
     let err = plan_develop_impl(
@@ -98,6 +100,8 @@ fn plan_develop_plans_a_folder_inside_the_roots() {
             noise_reduction: 0.0,
             lens_correction: false,
             capture_sharpening: 0.0,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
         },
         DevelopItem {
             name: "DSCF0002.dng".to_string(),
@@ -107,6 +111,8 @@ fn plan_develop_plans_a_folder_inside_the_roots() {
             noise_reduction: 0.0,
             lens_correction: false,
             capture_sharpening: 0.0,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
         },
         DevelopItem {
             name: "notes.txt".to_string(),
@@ -116,6 +122,8 @@ fn plan_develop_plans_a_folder_inside_the_roots() {
             noise_reduction: 0.0,
             lens_correction: false,
             capture_sharpening: 0.0,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
         },
     ];
 
@@ -156,6 +164,8 @@ fn preview_refuses_a_name_that_leaves_the_folder() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .unwrap_err();
     assert!(err1.contains("path separators or '..'"));
@@ -170,6 +180,8 @@ fn preview_refuses_a_name_that_leaves_the_folder() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .unwrap_err();
     assert!(err2.contains("path separators or '..'"));
@@ -184,6 +196,8 @@ fn preview_refuses_a_name_that_leaves_the_folder() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .unwrap_err();
     assert!(err3.contains("path separators or '..'"));
@@ -206,6 +220,8 @@ fn preview_refuses_a_folder_outside_the_roots() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .unwrap_err();
 
@@ -231,6 +247,8 @@ fn preview_develop_returns_a_jpeg_for_a_synthetic_raw() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .expect("preview develop");
 
@@ -262,6 +280,8 @@ fn a_second_look_on_the_same_photo_does_not_develop_it_again() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .expect("first look");
 
@@ -278,6 +298,8 @@ fn a_second_look_on_the_same_photo_does_not_develop_it_again() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .expect("second look");
 
@@ -305,6 +327,8 @@ fn changing_exposure_does_not_develop_the_photo_again() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .expect("first render");
 
@@ -320,6 +344,8 @@ fn changing_exposure_does_not_develop_the_photo_again() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .expect("second render with new exposure");
 
@@ -350,6 +376,8 @@ fn going_back_to_a_recent_photo_does_not_develop_it_again() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .expect("photo 1");
     assert_eq!(state.develop_preview_runs(), 1);
@@ -365,6 +393,8 @@ fn going_back_to_a_recent_photo_does_not_develop_it_again() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .expect("photo 2");
     assert_eq!(state.develop_preview_runs(), 2);
@@ -380,6 +410,8 @@ fn going_back_to_a_recent_photo_does_not_develop_it_again() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .expect("photo 1 again");
     assert_eq!(state.develop_preview_runs(), 2);
@@ -409,6 +441,8 @@ fn preview_develop_passes_noise_reduction() {
         None,
         None,
         false,
+        None,
+        None,
     )
     .expect("preview without noise reduction");
 
@@ -422,6 +456,8 @@ fn preview_develop_passes_noise_reduction() {
         None,
         Some(50.0),
         false,
+        None,
+        None,
     )
     .expect("preview with noise reduction");
 
@@ -463,6 +499,8 @@ fn plan_develop_refuses_an_output_folder_outside_the_roots() {
         noise_reduction: 0.0,
         lens_correction: false,
         capture_sharpening: 0.0,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }];
     let err = plan_develop_impl(
         &state,
@@ -520,4 +558,64 @@ fn save_film_lut_writes_into_developed() {
         "expected G6 refusal, got: {err}"
     );
     assert!(!outside.join("Developed").exists());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_preview_of_apple_s_neutral_uses_apple_s_engine() {
+    let f = fixture();
+    let state = make_state(&f);
+    let mut builder = dng::DngBuilder::new_bayer(400, 300);
+    builder.photometric = 34892; // LinearRaw — accepted by Apple RawCamera
+    builder.samples_per_pixel = 3;
+    let pixels = vec![4000u16; 400 * 300 * 3];
+    std::fs::write(f.root.join("apple_test.dng"), builder.build(&pixels)).unwrap();
+    let bayer_pixels = vec![4000u16; 64 * 48];
+    std::fs::write(
+        f.root.join("bayer_test.dng"),
+        dng::DngBuilder::new_bayer(64, 48).build(&bayer_pixels),
+    )
+    .unwrap();
+
+    let apple_bytes = rollchrome_desktop::commands::develop::preview_develop_impl(
+        &state,
+        f.root.to_string_lossy().to_string(),
+        "apple_test.dng".to_string(),
+        Some("neutral".to_string()),
+        0.0,
+        false,
+        None,
+        None,
+        true,
+        None,
+        None,
+    )
+    .expect("apple neutral preview");
+    assert!(!apple_bytes.is_empty());
+    assert_eq!(
+        state.develop_preview_runs(),
+        0,
+        "neutral on macOS must use Apple engine without building DevelopPreview"
+    );
+
+    let rc_bytes = rollchrome_desktop::commands::develop::preview_develop_impl(
+        &state,
+        f.root.to_string_lossy().to_string(),
+        "bayer_test.dng".to_string(),
+        Some("neutral-rollchrome".to_string()),
+        0.0,
+        false,
+        None,
+        None,
+        true,
+        None,
+        None,
+    )
+    .expect("rollchrome neutral preview");
+    assert!(!rc_bytes.is_empty());
+    assert_eq!(
+        state.develop_preview_runs(),
+        1,
+        "neutral-rollchrome must use DevelopPreview"
+    );
 }

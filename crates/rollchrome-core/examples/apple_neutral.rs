@@ -89,6 +89,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&out_dir)?;
 
     let mut long_edge: Option<u32> = None;
+    let mut apple_nr: Option<f32> = None;
+    let mut apple_sharpness: Option<f32> = None;
     let mut raw_paths: Vec<PathBuf> = Vec::new();
     while let Some(arg) = args.next() {
         if arg == "--long-edge" {
@@ -99,6 +101,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             long_edge = Some(val);
         } else if let Some(val) = arg.strip_prefix("--long-edge=") {
             long_edge = Some(val.parse::<u32>()?);
+        } else if arg == "--nr" {
+            let val = args.next().ok_or("--nr requires a value")?.parse::<f32>()?;
+            apple_nr = Some(val);
+        } else if arg == "--sharpness" {
+            let val = args
+                .next()
+                .ok_or("--sharpness requires a value")?
+                .parse::<f32>()?;
+            apple_sharpness = Some(val);
         } else {
             raw_paths.push(PathBuf::from(arg));
         }
@@ -126,6 +137,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             noise_reduction: DEFAULT_NOISE_REDUCTION,
             lens_correction: DEFAULT_LENS_CORRECTION,
             capture_sharpening: DEFAULT_CAPTURE_SHARPENING,
+            apple_noise_reduction: apple_nr,
+            apple_sharpness,
         });
     }
 

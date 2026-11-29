@@ -85,6 +85,10 @@ required-features = ["film"]
 name = "film_grey_wedge"
 required-features = ["film"]
 
+[[example]]
+name = "apple_preview_bench"
+required-features = ["apple-raw"]
+
 [[test]]
 name = "film_tests"
 required-features = ["film"]

@@ -417,6 +417,8 @@ fn item(lens: bool) -> DevelopItem {
         noise_reduction: 0.0,
         lens_correction: lens,
         capture_sharpening: 0.0,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }
 }
 

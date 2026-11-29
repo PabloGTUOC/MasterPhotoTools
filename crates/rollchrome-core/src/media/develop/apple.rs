@@ -7,12 +7,12 @@
 use std::ptr::NonNull;
 
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_core_graphics::{kCGColorSpaceROMMRGB, CGColorSpace};
-use objc2_core_image::{kCIFormatRGBA16, CIContext, CIRAWFilter};
+use objc2_core_graphics::{kCGColorSpaceROMMRGB, kCGColorSpaceSRGB, CGColorSpace};
+use objc2_core_image::{kCIFormatRGBA16, kCIFormatRGBA8, CIContext, CIRAWFilter};
 use objc2_foundation::NSData;
 use phototools_core::error::Error;
 
-use super::{Demosaic, Developed};
+use super::{Demosaic, Developed, Rendered};
 
 /// Options passed to Apple's Core Image RAW engine (`CIRAWFilter`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -65,21 +65,56 @@ pub fn apple_defaults(raw: &[u8]) -> Option<AppleDefaults> {
     })
 }
 
-/// Develops RAW bytes through Core Image's `CIRAWFilter` into 16-bit ROMM ProPhoto RGB
-/// in sensor orientation.
-pub fn develop_apple(raw: &[u8], options: &AppleOptions) -> Result<Developed, Error> {
-    if !options.exposure_ev.is_finite() || !(-4.0..=4.0).contains(&options.exposure_ev) {
+/// Applies `AppleOptions` to an open `CIRAWFilter`.
+///
+/// # Safety
+/// `filter` must be a valid `CIRAWFilter` instance.
+unsafe fn apply_apple_options(filter: &CIRAWFilter, options: &AppleOptions) {
+    if options.exposure_ev != 0.0 {
+        let base_exposure = filter.exposure();
+        filter.setExposure(base_exposure + options.exposure_ev);
+    }
+    if filter.isLensCorrectionSupported() {
+        filter.setLensCorrectionEnabled(options.lens_correction);
+    }
+    if let Some(nr) = options.luminance_noise_reduction {
+        filter.setLuminanceNoiseReductionAmount(nr);
+    }
+    if let Some(sharpness) = options.sharpness {
+        filter.setSharpnessAmount(sharpness);
+    }
+}
+
+/// Runs `f` with a thread-local `CIContext`, avoiding Metal pipeline setup per call.
+fn with_ci_context<R>(f: impl FnOnce(&CIContext) -> R) -> R {
+    thread_local! {
+        // SAFETY: `CIContext::new()` returns a valid Core Image context for this thread.
+        static CI_CTX: objc2::rc::Retained<CIContext> = unsafe { CIContext::new() };
+    }
+    CI_CTX.with(|ctx| f(ctx))
+}
+
+/// Validates exposure and opens `raw` in `CIRAWFilter`.
+fn open_raw_filter(
+    raw: &[u8],
+    exposure_ev: f32,
+) -> Result<objc2::rc::Retained<CIRAWFilter>, Error> {
+    if !exposure_ev.is_finite() || !(-4.0..=4.0).contains(&exposure_ev) {
         return Err(Error::Refused(format!(
-            "exposure_ev {} is outside supported range -4.0..=4.0 or not finite",
-            options.exposure_ev
+            "exposure_ev {exposure_ev} is outside supported range -4.0..=4.0 or not finite"
         )));
     }
-
     let data = NSData::with_bytes(raw);
     // SAFETY: `data` is a valid `NSData` backed by `raw`; `None` hint asks Core Image to infer
     // the RAW format from the bytes, returning `None` if unsupported.
-    let filter = unsafe { CIRAWFilter::filterWithImageData_identifierHint(&data, None) }
-        .ok_or_else(|| Error::Refused("Core Image cannot open this RAW".to_string()))?;
+    unsafe { CIRAWFilter::filterWithImageData_identifierHint(&data, None) }
+        .ok_or_else(|| Error::Refused("Core Image cannot open this RAW".to_string()))
+}
+
+/// Develops RAW bytes through Core Image's `CIRAWFilter` into 16-bit ROMM ProPhoto RGB
+/// in sensor orientation.
+pub fn develop_apple(raw: &[u8], options: &AppleOptions) -> Result<Developed, Error> {
+    let filter = open_raw_filter(raw, options.exposure_ev)?;
 
     // Read the file's EXIF orientation before resetting the filter to sensor orientation (1),
     // so downstream `render_sized` and Edit treat `Developed` identically to the rawler path.
@@ -96,20 +131,7 @@ pub fn develop_apple(raw: &[u8], options: &AppleOptions) -> Result<Developed, Er
     // sensor orientation.
     unsafe {
         let _: () = objc2::msg_send![&*filter, setOrientation: 1u32];
-
-        if options.exposure_ev != 0.0 {
-            let base_exposure = filter.exposure();
-            filter.setExposure(base_exposure + options.exposure_ev);
-        }
-        if filter.isLensCorrectionSupported() {
-            filter.setLensCorrectionEnabled(options.lens_correction);
-        }
-        if let Some(nr) = options.luminance_noise_reduction {
-            filter.setLuminanceNoiseReductionAmount(nr);
-        }
-        if let Some(sharpness) = options.sharpness {
-            filter.setSharpnessAmount(sharpness);
-        }
+        apply_apple_options(&filter, options);
     }
 
     // SAFETY: `filter` is a valid `CIRAWFilter`; `outputImage()` returns `Option<Retained<CIImage>>`.
@@ -153,24 +175,18 @@ pub fn develop_apple(raw: &[u8], options: &AppleOptions) -> Result<Developed, Er
         CGSize::new(w as f64, h as f64),
     );
 
-    // SAFETY: `ctx` is a thread-local `CIContext` (reused across calls on the same thread to avoid
-    // rebuilding the Metal pipeline per photograph); `buf` is allocated with `w * h * 4` `u16`s
+    // SAFETY: `ctx` is a thread-local `CIContext`; `buf` is allocated with `w * h * 4` `u16`s
     // (`row_bytes = w * 8` bytes per row) matching `bounds` (`w x h`) and `kCIFormatRGBA16`.
-    unsafe {
-        thread_local! {
-            static CI_CTX: objc2::rc::Retained<CIContext> = unsafe { CIContext::new() };
-        }
-        CI_CTX.with(|ctx| {
-            ctx.render_toBitmap_rowBytes_bounds_format_colorSpace(
-                &image,
-                ptr,
-                row_bytes,
-                bounds,
-                kCIFormatRGBA16,
-                Some(&cs),
-            );
-        });
-    }
+    with_ci_context(|ctx| unsafe {
+        ctx.render_toBitmap_rowBytes_bounds_format_colorSpace(
+            &image,
+            ptr,
+            row_bytes,
+            bounds,
+            kCIFormatRGBA16,
+            Some(&cs),
+        );
+    });
 
     let mut rgb = Vec::with_capacity(pixel_count * 3);
     for px in buf.as_chunks::<4>().0 {
@@ -188,6 +204,138 @@ pub fn develop_apple(raw: &[u8], options: &AppleOptions) -> Result<Developed, Er
         orientation,
         // Nothing downstream of `Developed` reads `demosaic` (verified via grep across crates/).
         demosaic: Demosaic::Bayer,
+    })
+}
+
+/// Renders an upright 8-bit sRGB JPEG (quality 90) preview directly from `CIRAWFilter` at
+/// `max_edge` using `scaleFactor` (and `draftModeEnabled` when `draft` is true) so Core Image
+/// decodes at preview resolution rather than full size (AR-2).
+pub fn render_apple_preview(
+    raw: &[u8],
+    options: &AppleOptions,
+    max_edge: u32,
+    draft: bool,
+) -> Result<Rendered, Error> {
+    if max_edge == 0 {
+        return Err(Error::Refused(
+            "max_edge must be at least 1 pixel".to_string(),
+        ));
+    }
+    let filter = open_raw_filter(raw, options.exposure_ev)?;
+
+    // SAFETY: `filter` is a valid `CIRAWFilter`; we leave its orientation at the file's EXIF
+    // orientation so `outputImage` is upright for display.
+    // For draft previews we use `scaleFactor` + `draftModeEnabled` for sub-150ms speed; for full
+    // previews we decode at full resolution so local tone mapping and sharpening match export
+    // (<= 2/255) and downscale the 8-bit sRGB frame afterward.
+    unsafe {
+        if draft {
+            let native = filter.nativeSize();
+            let full_long = native.width.max(native.height);
+            if full_long.is_finite() && full_long > max_edge as f64 {
+                let scale = (max_edge as f64 / full_long).clamp(0.05, 1.0) as f32;
+                filter.setScaleFactor(scale);
+            }
+            filter.setDraftModeEnabled(true);
+        }
+        apply_apple_options(&filter, options);
+    }
+
+    // SAFETY: `filter` is a valid `CIRAWFilter`; `outputImage()` returns `Option<Retained<CIImage>>`.
+    let image = unsafe { filter.outputImage() }
+        .ok_or_else(|| Error::Internal("Core Image produced no preview image".to_string()))?;
+
+    // SAFETY: `image` is a valid `CIImage`.
+    let extent = unsafe { image.extent() };
+    let w = if extent.size.width.is_finite() && extent.size.width > 0.0 {
+        extent.size.width as usize
+    } else {
+        return Err(Error::Internal(format!(
+            "Core Image preview image has invalid width: {extent:?}"
+        )));
+    };
+    let h = if extent.size.height.is_finite() && extent.size.height > 0.0 {
+        extent.size.height as usize
+    } else {
+        return Err(Error::Internal(
+            "Core Image preview image has invalid height".to_string(),
+        ));
+    };
+
+    let cs = CGColorSpace::with_name(Some(unsafe { kCGColorSpaceSRGB }))
+        .ok_or_else(|| Error::Internal("failed to create sRGB CGColorSpace".to_string()))?;
+
+    let pixel_count = w
+        .checked_mul(h)
+        .ok_or_else(|| Error::Internal("Core Image preview dimensions overflow".to_string()))?;
+    let rgba_len = pixel_count
+        .checked_mul(4)
+        .ok_or_else(|| Error::Internal("Core Image preview buffer size overflow".to_string()))?;
+    let mut buf = vec![0u8; rgba_len];
+    let row_bytes = isize::try_from(w * 4)
+        .map_err(|_| Error::Internal("Core Image preview rowBytes overflow".to_string()))?;
+    let ptr = NonNull::new(buf.as_mut_ptr().cast())
+        .ok_or_else(|| Error::Internal("Core Image preview buffer pointer is null".to_string()))?;
+
+    let bounds = CGRect::new(
+        CGPoint::new(extent.origin.x, extent.origin.y),
+        CGSize::new(w as f64, h as f64),
+    );
+
+    // SAFETY: `ctx` is a thread-local `CIContext`; `buf` is allocated with `w * h * 4` `u8`s
+    // (`row_bytes = w * 4`) matching `bounds` (`w x h`) and `kCIFormatRGBA8`.
+    with_ci_context(|ctx| unsafe {
+        ctx.render_toBitmap_rowBytes_bounds_format_colorSpace(
+            &image,
+            ptr,
+            row_bytes,
+            bounds,
+            kCIFormatRGBA8,
+            Some(&cs),
+        );
+    });
+
+    let mut rgb = Vec::with_capacity(pixel_count * 3);
+    for px in buf.as_chunks::<4>().0 {
+        rgb.push(px[0]);
+        rgb.push(px[1]);
+        rgb.push(px[2]);
+    }
+    let (out_w, out_h, out_rgb) = if w.max(h) > max_edge as usize {
+        let (nw, nh) = super::render::downscaled_size(w as u32, h as u32, max_edge);
+        let src_img = fast_image_resize::images::Image::from_vec_u8(
+            w as u32,
+            h as u32,
+            rgb,
+            fast_image_resize::PixelType::U8x3,
+        )
+        .map_err(|e| Error::Internal(format!("preview resize source failed: {e}")))?;
+        let mut dst_img =
+            fast_image_resize::images::Image::new(nw, nh, fast_image_resize::PixelType::U8x3);
+        let mut resizer = fast_image_resize::Resizer::new();
+        let resize_opts = fast_image_resize::ResizeOptions::new().resize_alg(
+            fast_image_resize::ResizeAlg::Convolution(fast_image_resize::FilterType::Lanczos3),
+        );
+        resizer
+            .resize(&src_img, &mut dst_img, Some(&resize_opts))
+            .map_err(|e| Error::Internal(format!("preview resize failed: {e}")))?;
+        (nw, nh, dst_img.into_vec())
+    } else {
+        (w as u32, h as u32, rgb)
+    };
+    let rgb_buf = image::ImageBuffer::<image::Rgb<u8>, Vec<u8>>::from_raw(out_w, out_h, out_rgb)
+        .ok_or_else(|| {
+            Error::Internal("failed to construct 8-bit RGB buffer from Core Image".to_string())
+        })?;
+    let dyn_img = image::DynamicImage::ImageRgb8(rgb_buf);
+    let opts = phototools_core::media::jpeg::JpegOptions::deliverable(90);
+    let bytes = phototools_core::media::jpeg::encode(&dyn_img, &opts)?;
+
+    Ok(Rendered {
+        bytes,
+        width: out_w,
+        height: out_h,
+        extension: "jpg",
     })
 }
 
@@ -254,5 +402,30 @@ mod tests {
     fn bytes_core_image_cannot_read_are_an_error_not_a_panic() {
         let res = develop_apple(b"not a raw image at all", &AppleOptions::default());
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn an_apple_preview_fits_the_long_edge_it_was_given() {
+        let raw = make_test_dng(400, 300, None, 4000);
+        let rendered = render_apple_preview(&raw, &AppleOptions::default(), 200, false)
+            .expect("render apple preview");
+        assert_eq!(rendered.extension, "jpg");
+        assert_eq!(rendered.width.max(rendered.height), 200);
+        assert!(rendered.width > rendered.height);
+    }
+
+    #[test]
+    fn an_apple_preview_is_upright() {
+        let raw = make_test_dng(400, 300, Some(6), 4000);
+        let rendered = render_apple_preview(&raw, &AppleOptions::default(), 200, false)
+            .expect("render oriented apple preview");
+        // Orientation 6 (90 deg CW) swaps 400x300 sensor into 150x200 upright display.
+        assert!(
+            rendered.height > rendered.width,
+            "expected upright portrait, got {}x{}",
+            rendered.width,
+            rendered.height
+        );
+        assert_eq!(rendered.height, 200);
     }
 }

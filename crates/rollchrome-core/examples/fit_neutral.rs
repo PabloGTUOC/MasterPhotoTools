@@ -4,11 +4,14 @@
 //! exposure, highlight-lift and taper values, so the result can be compared with a reference
 //! rendering of the same files — Apple's, from `sips` — and the values that match chosen.
 //!
-//! cargo run --release -p rollchrome-core --example fit_neutral -- [--colour none] <out dir> <ev,ev,...> <hl,hl,...> <start,start,...> <end,end,...> <raw files...>
+//! cargo run --release -p rollchrome-core --example fit_neutral -- [--colour none] [--long-edge <px>] <out dir> <ev,ev,...> <hl,hl,...> <start,start,...> <end,end,...> <raw files...>
 //!
-//! Writes `<out dir>/<ev>_<hl>_<start>_<end>/<stem>.jpg` and prints each file's camera make and
-//! model and its current calibration.
+//! `--long-edge <px>` downscales each developed image to that long edge before writing the JPEG
+//! (useful with `measure_neutral.py`, which resizes to 1920x1280). Writes
+//! `<out dir>/<ev>_<hl>_<start>_<end>/<stem>.jpg` and prints each file's camera make and model and
+//! its current calibration.
 
+use image::imageops::FilterType;
 use rollchrome_core::media::develop::neutral::{
     apply_neutral, calibration_for, NeutralCalibration, Taper,
 };
@@ -27,6 +30,7 @@ fn parse_f32_list(s: &str) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let raw_args: Vec<String> = std::env::args().skip(1).collect();
     let mut colour_none = false;
+    let mut long_edge: Option<u32> = None;
     let mut args = Vec::with_capacity(raw_args.len());
     let mut i = 0;
     while i < raw_args.len() {
@@ -39,6 +43,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             colour_none = true;
             i += 2;
+        } else if raw_args[i] == "--long-edge" {
+            let val = raw_args
+                .get(i + 1)
+                .ok_or("--long-edge requires a pixel size")?;
+            long_edge = Some(val.parse::<u32>()?);
+            i += 2;
         } else {
             args.push(raw_args[i].clone());
             i += 1;
@@ -46,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     if args.len() < 6 {
         eprintln!(
-            "usage: fit_neutral [--colour none] <out dir> <ev,ev,...> <hl,hl,...> <start,start,...> <end,end,...> <raw files...>"
+            "usage: fit_neutral [--colour none] [--long-edge <px>] <out dir> <ev,ev,...> <hl,hl,...> <start,start,...> <end,end,...> <raw files...>"
         );
         std::process::exit(2);
     }
@@ -115,6 +125,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let p = img16.get_pixel(x, y);
                             image::Rgb([(p[0] >> 8) as u8, (p[1] >> 8) as u8, (p[2] >> 8) as u8])
                         });
+                        let img8 = if let Some(edge) = long_edge {
+                            let max_dim = w.max(h);
+                            if max_dim > edge && edge > 0 {
+                                let nw = (w as u64 * edge as u64 / max_dim as u64).max(1) as u32;
+                                let nh = (h as u64 * edge as u64 / max_dim as u64).max(1) as u32;
+                                image::imageops::resize(&img8, nw, nh, FilterType::Lanczos3)
+                            } else {
+                                img8
+                            }
+                        } else {
+                            img8
+                        };
                         let dir = out.join(format!("{ev:+.2}_{hl:+.2}_{start:.3}_{end:.3}"));
                         std::fs::create_dir_all(&dir)?;
                         img8.save(dir.join(format!("{stem}.jpg")))?;

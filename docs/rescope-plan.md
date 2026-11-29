@@ -1,6 +1,6 @@
 # Rescope — PhotoTools manages, Rollchrome develops
 
-> **Planned 2026-11-13. DV-7, DV-8, RS-3, DV-6 (2026-11-13), RS-1, RS-2, RS-4, DV-9, DV-10, DV-11 and DV-12 (2026-11-14) done; DV-13 (2026-11-15) done; DV-14 (2026-11-18) done; DV-15, DV-16 and DV-17 (2026-11-23) done; the interface review's UI steps follow ([ui-review](rollchrome/ui-review.md)). Every step of the rescope is built; what remains is the owner's manual checks.** Steps have stable ids, `RS-1` onwards for PhotoTools and
+> **Planned 2026-11-13. DV-7, DV-8, RS-3, DV-6 (2026-11-13), RS-1, RS-2, RS-4, DV-9, DV-10, DV-11 and DV-12 (2026-11-14) done; DV-13 (2026-11-15) done; DV-14 (2026-11-18) done; DV-15, DV-16 and DV-17 (2026-11-23) done; DV-18 (2026-11-29) briefed; the interface review's UI steps follow ([ui-review](rollchrome/ui-review.md)). Every step of the rescope is built; what remains is the owner's manual checks.** Steps have stable ids, `RS-1` onwards for PhotoTools and
 > `DV-6` onwards for Develop, like the other plans.
 
 ## Why
@@ -254,6 +254,16 @@ full-window Enlarge. [Brief](briefs/DV-17.md).
 
 **Acceptance:** at least 520×520 at 1280×900 and 1150×700 at 1920×1080, measured in check:develop.
 
+#### `DV-18` · The LX100's highlights and reds
+Added 2026-11-29 when the owner found the LX100's neutral burning highlights and softening reds against
+macOS. DV-12's calibration (+0.2 EV, +0.1 EV highlight lift) is a gain before a curve that clips at 1.0:
+P1100560 clipped 12.5% of its frame against Apple's 0.6%. And the LX100 has no colour matrix: red chroma
+a median 0.92 of Apple's, as low as 0.72. A highlight shoulder gives the top of the sensor's range back,
+and a fitted matrix restores the reds. [Brief](briefs/DV-18.md).
+
+**Acceptance:** clipping within Apple's + max(0.5, 15%) on all 20 of the owner's files, brightness RMS
+≤ 0.08 EV, red chroma median ≥ 0.97 of Apple's, grey within 0.015.
+
 ## Order
 
 | # | Step | Why here | Who |
@@ -273,6 +283,7 @@ full-window Enlarge. [Brief](briefs/DV-17.md).
 | 13 | DV-15 | The owner's new camera, an LX100 | agy |
 | 14 | DV-16 | A colour cast on the LX100 | Claude |
 | 15 | DV-17 | The owner found Develop's preview too small | agy |
+| 16 | DV-18 | The owner found the LX100's highlights burned and its reds soft | agy |
 
 agy runs only on Gemini Flash. One brief per step, a fresh conversation each time, and the credit
 cost reported per brief.

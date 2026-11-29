@@ -111,6 +111,10 @@ function checksOf(shot: ShotRow): Check[] {
   return props.verdicts[shot.stem]?.checks ?? [];
 }
 
+function hasFailure(shot: ShotRow): boolean {
+  return checksOf(shot).some((c) => c.status === 'fail');
+}
+
 /** A short label for a chip. The rule name, not the whole detail. */
 function chipLabel(check: Check): string {
   return check.rule.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
@@ -150,8 +154,8 @@ defineExpose({ visibleCount: () => visible.value.length });
       <span role="columnheader">Shot</span>
       <span role="columnheader">Files</span>
       <span role="columnheader">Captured</span>
-      <span role="columnheader">Pixels</span>
-      <span role="columnheader">Size</span>
+      <span role="columnheader" class="num">Pixels</span>
+      <span role="columnheader" class="num">Size</span>
       <span role="columnheader">Checks</span>
     </div>
 
@@ -176,13 +180,14 @@ defineExpose({ visibleCount: () => visible.value.length });
             class="row"
             role="row"
             data-testid="shot-row"
+            :data-failed="hasFailure(shot) ? 'true' : undefined"
             :style="{ height: `${ROW_HEIGHT()}px` }"
           >
             <span class="stem" role="cell">{{ shot.stem }}</span>
             <span class="muted small" role="cell">{{ pairing(shot) }}</span>
             <span class="mono small" role="cell">{{ captured(shot) }}</span>
-            <span class="mono small" role="cell">{{ megapixels(shot) }}</span>
-            <span class="mono small" role="cell">{{ size(shot) }}</span>
+            <span class="mono small num" role="cell">{{ megapixels(shot) }}</span>
+            <span class="mono small num" role="cell">{{ size(shot) }}</span>
             <span class="chips" role="cell">
               <span
                 v-for="check in checksOf(shot)"
@@ -264,9 +269,15 @@ defineExpose({ visibleCount: () => visible.value.length });
      the text does not shift left by 2px on hover. */
   box-shadow: inset 2px 0 0 transparent;
 }
+.row[data-failed='true'] {
+  box-shadow: inset 2px 0 0 var(--danger);
+}
 .row:hover {
   background: var(--bg-panel);
   box-shadow: inset 2px 0 0 var(--accent);
+}
+.row[data-failed='true']:hover {
+  box-shadow: inset 2px 0 0 var(--danger);
 }
 
 /* Every cell is one line. The window's arithmetic assumes a fixed row height,
@@ -288,6 +299,10 @@ defineExpose({ visibleCount: () => visible.value.length });
 }
 .mono {
   font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.num {
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .small {
@@ -345,8 +360,9 @@ defineExpose({ visibleCount: () => visible.value.length });
 }
 
 .chip[data-status='pass'] {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--text-disabled);
+  border-color: transparent;
+  background: transparent;
 }
 .chip[data-status='warn'] {
   color: var(--accent-warm);

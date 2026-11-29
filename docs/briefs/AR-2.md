@@ -226,3 +226,19 @@ the two measure **0.41** and **0.21 / 255**, with a signed mean of 0.04 / 255. T
    report, by running `apple_neutral` (or a flag on `apple_preview_bench`) on P1100556 with Apple's defaults and
    with NR 60 / sharpness 80, and reporting the mean difference between the two outputs (it must not be 0).
    Report the counts after.
+
+### Report 2
+
+- [`crates/rollchrome-core/src/tools/develop.rs`](../../crates/rollchrome-core/src/tools/develop.rs):
+  - Removed the `$HOME/Desktop/Revelar/IN/P1100556.RW2` branch from the unit test and renamed it to `apple_s_noise_reduction_and_sharpness_reach_core_image_s_options`.
+- [`crates/rollchrome-core/examples/apple_neutral.rs`](../../crates/rollchrome-core/examples/apple_neutral.rs):
+  - Added optional `--nr <value>` and `--sharpness <value>` flags so real-file NR/sharpness differences can be measured via the export path.
+- Real-file measurement on `P1100556.RW2` (`apple_neutral` with Apple defaults vs `--nr 60 --sharpness 80`):
+  - `P1100556 defaults vs NR=60/sharp=80: R=2.516 G=2.624 B=3.049 overall=2.750/255` (non-zero).
+- Gate outputs after final edit:
+  - `cargo fmt --all --check`: exited 0
+  - `cargo clippy --workspace --all-targets -- -D warnings`: exited 0
+  - `cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings`: exited 0
+  - `cargo test -p rollchrome-core`: `549 passed, 0 ignored`
+  - `cargo test -p rollchrome-core --features apple-raw`: `556 passed, 0 ignored`
+  - `cargo test --workspace`: `1245 passed, 5 ignored`

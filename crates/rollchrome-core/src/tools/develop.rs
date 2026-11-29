@@ -1973,7 +1973,7 @@ mod tests {
 
     #[cfg(all(feature = "apple-raw", target_os = "macos"))]
     #[test]
-    fn apple_s_noise_reduction_and_sharpness_reach_the_export_when_set() {
+    fn apple_s_noise_reduction_and_sharpness_reach_core_image_s_options() {
         let item = DevelopItem {
             name: "a.dng".to_string(),
             look: Some(NEUTRAL_LOOK.to_string()),
@@ -1992,42 +1992,5 @@ mod tests {
         let opts = apple_options_for_action(&plan.actions[0]);
         assert_eq!(opts.luminance_noise_reduction, Some(0.6));
         assert_eq!(opts.sharpness, Some(0.8));
-
-        // LinearRaw synthetic DNGs do not enable Core Image's CFA NR/sharpness stages, so
-        // exercise the full export path against a real CFA RAW when available on the Mac.
-        let rw2_path = std::path::Path::new(env!("HOME")).join("Desktop/Revelar/IN/P1100556.RW2");
-        if rw2_path.exists() {
-            let raw = std::fs::read(&rw2_path).expect("read RW2");
-            let run = |nr: Option<f32>, sharp: Option<f32>| -> Vec<u8> {
-                let mut store = InMemoryStore::new();
-                store.files.insert("P1100556.RW2".to_string(), raw.clone());
-                let it = DevelopItem {
-                    name: "P1100556.RW2".to_string(),
-                    look: Some(NEUTRAL_LOOK.to_string()),
-                    exposure_ev: 0.0,
-                    grain: Grain::Off,
-                    noise_reduction: 0.0,
-                    lens_correction: true,
-                    capture_sharpening: 0.0,
-                    apple_noise_reduction: nr,
-                    apple_sharpness: sharp,
-                };
-                let p = plan_develop(&[it], OutputFormat::Tiff, &BTreeSet::new());
-                let s = execute_develop(p, &mut store, &MockProgress::default());
-                assert!(s.failures.is_empty(), "{:?}", s.failures);
-                store
-                    .created
-                    .into_iter()
-                    .find(|(n, _)| n == "P1100556.tif")
-                    .map(|(_, b)| b)
-                    .expect("P1100556.tif written")
-            };
-            let soft = run(Some(100.0), Some(0.0));
-            let sharp = run(Some(0.0), Some(100.0));
-            assert_ne!(
-                soft, sharp,
-                "setting apple_noise_reduction and apple_sharpness must change the exported output"
-            );
-        }
     }
 }

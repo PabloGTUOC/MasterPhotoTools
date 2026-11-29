@@ -47,14 +47,11 @@ pub fn develop_for_edit(
     develop_for_edit_with(raw, &cal)
 }
 
-/// `develop_for_edit` with the camera's neutral calibration given rather than looked up, so that a
-/// calibration can be fitted against a reference rendering through exactly the path Develop exports by
-/// (`examples/fit_neutral.rs`).
-#[allow(clippy::type_complexity)]
-pub fn develop_for_edit_with(
+/// Develops a RAW file to the linear ProPhoto stage just before [`apply_neutral`],
+/// with lens correction, camera geometry, noise reduction and capture sharpening applied.
+pub fn develop_neutral_linear(
     raw: &[u8],
-    cal: &crate::media::develop::neutral::NeutralCalibration,
-) -> Result<(image::ImageBuffer<image::Rgb<u16>, Vec<u16>>, Vec<String>), Error> {
+) -> Result<(crate::media::develop::LinearProPhoto, Vec<String>), Error> {
     let mut linear = develop_linear(raw, &DevelopOptions { exposure_ev: 0.0 })?;
     let mut warnings = Vec::new();
     if DEFAULT_LENS_CORRECTION {
@@ -87,13 +84,24 @@ pub fn develop_for_edit_with(
     } else {
         denoised
     };
+    linear.pixels = denoised;
+    Ok((linear, warnings))
+}
 
-    let mut pixels = denoised;
-    crate::media::develop::neutral::apply_neutral(&mut pixels, cal);
+/// `develop_for_edit` with the camera's neutral calibration given rather than looked up, so that a
+/// calibration can be fitted against a reference rendering through exactly the path Develop exports by
+/// (`examples/fit_neutral.rs`).
+#[allow(clippy::type_complexity)]
+pub fn develop_for_edit_with(
+    raw: &[u8],
+    cal: &crate::media::develop::neutral::NeutralCalibration,
+) -> Result<(image::ImageBuffer<image::Rgb<u16>, Vec<u16>>, Vec<String>), Error> {
+    let (mut linear, warnings) = develop_neutral_linear(raw)?;
+    crate::media::develop::neutral::apply_neutral(&mut linear.pixels, cal);
     let mut developed = linear_to_developed_with(
         linear.width,
         linear.height,
-        &pixels,
+        &linear.pixels,
         linear.orientation,
         linear.demosaic,
         ToneCurve::Standard,

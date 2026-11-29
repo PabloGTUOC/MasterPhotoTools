@@ -1,33 +1,57 @@
 //! Measuring tool for a camera's neutral calibration (`media::develop::neutral`).
 //!
 //! Develops RAW files through Develop's own neutral path (`develop_for_edit_with`) at a grid of
-//! exposure and highlight-lift values, so the result can be compared with a reference rendering of the
-//! same files — Apple's, from `sips -s format jpeg <raw> --out <jpg>` — and the values that match chosen.
+//! exposure, highlight-lift and shoulder-knee values, so the result can be compared with a reference
+//! rendering of the same files — Apple's, from `sips` — and the values that match chosen.
 //!
-//! cargo run --release -p rollchrome-core --example fit_neutral -- <out dir> <ev,ev,...> <hl,hl,...> <raw files...>
+//! cargo run --release -p rollchrome-core --example fit_neutral -- [--colour none] <out dir> <ev,ev,...> <hl,hl,...> <knee,knee,...> <raw files...>
 //!
-//! Writes `<out dir>/<ev>_<hl>/<stem>.jpg` and prints each file's camera make and model and its current
-//! calibration.
+//! Writes `<out dir>/<ev>_<hl>_<knee>/<stem>.jpg` and prints each file's camera make and model and
+//! its current calibration.
 
-use rollchrome_core::media::develop::neutral::{calibration_for, NeutralCalibration};
-use rollchrome_core::tools::develop::develop_for_edit_with;
+use rollchrome_core::media::develop::neutral::{
+    apply_neutral, calibration_for, NeutralCalibration,
+};
+use rollchrome_core::media::develop::{
+    linear_to_developed_with, output_sharpen, prophoto_to_srgb16, ToneCurve,
+};
+use rollchrome_core::tools::develop::develop_neutral_linear;
 use std::path::Path;
 
+fn parse_f32_list(s: &str) -> Result<Vec<f32>, Box<dyn std::error::Error>> {
+    s.split(',')
+        .map(|v| v.trim().parse::<f32>().map_err(Into::into))
+        .collect()
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = std::env::args().collect();
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    let mut colour_none = false;
+    let mut args = Vec::with_capacity(raw_args.len());
+    let mut i = 0;
+    while i < raw_args.len() {
+        if raw_args[i] == "--colour" {
+            let val = raw_args
+                .get(i + 1)
+                .ok_or("--colour requires an argument (e.g. none)")?;
+            if val != "none" {
+                return Err(format!("unsupported --colour value: {val} (only `none`)").into());
+            }
+            colour_none = true;
+            i += 2;
+        } else {
+            args.push(raw_args[i].clone());
+            i += 1;
+        }
+    }
     if args.len() < 5 {
-        eprintln!("usage: fit_neutral <out dir> <ev,ev,...> <hl,hl,...> <raw files...>");
+        eprintln!("usage: fit_neutral [--colour none] <out dir> <ev,ev,...> <hl,hl,...> <knee,knee,...> <raw files...>");
         std::process::exit(2);
     }
-    let out = Path::new(&args[1]);
-    let evs: Vec<f32> = args[2]
-        .split(',')
-        .map(|v| v.trim().parse::<f32>())
-        .collect::<Result<_, _>>()?;
-    let hls: Vec<f32> = args[3]
-        .split(',')
-        .map(|v| v.trim().parse::<f32>())
-        .collect::<Result<_, _>>()?;
+    let out = Path::new(&args[0]);
+    let evs = parse_f32_list(&args[1])?;
+    let hls = parse_f32_list(&args[2])?;
+    let knees = parse_f32_list(&args[3])?;
 
     for file in &args[4..] {
         let path = Path::new(file);
@@ -53,23 +77,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .file_stem()
             .and_then(|s| s.to_str())
             .ok_or("a file without a name")?;
-        for (ev, hl) in evs.iter().flat_map(|e| hls.iter().map(move |h| (e, h))) {
-            // The values replace the camera's exposure and highlight lift and keep its colour matrix,
-            // so the best match is the calibration's exposure_ev and highlight_ev as they stand.
-            let cal = NeutralCalibration {
-                exposure_ev: *ev,
-                colour: current.colour,
-                highlight_ev: *hl,
-            };
-            let (img16, _warnings) = develop_for_edit_with(&raw, &cal)?;
-            let (w, h) = img16.dimensions();
-            let img8 = image::RgbImage::from_fn(w, h, |x, y| {
-                let p = img16.get_pixel(x, y);
-                image::Rgb([(p[0] >> 8) as u8, (p[1] >> 8) as u8, (p[2] >> 8) as u8])
-            });
-            let dir = out.join(format!("{ev:+.2}_{hl:+.2}"));
-            std::fs::create_dir_all(&dir)?;
-            img8.save(dir.join(format!("{stem}.jpg")))?;
+        let (linear, _warnings) = develop_neutral_linear(&raw)?;
+        let colour = if colour_none { None } else { current.colour };
+        for ev in &evs {
+            for hl in &hls {
+                for knee in &knees {
+                    let cal = NeutralCalibration {
+                        exposure_ev: *ev,
+                        colour,
+                        highlight_ev: *hl,
+                        shoulder_knee: *knee,
+                    };
+                    let mut pixels = linear.pixels.clone();
+                    apply_neutral(&mut pixels, &cal);
+                    let mut developed = linear_to_developed_with(
+                        linear.width,
+                        linear.height,
+                        &pixels,
+                        linear.orientation,
+                        linear.demosaic,
+                        ToneCurve::Standard,
+                    )?;
+                    output_sharpen(&mut developed.image);
+                    let img16 = prophoto_to_srgb16(&developed);
+                    let (w, h) = img16.dimensions();
+                    let img8 = image::RgbImage::from_fn(w, h, |x, y| {
+                        let p = img16.get_pixel(x, y);
+                        image::Rgb([(p[0] >> 8) as u8, (p[1] >> 8) as u8, (p[2] >> 8) as u8])
+                    });
+                    let dir = out.join(format!("{ev:+.2}_{hl:+.2}_{knee:.2}"));
+                    std::fs::create_dir_all(&dir)?;
+                    img8.save(dir.join(format!("{stem}.jpg")))?;
+                }
+            }
         }
     }
     Ok(())

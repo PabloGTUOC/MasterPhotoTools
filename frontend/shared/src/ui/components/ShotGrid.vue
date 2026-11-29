@@ -156,7 +156,7 @@ defineExpose({ visibleCount: () => visible.value.length });
       <span role="columnheader">Captured</span>
       <span role="columnheader" class="num">Pixels</span>
       <span role="columnheader" class="num">Size</span>
-      <span role="columnheader">Checks</span>
+      <span role="columnheader" class="checks-col">Checks</span>
     </div>
 
     <div
@@ -188,7 +188,7 @@ defineExpose({ visibleCount: () => visible.value.length });
             <span class="mono small" role="cell">{{ captured(shot) }}</span>
             <span class="mono small num" role="cell">{{ megapixels(shot) }}</span>
             <span class="mono small num" role="cell">{{ size(shot) }}</span>
-            <span class="chips" role="cell">
+            <span class="chips checks-col" role="cell">
               <span
                 v-for="check in checksOf(shot)"
                 :key="check.rule"
@@ -304,6 +304,9 @@ defineExpose({ visibleCount: () => visible.value.length });
 .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+.checks-col {
+  padding-left: var(--space-3);
 }
 .small {
   font-size: 12px;

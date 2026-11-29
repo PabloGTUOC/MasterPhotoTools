@@ -219,6 +219,15 @@ try {
     const passRow = document.querySelector('[data-testid="shot-row"]:not([data-failed])');
     const pxCell = failRow?.querySelector(':scope > :nth-child(4)');
     const sizeCell = failRow?.querySelector(':scope > :nth-child(5)');
+    const sizeHead = document.querySelector('.head > :nth-child(5)');
+    const checksHead = document.querySelector('.head > :nth-child(6)');
+    const sizeRight = sizeHead ? sizeHead.getBoundingClientRect().right : null;
+    const checksLeft = checksHead
+      ? checksHead.getBoundingClientRect().left +
+        parseFloat(getComputedStyle(checksHead).paddingLeft || '0')
+      : null;
+    const checksGapPx =
+      sizeRight != null && checksLeft != null ? checksLeft - sizeRight : null;
     const cs = (el) => (el ? getComputedStyle(el) : null);
     return {
       passBorder: cs(passChip)?.borderTopColor ?? null,
@@ -230,6 +239,7 @@ try {
       pxTabular: cs(pxCell)?.fontVariantNumeric ?? null,
       sizeAlign: cs(sizeCell)?.textAlign ?? null,
       sizeTabular: cs(sizeCell)?.fontVariantNumeric ?? null,
+      checksGapPx,
     };
   });
   note(`chip/row styles: ${JSON.stringify(styleCheck)}`);
@@ -250,6 +260,9 @@ try {
   }
   if (styleCheck.sizeAlign !== 'right' || !styleCheck.sizeTabular?.includes('tabular-nums')) {
     failures.push(`Size column should be right-aligned tabular-nums, got ${styleCheck.sizeAlign} / ${styleCheck.sizeTabular}`);
+  }
+  if (styleCheck.checksGapPx == null || styleCheck.checksGapPx < 12) {
+    failures.push(`Size header right edge should be at least 12 px left of Checks header left edge, got ${styleCheck.checksGapPx}`);
   }
 
   await page.screenshot({ path: join(OUT, 'shot-grid-400.png'), fullPage: false });

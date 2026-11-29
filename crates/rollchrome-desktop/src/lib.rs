@@ -53,6 +53,11 @@ struct CachedDevelopPreview {
     preview: Arc<rollchrome_core::media::develop::DevelopPreview>,
 }
 
+struct CachedRawBytes {
+    path: PathBuf,
+    bytes: Arc<Vec<u8>>,
+}
+
 pub struct AppState {
     config: RwLock<Arc<Config>>,
     pub jobs: JobRunner,
@@ -71,6 +76,7 @@ pub struct AppState {
     /// Returning to a recently viewed photograph is immediate.
     /// A photograph's file having changed on disk is not handled.
     develop_preview: Mutex<VecDeque<CachedDevelopPreview>>,
+    raw_bytes_cache: Mutex<VecDeque<CachedRawBytes>>,
     develop_preview_runs: AtomicU64,
 }
 
@@ -85,6 +91,7 @@ impl AppState {
             jobs: JobRunner::new(ledger, sink),
             active_preview: Mutex::new(None),
             develop_preview: Mutex::new(VecDeque::with_capacity(8)),
+            raw_bytes_cache: Mutex::new(VecDeque::with_capacity(8)),
             develop_preview_runs: AtomicU64::new(0),
         }
     }
@@ -403,5 +410,45 @@ impl AppState {
             });
         }
         Ok(preview)
+    }
+
+    /// Reads RAW file bytes with an 8-entry LRU cache so Apple preview re-renders on slider
+    /// changes do not re-read the file from disk (AR-2).
+    pub fn get_or_read_raw_bytes(&self, path: &std::path::Path) -> Result<Arc<Vec<u8>>, Error> {
+        {
+            let mut cache = self
+                .raw_bytes_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some(pos) = cache.iter().position(|c| c.path == path) {
+                if let Some(item) = cache.remove(pos) {
+                    let bytes = item.bytes.clone();
+                    cache.push_back(item);
+                    return Ok(bytes);
+                }
+            }
+        }
+        let bytes = Arc::new(std::fs::read(path).map_err(Error::Io)?);
+        {
+            let mut cache = self
+                .raw_bytes_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some(pos) = cache.iter().position(|c| c.path == path) {
+                if let Some(item) = cache.remove(pos) {
+                    let existing = item.bytes.clone();
+                    cache.push_back(item);
+                    return Ok(existing);
+                }
+            }
+            if cache.len() >= 8 {
+                cache.pop_front();
+            }
+            cache.push_back(CachedRawBytes {
+                path: path.to_path_buf(),
+                bytes: bytes.clone(),
+            });
+        }
+        Ok(bytes)
     }
 }

@@ -165,6 +165,8 @@ fn items(store: &LogStore, look: &str) -> Vec<DevelopItem> {
             noise_reduction: 10.0,
             lens_correction: false,
             capture_sharpening: 0.0,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
         })
         .collect()
 }

@@ -162,6 +162,14 @@ pub struct DevelopItem {
     /// Capture sharpening strength, 0–100 (DV-10). Absent means none.
     #[serde(default)]
     pub capture_sharpening: f32,
+    /// Luminance noise reduction (0.0..=100.0) for Apple's neutral engine only (AR-2).
+    /// `None` keeps Apple's own default for the photograph; `noise_reduction` keeps meaning Rollchrome's.
+    #[serde(default)]
+    pub apple_noise_reduction: Option<f32>,
+    /// Capture sharpness (0.0..=100.0) for Apple's neutral engine only (AR-2).
+    /// `None` keeps Apple's own default for the photograph; `capture_sharpening` keeps meaning Rollchrome's.
+    #[serde(default)]
+    pub apple_sharpness: Option<f32>,
 }
 
 /// The reserved look id that develops a photograph with no look applied (DV-7).
@@ -229,6 +237,12 @@ pub struct DevelopAction {
     /// Capture sharpening strength (DV-10). Skipped when 0, for the same reason.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub capture_sharpening: f32,
+    /// Luminance noise reduction (0.0..=100.0) for Apple's neutral engine only (AR-2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apple_noise_reduction: Option<f32>,
+    /// Capture sharpness (0.0..=100.0) for Apple's neutral engine only (AR-2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub apple_sharpness: Option<f32>,
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -457,6 +471,14 @@ pub fn plan_develop_with(
             also_output,
             lens_correction: item.lens_correction,
             capture_sharpening: item.capture_sharpening,
+            apple_noise_reduction: item
+                .apple_noise_reduction
+                .map(|v| v.clamp(0.0, 100.0))
+                .filter(|v| v.is_finite()),
+            apple_sharpness: item
+                .apple_sharpness
+                .map(|v| v.clamp(0.0, 100.0))
+                .filter(|v| v.is_finite()),
         });
     }
 
@@ -488,6 +510,66 @@ pub enum ResolvedLook {
     Film {
         stock: String,
     },
+}
+
+/// Renders an Apple neutral preview when built on macOS with `apple-raw`, or returns `None`
+/// on other targets / builds (AR-2).
+pub fn render_apple_neutral_preview(
+    raw: &[u8],
+    exposure_ev: f32,
+    lens_correction: bool,
+    apple_noise_reduction: Option<f32>,
+    apple_sharpness: Option<f32>,
+    draft: bool,
+) -> Option<Result<crate::media::develop::Rendered, Error>> {
+    #[cfg(all(feature = "apple-raw", target_os = "macos"))]
+    {
+        let max_edge = if draft {
+            crate::media::develop::PREVIEW_DRAFT_EDGE
+        } else {
+            crate::media::develop::PREVIEW_MAX_EDGE
+        };
+        let opts = crate::media::develop::apple::AppleOptions {
+            exposure_ev,
+            lens_correction,
+            luminance_noise_reduction: apple_noise_reduction.map(|v| v / 100.0),
+            sharpness: apple_sharpness.map(|v| v / 100.0),
+        };
+        Some(crate::media::develop::apple::render_apple_preview(
+            raw, &opts, max_edge, draft,
+        ))
+    }
+    #[cfg(not(all(feature = "apple-raw", target_os = "macos")))]
+    {
+        let _ = (
+            raw,
+            exposure_ev,
+            lens_correction,
+            apple_noise_reduction,
+            apple_sharpness,
+            draft,
+        );
+        None
+    }
+}
+
+/// Returns Apple's default luminance noise reduction and sharpness (0..=100) for `raw`,
+/// or `None` when Core Image cannot open it or on non-macOS targets (AR-2).
+pub fn apple_neutral_defaults(raw: &[u8]) -> Option<(f32, f32)> {
+    #[cfg(all(feature = "apple-raw", target_os = "macos"))]
+    {
+        crate::media::develop::apple::apple_defaults(raw).map(|d| {
+            (
+                (d.luminance_noise_reduction * 100.0).clamp(0.0, 100.0),
+                (d.sharpness * 100.0).clamp(0.0, 100.0),
+            )
+        })
+    }
+    #[cfg(not(all(feature = "apple-raw", target_os = "macos")))]
+    {
+        let _ = raw;
+        None
+    }
 }
 
 /// Resolves a look identifier into a `ResolvedLook` (RP-1, DV-4, AR-1).
@@ -544,6 +626,16 @@ struct Encoded {
     height: u32,
 }
 
+#[cfg(all(feature = "apple-raw", target_os = "macos"))]
+fn apple_options_for_action(action: &DevelopAction) -> crate::media::develop::apple::AppleOptions {
+    crate::media::develop::apple::AppleOptions {
+        exposure_ev: action.exposure_ev,
+        lens_correction: action.lens_correction,
+        luminance_noise_reduction: action.apple_noise_reduction.map(|v| v / 100.0),
+        sharpness: action.apple_sharpness.map(|v| v / 100.0),
+    }
+}
+
 /// Develops one photograph and encodes every output the plan asks for (DV-7).
 ///
 /// The RAW is decoded and denoised once. A LUT or neutral look renders once per format from the
@@ -569,12 +661,7 @@ fn develop_one(
             engine: NeutralEngine::Apple
         }
     ) {
-        let opts = crate::media::develop::apple::AppleOptions {
-            exposure_ev: action.exposure_ev,
-            lens_correction: action.lens_correction,
-            luminance_noise_reduction: None,
-            sharpness: None,
-        };
+        let opts = apple_options_for_action(action);
         if let Ok(developed) = crate::media::develop::apple::develop_apple(raw_bytes, &opts) {
             let mut encoded = Vec::with_capacity(outputs.len());
             for (format, output) in outputs {
@@ -1245,6 +1332,8 @@ mod tests {
             noise_reduction: 0.0,
             lens_correction: false,
             capture_sharpening: 0.0,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
         }];
         let existing = BTreeSet::new();
 
@@ -1279,6 +1368,8 @@ mod tests {
             noise_reduction: 0.0,
             lens_correction: false,
             capture_sharpening: 0.0,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
         }];
         let existing = BTreeSet::new();
         let plan = plan_develop(&items, OutputFormat::Tiff, &existing);
@@ -1302,6 +1393,8 @@ mod tests {
             noise_reduction: 0.0,
             lens_correction: false,
             capture_sharpening: 0.0,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
         }];
         let plan = plan_develop(&items, OutputFormat::Jpeg { quality: 90 }, &existing);
 
@@ -1327,6 +1420,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
             DevelopItem {
                 name: "IMG_0001.CR2".to_string(),
@@ -1336,6 +1431,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
         ];
         let existing = BTreeSet::new();
@@ -1364,6 +1461,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
             DevelopItem {
                 name: "notes.txt".to_string(),
@@ -1373,6 +1472,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
         ];
         let existing = BTreeSet::new();
@@ -1397,6 +1498,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
             DevelopItem {
                 name: "B.RAF".to_string(),
@@ -1406,6 +1509,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
             DevelopItem {
                 name: "C.RAF".to_string(),
@@ -1415,6 +1520,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
             DevelopItem {
                 name: "D.RAF".to_string(),
@@ -1424,6 +1531,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
             DevelopItem {
                 name: "E.RAF".to_string(),
@@ -1433,6 +1542,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
         ];
         let existing = BTreeSet::new();
@@ -1459,6 +1570,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
             DevelopItem {
                 name: "a/b.RAF".to_string(),
@@ -1468,6 +1581,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
             DevelopItem {
                 name: "".to_string(),
@@ -1477,6 +1592,8 @@ mod tests {
                 noise_reduction: 0.0,
                 lens_correction: false,
                 capture_sharpening: 0.0,
+                apple_noise_reduction: None,
+                apple_sharpness: None,
             },
         ];
         let existing = BTreeSet::new();
@@ -1516,6 +1633,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
                 DevelopAction {
                     source: "raw2.dng".to_string(),
@@ -1527,6 +1646,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
             ],
             skipped: Vec::new(),
@@ -1584,6 +1705,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
                 DevelopAction {
                     source: "raw2.dng".to_string(),
@@ -1595,6 +1718,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
             ],
             skipped: Vec::new(),
@@ -1642,6 +1767,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
                 DevelopAction {
                     source: "good.dng".to_string(),
@@ -1653,6 +1780,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
             ],
             skipped: Vec::new(),
@@ -1694,6 +1823,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
                 DevelopAction {
                     source: "raw2.dng".to_string(),
@@ -1705,6 +1836,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
             ],
             skipped: Vec::new(),
@@ -1749,6 +1882,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
                 DevelopAction {
                     source: "raw2.dng".to_string(),
@@ -1760,6 +1895,8 @@ mod tests {
                     also_output: None,
                     lens_correction: false,
                     capture_sharpening: 0.0,
+                    apple_noise_reduction: None,
+                    apple_sharpness: None,
                 },
             ],
             skipped: Vec::new(),
@@ -1832,5 +1969,65 @@ mod tests {
             resolved,
             ResolvedLook::Neutral { engine } if engine == expected
         ));
+    }
+
+    #[cfg(all(feature = "apple-raw", target_os = "macos"))]
+    #[test]
+    fn apple_s_noise_reduction_and_sharpness_reach_the_export_when_set() {
+        let item = DevelopItem {
+            name: "a.dng".to_string(),
+            look: Some(NEUTRAL_LOOK.to_string()),
+            exposure_ev: 0.0,
+            grain: Grain::Off,
+            noise_reduction: 15.0,
+            lens_correction: true,
+            capture_sharpening: 35.0,
+            apple_noise_reduction: Some(60.0),
+            apple_sharpness: Some(80.0),
+        };
+        let plan = plan_develop(&[item], OutputFormat::Tiff, &BTreeSet::new());
+        assert_eq!(plan.actions.len(), 1);
+        assert_eq!(plan.actions[0].apple_noise_reduction, Some(60.0));
+        assert_eq!(plan.actions[0].apple_sharpness, Some(80.0));
+        let opts = apple_options_for_action(&plan.actions[0]);
+        assert_eq!(opts.luminance_noise_reduction, Some(0.6));
+        assert_eq!(opts.sharpness, Some(0.8));
+
+        // LinearRaw synthetic DNGs do not enable Core Image's CFA NR/sharpness stages, so
+        // exercise the full export path against a real CFA RAW when available on the Mac.
+        let rw2_path = std::path::Path::new(env!("HOME")).join("Desktop/Revelar/IN/P1100556.RW2");
+        if rw2_path.exists() {
+            let raw = std::fs::read(&rw2_path).expect("read RW2");
+            let run = |nr: Option<f32>, sharp: Option<f32>| -> Vec<u8> {
+                let mut store = InMemoryStore::new();
+                store.files.insert("P1100556.RW2".to_string(), raw.clone());
+                let it = DevelopItem {
+                    name: "P1100556.RW2".to_string(),
+                    look: Some(NEUTRAL_LOOK.to_string()),
+                    exposure_ev: 0.0,
+                    grain: Grain::Off,
+                    noise_reduction: 0.0,
+                    lens_correction: true,
+                    capture_sharpening: 0.0,
+                    apple_noise_reduction: nr,
+                    apple_sharpness: sharp,
+                };
+                let p = plan_develop(&[it], OutputFormat::Tiff, &BTreeSet::new());
+                let s = execute_develop(p, &mut store, &MockProgress::default());
+                assert!(s.failures.is_empty(), "{:?}", s.failures);
+                store
+                    .created
+                    .into_iter()
+                    .find(|(n, _)| n == "P1100556.tif")
+                    .map(|(_, b)| b)
+                    .expect("P1100556.tif written")
+            };
+            let soft = run(Some(100.0), Some(0.0));
+            let sharp = run(Some(0.0), Some(100.0));
+            assert_ne!(
+                soft, sharp,
+                "setting apple_noise_reduction and apple_sharpness must change the exported output"
+            );
+        }
     }
 }

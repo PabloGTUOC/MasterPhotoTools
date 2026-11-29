@@ -47,6 +47,8 @@ fn item(name: &str, look: Option<&str>) -> DevelopItem {
         noise_reduction: 0.0,
         lens_correction: false,
         capture_sharpening: 0.0,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }
 }
 

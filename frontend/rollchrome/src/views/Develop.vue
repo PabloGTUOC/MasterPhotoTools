@@ -6,14 +6,16 @@
  * - Photographs: thumbnail grid with name and assigned look.
  *   Thumbnails load sequentially (one at a time, zero overlap).
  * - Selection: Click selects one, Cmd-click toggles, Shift-click selects range, Select all.
- * - Look: Picker grouped None (neutral), Fujifilm (5), Ricoh (7), My LUTs.
- *   Choosing a look assigns it to the current selection only.
+ * - Look: Picker grouped Neutral (Apple / Rollchrome / Skip), Kodak film, Fujifilm film,
+ *   Fujifilm, Ricoh, My LUTs. Choosing a look assigns it to the current selection only.
  * - Exposure: AdjustmentSlider (-4 to +4 EV) applied to the selection.
  * - Preview: Shows most recently clicked photograph at its assigned look and exposure.
  *   Latest-wins rendering discipline (stale responses discarded).
  * - Output: JPEG (quality 1-100, default 95), 16-bit ProPhoto RGB TIFF, or both (DV-7), into
  *   <folder>/Developed or a chosen folder, at full size or downscaled to a long edge.
- * - "None (neutral)" develops with no look (sent as `neutral`); "Skip" leaves a photograph out (DV-7).
+ * - "Neutral (Apple)" develops with Apple's RAW engine (sent as `neutral`, default);
+ *   "Neutral (Rollchrome)" develops with Rollchrome's neutral (`neutral-rollchrome`);
+ *   "Skip" leaves a photograph out (DV-7).
  * - Run: Dry-run lock discipline. Run disabled until reviewed dry run exists for exact settings.
  *   Any change invalidates the dry run. Skipped items listed with reasons. JobProgress with cancel.
  * - State persistence: Module-level state preserves folder, assignments, and selection across tab switches.
@@ -27,6 +29,7 @@ import type {
   DevelopPlan,
   Grain,
   LutLibraryList,
+  NeutralDefaults,
   OutputFormat,
 } from '@host/api';
 import { desktop } from '@host/api';
@@ -52,6 +55,7 @@ import {
   moduleJobId,
   moduleIsDeveloping,
   NEUTRAL_LOOK,
+  NEUTRAL_ROLLCHROME_LOOK,
 } from '../developState';
 
 // ---------------------------------------------------------------------------
@@ -233,6 +237,8 @@ interface WantedPreviewState {
   grain: Grain;
   noise_reduction: number;
   lens_correction: boolean;
+  apple_noise_reduction: number | null;
+  apple_sharpness: number | null;
 }
 let previewInFlight = false;
 let pendingPreviewState: WantedPreviewState | null = null;
@@ -349,6 +355,7 @@ watch(folder, (newFolder) => {
       URL.revokeObjectURL(previewUrl.value);
       previewUrl.value = null;
     }
+    appleDefaultsByPhoto.value = {};
   }
   lastLoadedFolder = trimmed;
   moduleFolder.value = newFolder;
@@ -500,20 +507,85 @@ const selectedLens = computed<boolean | 'mixed'>(() => {
   return selection.value.every((name) => lensOf(name) === first) ? first : 'mixed';
 });
 
-// DV-10: capture sharpening, 50 unless a photograph's assignment set it.
+// DV-10 / AR-2: capture sharpening (50 on Rollchrome, Apple's default on Apple neutral).
 const SHARPEN_DEFAULT = 50;
+const appleDefaultsByPhoto = ref<Record<string, NeutralDefaults | null>>({});
+
+const isAppleNeutralSelected = computed(() => {
+  if (selection.value.length === 0) return false;
+  return selection.value.every((name) => {
+    const look = moduleAssignments.value[name]?.look ?? null;
+    return look === null || look === NEUTRAL_LOOK;
+  });
+});
+
+const activeAppleDefaults = computed<NeutralDefaults | null>(() => {
+  if (!isAppleNeutralSelected.value) return null;
+  const target = lastClicked.value ?? selection.value[0];
+  if (!target) return null;
+  return appleDefaultsByPhoto.value[target] ?? null;
+});
+
+watch(
+  [folder, selection, lastClicked, isAppleNeutralSelected],
+  async ([currentFolder, sel, last, apple]) => {
+    if (!apple) return;
+    const trimmed = currentFolder.trim();
+    const target = last ?? sel[0];
+    if (!trimmed || !target) return;
+    if (Object.prototype.hasOwnProperty.call(appleDefaultsByPhoto.value, target)) return;
+    try {
+      const defaults = await desktop.developNeutralDefaults(trimmed, target);
+      if (folder.value.trim() === trimmed) {
+        appleDefaultsByPhoto.value = { ...appleDefaultsByPhoto.value, [target]: defaults };
+      }
+    } catch {
+      // Leave null; slider falls back to Rollchrome's default display.
+    }
+  },
+  { immediate: true },
+);
+
 const selectedSharpening = computed(() => {
   if (selection.value.length === 0) return SHARPEN_DEFAULT;
+  if (isAppleNeutralSelected.value) {
+    const fallback = activeAppleDefaults.value?.sharpness ?? SHARPEN_DEFAULT;
+    const first = moduleAssignments.value[selection.value[0]]?.apple_sharpness ?? null;
+    const allSame = selection.value.every(
+      (name) => (moduleAssignments.value[name]?.apple_sharpness ?? null) === first,
+    );
+    if (!allSame) return fallback;
+    return first ?? fallback;
+  }
   return moduleAssignments.value[selection.value[0]]?.capture_sharpening ?? SHARPEN_DEFAULT;
 });
 
-function onSharpenChange(capture_sharpening: number) {
+function onSharpenInput(value: number) {
   const updated = { ...moduleAssignments.value };
   for (const name of selection.value) {
     const existing = updated[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
-    updated[name] = { ...existing, capture_sharpening };
+    updated[name] = isAppleNeutralSelected.value
+      ? { ...existing, apple_sharpness: value }
+      : { ...existing, capture_sharpening: value };
   }
   moduleAssignments.value = updated;
+  if (isAppleNeutralSelected.value) {
+    triggerPreview(true);
+  }
+}
+
+function onSharpenChange(value: number) {
+  const updated = { ...moduleAssignments.value };
+  for (const name of selection.value) {
+    const existing = updated[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
+    updated[name] = isAppleNeutralSelected.value
+      ? { ...existing, apple_sharpness: value }
+      : { ...existing, capture_sharpening: value };
+  }
+  moduleAssignments.value = updated;
+  if (isAppleNeutralSelected.value) {
+    triggerPreview(false);
+  }
 }
 
 function onLensChange(lens_correction: boolean) {
@@ -528,6 +600,15 @@ function onLensChange(lens_correction: boolean) {
 
 const selectedNoiseReduction = computed(() => {
   if (selection.value.length === 0) return 25;
+  if (isAppleNeutralSelected.value) {
+    const fallback = activeAppleDefaults.value?.noise_reduction ?? 25;
+    const first = moduleAssignments.value[selection.value[0]]?.apple_noise_reduction ?? null;
+    const allSame = selection.value.every(
+      (name) => (moduleAssignments.value[name]?.apple_noise_reduction ?? null) === first,
+    );
+    if (!allSame) return fallback;
+    return first ?? fallback;
+  }
   const first = moduleAssignments.value[selection.value[0]]?.noise_reduction ?? 25;
   const allSame = selection.value.every(
     (name) => (moduleAssignments.value[name]?.noise_reduction ?? 25) === first,
@@ -742,21 +823,25 @@ function onExposureChange(exposure_ev: number) {
   triggerPreview(false);
 }
 
-function onNoiseInput(noise_reduction: number) {
+function onNoiseInput(value: number) {
   const updated = { ...moduleAssignments.value };
   for (const name of selection.value) {
     const existing = updated[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
-    updated[name] = { ...existing, noise_reduction };
+    updated[name] = isAppleNeutralSelected.value
+      ? { ...existing, apple_noise_reduction: value }
+      : { ...existing, noise_reduction: value };
   }
   moduleAssignments.value = updated;
   triggerPreview(true);
 }
 
-function onNoiseChange(noise_reduction: number) {
+function onNoiseChange(value: number) {
   const updated = { ...moduleAssignments.value };
   for (const name of selection.value) {
     const existing = updated[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
-    updated[name] = { ...existing, noise_reduction };
+    updated[name] = isAppleNeutralSelected.value
+      ? { ...existing, apple_noise_reduction: value }
+      : { ...existing, noise_reduction: value };
   }
   moduleAssignments.value = updated;
   triggerPreview(false);
@@ -783,12 +868,14 @@ async function triggerPreview(draft = false) {
   const wanted: WantedPreviewState = {
     folder: currentPath,
     name: targetPhoto,
-    look: assignment.look === SKIP_LOOK ? null : assignment.look,
+    look: assignment.look === SKIP_LOOK ? null : (assignment.look ?? NEUTRAL_LOOK),
     exposure_ev: assignment.exposure_ev,
     draft,
     grain: assignment.grain ?? 'fine',
     noise_reduction: assignment.noise_reduction ?? 25,
     lens_correction: assignment.lens_correction ?? true,
+    apple_noise_reduction: assignment.apple_noise_reduction ?? null,
+    apple_sharpness: assignment.apple_sharpness ?? null,
   };
 
   if (previewInFlight) {
@@ -816,6 +903,8 @@ async function executePreview(wanted: WantedPreviewState) {
       wanted.grain,
       wanted.noise_reduction,
       wanted.lens_correction,
+      wanted.apple_noise_reduction,
+      wanted.apple_sharpness,
     );
     if (seq === previewSeq) {
       if (previewUrl.value) {
@@ -854,13 +943,15 @@ function makeItems(): DevelopItem[] {
     const a = moduleAssignments.value[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
     return {
       name,
-      // An unassigned photograph is "None (neutral)": developed with no look. Only "Skip" leaves it out.
+      // An unassigned photograph is "Neutral (Apple)": developed with Apple's RAW engine. Only "Skip" leaves it out.
       look: a.look === SKIP_LOOK ? null : (a.look ?? NEUTRAL_LOOK),
       exposure_ev: a.exposure_ev,
       grain: a.grain ?? 'fine',
       noise_reduction: a.noise_reduction ?? 25,
       lens_correction: a.lens_correction ?? true,
       capture_sharpening: a.capture_sharpening ?? SHARPEN_DEFAULT,
+      apple_noise_reduction: a.apple_noise_reduction ?? null,
+      apple_sharpness: a.apple_sharpness ?? null,
     };
   });
 }
@@ -1208,7 +1299,10 @@ onMounted(async () => {
                 (Multiple looks selected)
               </option>
               <optgroup label="Neutral">
-                <option value="">None (neutral)</option>
+                <option value="">Neutral (Apple)</option>
+                <option :value="NEUTRAL_ROLLCHROME_LOOK" data-testid="look-neutral-rollchrome">
+                  Neutral (Rollchrome)
+                </option>
                 <option value="skip" data-testid="look-skip">Skip (don't develop)</option>
               </optgroup>
               <optgroup v-if="kodakFilmLooks.length" label="Kodak film">
@@ -1325,15 +1419,16 @@ onMounted(async () => {
             />
           </div>
 
-          <!-- Noise reduction adjustment (DV-5) -->
+          <!-- Noise reduction adjustment (DV-5 / AR-2) -->
           <div class="control-row">
             <AdjustmentSlider
               label="Noise reduction"
               :min="0"
               :max="100"
               :step="5"
-              :default-value="25"
+              :default-value="isAppleNeutralSelected ? (activeAppleDefaults?.noise_reduction ?? 25) : 25"
               :model-value="selectedNoiseReduction"
+              :tag="isAppleNeutralSelected ? 'Apple' : undefined"
               :disabled="selection.length === 0 || isDeveloping"
               test-id="noise-slider"
               data-testid="noise-slider"
@@ -1342,20 +1437,21 @@ onMounted(async () => {
             />
           </div>
 
-          <!-- Capture sharpening (DV-10). Not shown in the reduced preview; it acts at 100%. -->
+          <!-- Capture sharpening (DV-10 / AR-2). -->
           <div class="control-row">
             <AdjustmentSlider
               label="Capture sharpening"
               :min="0"
               :max="100"
               :step="5"
-              :default-value="50"
+              :default-value="isAppleNeutralSelected ? (activeAppleDefaults?.sharpness ?? SHARPEN_DEFAULT) : SHARPEN_DEFAULT"
               :model-value="selectedSharpening"
+              :tag="isAppleNeutralSelected ? 'Apple' : undefined"
               :disabled="selection.length === 0 || isDeveloping"
               test-id="sharpen-slider"
               data-testid="sharpen-slider"
               @change="onSharpenChange"
-              @update:model-value="onSharpenChange"
+              @update:model-value="onSharpenInput"
             />
           </div>
 

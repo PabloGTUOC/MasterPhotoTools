@@ -16,6 +16,10 @@ export interface PhotoAssignment {
   lens_correction?: boolean;
   /** Capture sharpening 0–100 (DV-10); absent means 50, the default for a photograph. */
   capture_sharpening?: number;
+  /** Luminance noise reduction 0–100 for Apple's neutral (AR-2); null/absent means Apple's default. */
+  apple_noise_reduction?: number | null;
+  /** Capture sharpness 0–100 for Apple's neutral (AR-2); null/absent means Apple's default. */
+  apple_sharpness?: number | null;
 }
 
 export const moduleFolder = ref('');
@@ -27,6 +31,7 @@ export const moduleLastClicked = ref<string | null>(null);
  * here rather than in the API client so the view's harness, which replaces that client, has it too.
  */
 export const NEUTRAL_LOOK = 'neutral';
+export const NEUTRAL_ROLLCHROME_LOOK = 'neutral-rollchrome';
 
 export const moduleFormat = ref<OutputFormat>({ kind: 'jpeg', quality: 95 });
 /** Output folder, long edge and JPEG + TIFF (DV-7). */

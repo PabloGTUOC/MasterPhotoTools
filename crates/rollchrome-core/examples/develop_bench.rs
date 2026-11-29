@@ -93,6 +93,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             noise_reduction: 25.0,
             lens_correction: lens,
             capture_sharpening: sharpen,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
         })
         .collect();
 

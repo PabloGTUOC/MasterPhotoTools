@@ -11,6 +11,7 @@ import type {
   Job,
   JobEvent,
   LutLibraryList,
+  NeutralDefaults,
   OutputFormat,
 } from '../../src/api';
 
@@ -28,6 +29,8 @@ export interface StubDevelopState {
     grain?: Grain;
     noise_reduction?: number;
     lens_correction?: boolean;
+    apple_noise_reduction?: number | null;
+    apple_sharpness?: number | null;
   }>;
   previewDelayMs: Record<number, number>;
   previewCallCount: number;
@@ -209,6 +212,8 @@ export class StubDesktopApiClient {
     grain?: Grain,
     noise_reduction?: number,
     lens_correction?: boolean,
+    apple_noise_reduction?: number | null,
+    apple_sharpness?: number | null,
   ): Promise<Uint8Array> {
     stubState.activePreviewRequests++;
     if (stubState.activePreviewRequests > stubState.maxConcurrentPreviewRequests) {
@@ -224,6 +229,8 @@ export class StubDesktopApiClient {
       grain,
       noise_reduction,
       lens_correction,
+      apple_noise_reduction: apple_noise_reduction ?? null,
+      apple_sharpness: apple_sharpness ?? null,
     });
 
     const delay = stubState.previewDelayMs[callIdx] ?? 10;
@@ -237,6 +244,10 @@ export class StubDesktopApiClient {
       return VALID_JPEG_80_BYTES;
     }
     return VALID_JPEG_64_BYTES;
+  }
+
+  async developNeutralDefaults(_folder: string, _name: string): Promise<NeutralDefaults | null> {
+    return { noise_reduction: 50, sharpness: 40 };
   }
 
   async planDevelop(

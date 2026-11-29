@@ -126,6 +126,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             noise_reduction: DEFAULT_NOISE_REDUCTION,
             lens_correction: DEFAULT_LENS_CORRECTION,
             capture_sharpening: DEFAULT_CAPTURE_SHARPENING,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
         });
     }
 

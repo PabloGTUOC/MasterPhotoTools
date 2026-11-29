@@ -578,6 +578,8 @@ fn a_film_tiff_is_16_bit_prophoto_with_its_profile() {
         noise_reduction: 0.0,
         lens_correction: false,
         capture_sharpening: 0.0,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }];
 
     let plan = plan_develop(
@@ -700,6 +702,8 @@ fn a_film_jpeg_is_8_bit_srgb() {
         noise_reduction: 0.0,
         lens_correction: false,
         capture_sharpening: 0.0,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }];
 
     let plan = plan_develop(
@@ -761,6 +765,8 @@ fn grain_is_carried_through_the_plan() {
         noise_reduction: 0.0,
         lens_correction: false,
         capture_sharpening: 0.0,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }];
     let plan_std = plan_develop(
         &items_std,
@@ -778,6 +784,8 @@ fn grain_is_carried_through_the_plan() {
         noise_reduction: 0.0,
         lens_correction: false,
         capture_sharpening: 0.0,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }];
     let plan_off = plan_develop(
         &items_off,
@@ -1039,6 +1047,8 @@ fn film_noise_reduction_happens_before_the_film() {
         noise_reduction: 50.0,
         lens_correction: false,
         capture_sharpening: 0.0,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }];
 
     let plan = plan_develop(

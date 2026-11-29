@@ -128,6 +128,8 @@ fn item(sharpen: f32) -> DevelopItem {
         noise_reduction: 0.0,
         lens_correction: false,
         capture_sharpening: sharpen,
+        apple_noise_reduction: None,
+        apple_sharpness: None,
     }
 }
 

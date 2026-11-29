@@ -891,8 +891,9 @@ try {
   const noiseSlider = page.locator('[data-testid="noise-slider"]');
   const noiseNumber = page.locator('[data-testid="noise-slider-number"]');
 
-  // Select photo 2 (which hasn't had noise changed)
+  // Select photo 2 and set Neutral (Rollchrome) so Rollchrome's NR default (25) is active
   await page.locator('.thumbnail-card[data-filename="DSCF0002.RAF"]').click();
+  await page.selectOption('[data-testid="look-select"]', 'neutral-rollchrome');
   await page.waitForTimeout(100);
 
   if (!(await noiseSlider.isVisible())) {
@@ -1206,6 +1207,7 @@ try {
   console.log('31. Checking capture sharpening defaults to 50, reaches the dry run, and locks Run...');
   const sharpenNumber = page.locator('[data-testid="sharpen-slider-number"]');
   await page.locator('.thumbnail-card[data-filename="DSCF0005.RAF"]').click();
+  await page.selectOption('[data-testid="look-select"]', 'neutral-rollchrome');
   await page.waitForTimeout(150);
   const shown31 = await sharpenNumber.inputValue().catch(() => null);
   if (Number(shown31) !== 50) {
@@ -1472,6 +1474,124 @@ try {
   if (await overlay34.isVisible()) {
     failures.push('preview-overlay must close when Close button is clicked');
   }
+
+  // -------------------------------------------------------------------------
+  // 35. Apple neutral vs Rollchrome neutral & Apple slider defaults (AR-2)
+  // -------------------------------------------------------------------------
+  console.log('35. Checking Apple vs Rollchrome neutral picker and Apple slider defaults...');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(200);
+  const folderInput35 = page.locator('input[placeholder="/path/to/raw/photos"]');
+  await folderInput35.fill('/Volumes/Photos/RAW');
+  await folderInput35.press('Enter');
+  await page.waitForSelector('.thumbnail-card:nth-child(6)', { timeout: 3000 });
+  await page.locator('.thumbnail-card:nth-child(1)').click();
+  await page.waitForTimeout(250);
+
+  const neutralOptionTexts35 = await page
+    .locator('[data-testid="look-select"] optgroup[label="Neutral"] option')
+    .allTextContents();
+  if (
+    !neutralOptionTexts35.some((t) => t.includes('Neutral (Apple)')) ||
+    !neutralOptionTexts35.some((t) => t.includes('Neutral (Rollchrome)'))
+  ) {
+    failures.push(`Neutral optgroup must offer Neutral (Apple) and Neutral (Rollchrome), got ${JSON.stringify(neutralOptionTexts35)}`);
+  }
+  const initialLookVal35 = await page.locator('[data-testid="look-select"]').inputValue();
+  if (initialLookVal35 !== '') {
+    failures.push(`Apple neutral must be selected by default, got ${JSON.stringify(initialLookVal35)}`);
+  }
+
+  const nrTag35 = await page.locator('[data-testid="noise-slider-tag"]').textContent();
+  const sharpTag35 = await page.locator('[data-testid="sharpen-slider-tag"]').textContent();
+  if (nrTag35?.trim() !== 'Apple' || sharpTag35?.trim() !== 'Apple') {
+    failures.push(`Sliders on Apple neutral must show "Apple" tag, got ${JSON.stringify([nrTag35, sharpTag35])}`);
+  }
+
+  const appleNrInit = await page.locator('[data-testid="noise-slider-slider"]').inputValue();
+  const appleSharpInit = await page.locator('[data-testid="sharpen-slider-slider"]').inputValue();
+  if (appleNrInit !== '50' || appleSharpInit !== '40') {
+    failures.push(`Apple neutral sliders must show stub defaults (50, 40), got (${appleNrInit}, ${appleSharpInit})`);
+  }
+
+  // Screenshot of the picker and sliders on Apple's neutral
+  await page.locator('.controls-panel').evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: join(OUT, 'develop-apple-neutral.png'), fullPage: false });
+
+  // Dry run before moving sliders must send null for apple_noise_reduction / apple_sharpness
+  await dryRunBtn.click();
+  await page.waitForTimeout(150);
+  const planInit35 = await page.evaluate(() => window.__DEVELOP_STUB__.lastPlanItems);
+  const itemInit35 = planInit35?.find((it) => it.name === 'DSCF0001.RAF');
+  if (
+    !itemInit35 ||
+    itemInit35.look !== 'neutral' ||
+    itemInit35.apple_noise_reduction !== null ||
+    itemInit35.apple_sharpness !== null
+  ) {
+    failures.push(`Untouched Apple neutral must send look="neutral" and null apple sliders, got ${JSON.stringify(itemInit35)}`);
+  }
+
+  // Move both sliders -> preview and dry run carry the moved values
+  const nrNum35 = page.locator('[data-testid="noise-slider-number"]');
+  await nrNum35.fill('70');
+  await nrNum35.dispatchEvent('change');
+  const sharpNum35 = page.locator('[data-testid="sharpen-slider-number"]');
+  await sharpNum35.fill('85');
+  await sharpNum35.dispatchEvent('change');
+  await page.waitForTimeout(200);
+
+  const previewReqs35 = await page.evaluate(() => window.__DEVELOP_STUB__.previewRequests);
+  const lastPreview35 = previewReqs35[previewReqs35.length - 1];
+  if (
+    !lastPreview35 ||
+    lastPreview35.apple_noise_reduction !== 70 ||
+    lastPreview35.apple_sharpness !== 85
+  ) {
+    failures.push(`Preview on Apple neutral must carry moved slider values (70, 85), got ${JSON.stringify(lastPreview35)}`);
+  }
+
+  await dryRunBtn.click();
+  await page.waitForTimeout(150);
+  const planMoved35 = await page.evaluate(() => window.__DEVELOP_STUB__.lastPlanItems);
+  const itemMoved35 = planMoved35?.find((it) => it.name === 'DSCF0001.RAF');
+  if (
+    !itemMoved35 ||
+    itemMoved35.apple_noise_reduction !== 70 ||
+    itemMoved35.apple_sharpness !== 85
+  ) {
+    failures.push(`Moved Apple neutral sliders must reach dry run (70, 85), got ${JSON.stringify(itemMoved35)}`);
+  }
+
+  // Switch to Neutral (Rollchrome) -> tags disappear, Rollchrome defaults (25, 50) appear
+  await page.locator('[data-testid="look-select"]').selectOption('neutral-rollchrome');
+  await page.waitForTimeout(200);
+  if (
+    (await page.locator('[data-testid="noise-slider-tag"]').count()) !== 0 ||
+    (await page.locator('[data-testid="sharpen-slider-tag"]').count()) !== 0
+  ) {
+    failures.push('Sliders on Neutral (Rollchrome) must not show Apple tag');
+  }
+  const rcNrVal = await page.locator('[data-testid="noise-slider-slider"]').inputValue();
+  const rcSharpVal = await page.locator('[data-testid="sharpen-slider-slider"]').inputValue();
+  if (rcNrVal !== '25' || rcSharpVal !== '50') {
+    failures.push(`Rollchrome neutral sliders must show defaults (25, 50), got (${rcNrVal}, ${rcSharpVal})`);
+  }
+  await dryRunBtn.click();
+  await page.waitForTimeout(150);
+  const planRc35 = await page.evaluate(() => window.__DEVELOP_STUB__.lastPlanItems);
+  const itemRc35 = planRc35?.find((it) => it.name === 'DSCF0001.RAF');
+  if (
+    !itemRc35 ||
+    itemRc35.look !== 'neutral-rollchrome' ||
+    itemRc35.noise_reduction !== 25 ||
+    itemRc35.capture_sharpening !== 50
+  ) {
+    failures.push(`Neutral (Rollchrome) must send look="neutral-rollchrome" and (25, 50), got ${JSON.stringify(itemRc35)}`);
+  }
 } catch (err) {
   failures.push(`Test execution threw: ${err instanceof Error ? err.stack : String(err)}`);
 } finally {
@@ -1486,5 +1606,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('\ncheck:develop PASSED: all 34 checks verified successfully.');
+  console.log('\ncheck:develop PASSED: all 35 checks verified successfully.');
 }

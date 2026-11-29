@@ -142,7 +142,49 @@ pub fn develop_thumbnail_impl(
 /// noise_reduction, DV-9: takes lens_correction).
 // A Tauri command receives its arguments by name from the front end; grouping them would change the IPC contract.
 #[allow(clippy::too_many_arguments)]
+/// Apple's default slider values (0..=100) for a RAW photograph (AR-2).
+#[derive(Debug, Clone, Copy, serde::Serialize)]
+pub struct NeutralDefaults {
+    pub noise_reduction: f32,
+    pub sharpness: f32,
+}
+
 #[tauri::command]
+pub async fn develop_neutral_defaults(
+    folder: String,
+    name: String,
+    app: tauri::AppHandle,
+) -> Result<Option<NeutralDefaults>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        develop_neutral_defaults_impl(&state, folder, name)
+    })
+    .await
+    .map_err(|e| format!("develop neutral defaults panicked: {e}"))?
+}
+
+pub fn develop_neutral_defaults_impl(
+    state: &AppState,
+    folder: String,
+    name: String,
+) -> Result<Option<NeutralDefaults>, String> {
+    validate_filename(&name).map_err(describe)?;
+    let config = state.config();
+    let resolved_folder = resolve_input(&config, &folder)?;
+    let path = resolved_folder.join(name);
+    let raw = state.get_or_read_raw_bytes(&path).map_err(describe)?;
+    Ok(
+        rollchrome_core::tools::develop::apple_neutral_defaults(&raw).map(
+            |(noise_reduction, sharpness)| NeutralDefaults {
+                noise_reduction,
+                sharpness,
+            },
+        ),
+    )
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn preview_develop(
     folder: String,
     name: String,
@@ -152,6 +194,8 @@ pub async fn preview_develop(
     grain: Option<Grain>,
     noise_reduction: Option<f32>,
     lens_correction: Option<bool>,
+    apple_noise_reduction: Option<f32>,
+    apple_sharpness: Option<f32>,
     app: tauri::AppHandle,
 ) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -166,6 +210,8 @@ pub async fn preview_develop(
             grain,
             noise_reduction,
             lens_correction.unwrap_or(false),
+            apple_noise_reduction,
+            apple_sharpness,
         )
     })
     .await
@@ -185,6 +231,8 @@ pub fn preview_develop_impl(
     grain: Option<Grain>,
     noise_reduction: Option<f32>,
     lens_correction: bool,
+    apple_noise_reduction: Option<f32>,
+    apple_sharpness: Option<f32>,
 ) -> Result<Vec<u8>, String> {
     validate_filename(&name).map_err(describe)?;
     let config = state.config();
@@ -202,6 +250,25 @@ pub fn preview_develop_impl(
     } else {
         None
     };
+
+    if matches!(
+        look_obj,
+        Some(rollchrome_core::tools::develop::ResolvedLook::Neutral {
+            engine: rollchrome_core::tools::develop::NeutralEngine::Apple
+        })
+    ) {
+        let raw = state.get_or_read_raw_bytes(&path).map_err(describe)?;
+        if let Some(Ok(rendered)) = rollchrome_core::tools::develop::render_apple_neutral_preview(
+            &raw,
+            exposure_ev,
+            lens_correction,
+            apple_noise_reduction,
+            apple_sharpness,
+            draft,
+        ) {
+            return Ok(rendered.bytes);
+        }
+    }
 
     let preview = state
         .get_or_create_develop_preview_with(&path, lens_correction)

@@ -26,6 +26,7 @@ const props = withDefaults(
     defaultValue?: number;
     disabled?: boolean;
     testId?: string;
+    tag?: string;
   }>(),
   {
     modelValue: 0,
@@ -34,6 +35,7 @@ const props = withDefaults(
     defaultValue: 0,
     disabled: false,
     testId: undefined,
+    tag: undefined,
   },
 );
 
@@ -95,6 +97,13 @@ function resetToDefault() {
         @keydown.enter="resetToDefault"
       >
         {{ props.label }}
+      </span>
+      <span
+        v-if="props.tag"
+        class="adjustment-slider__tag"
+        :data-testid="props.testId ? `${props.testId}-tag` : undefined"
+      >
+        {{ props.tag }}
       </span>
       <span v-if="props.unit" class="adjustment-slider__unit">{{ props.unit }}</span>
     </div>
@@ -161,6 +170,18 @@ function resetToDefault() {
 
 .adjustment-slider__label:hover {
   color: var(--accent);
+}
+
+.adjustment-slider__tag {
+  margin-left: auto;
+  padding: 1px var(--space-1);
+  border: var(--border-hair);
+  border-radius: var(--radius-none);
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 .adjustment-slider__unit {

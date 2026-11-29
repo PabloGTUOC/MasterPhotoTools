@@ -395,6 +395,7 @@ try {
   // Save preset first on session image so preset library has TestPreset
   await setSliderValue('exposure', 0.8);
   await page.waitForTimeout(400);
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
   await page.locator('button[data-testid="preset-save-btn"]').click();
   await page.waitForTimeout(100);
   await page.locator('input[data-testid="preset-name-input"]').fill('TestPreset');

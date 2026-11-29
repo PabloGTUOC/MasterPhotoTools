@@ -13,7 +13,7 @@
  * - Deleting asks first, in the panel rather than with a browser dialog, which
  *   would block the webview.
  */
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 
 const props = defineProps<{
   presets: string[];
@@ -43,10 +43,91 @@ const dialog = ref<Dialog | null>(null);
 const dialogError = ref<string | null>(null);
 const working = ref(false);
 const nameInput = ref<HTMLInputElement | null>(null);
+const menuOpen = ref(false);
+const menuBtn = ref<HTMLButtonElement | null>(null);
+const menuEl = ref<HTMLDivElement | null>(null);
+const menuWrap = ref<HTMLDivElement | null>(null);
 
 const hasSelection = computed(() => props.selected !== null && props.presets.includes(props.selected));
 
+function enabledMenuItems(): HTMLButtonElement[] {
+  if (!menuEl.value) return [];
+  return Array.from(
+    menuEl.value.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]:not(:disabled)'),
+  );
+}
+
+function openMenu() {
+  if (props.disabled) return;
+  menuOpen.value = true;
+  void nextTick(() => {
+    enabledMenuItems()[0]?.focus();
+  });
+}
+
+function closeMenu(returnFocus = false) {
+  menuOpen.value = false;
+  if (returnFocus) {
+    void nextTick(() => menuBtn.value?.focus());
+  }
+}
+
+function toggleMenu() {
+  if (menuOpen.value) {
+    closeMenu(false);
+  } else {
+    openMenu();
+  }
+}
+
+function onMenuBtnKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    if (menuOpen.value) {
+      closeMenu(false);
+    } else {
+      openMenu();
+    }
+  } else if (e.key === 'Escape' && menuOpen.value) {
+    e.preventDefault();
+    closeMenu(true);
+  }
+}
+
+function onMenuKeyDown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeMenu(true);
+    return;
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const items = enabledMenuItems();
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement as HTMLButtonElement);
+    const delta = e.key === 'ArrowDown' ? 1 : -1;
+    const next = idx === -1 ? 0 : (idx + delta + items.length) % items.length;
+    items[next]?.focus();
+  }
+}
+
+function onDocumentPointerDown(e: PointerEvent) {
+  if (!menuOpen.value) return;
+  if (menuWrap.value && !menuWrap.value.contains(e.target as Node)) {
+    closeMenu(false);
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocumentPointerDown);
+});
+onUnmounted(() => {
+  document.removeEventListener('pointerdown', onDocumentPointerDown);
+});
+
 function open(d: Dialog) {
+  menuOpen.value = false;
   dialog.value = d;
   dialogError.value = null;
   void nextTick(() => nameInput.value?.focus());
@@ -122,46 +203,74 @@ const submitLabel = computed(() => {
 <template>
   <div class="preset-bar" data-testid="preset-bar">
     <label class="preset-bar__label" for="preset-select">Preset</label>
-    <select
-      id="preset-select"
-      class="preset-bar__select"
-      data-testid="preset-select"
-      :value="hasSelection ? selected : ''"
-      :disabled="disabled || presets.length === 0"
-      @change="onSelect"
-    >
-      <option value="" disabled>{{ presets.length ? 'Apply a preset…' : 'No presets saved yet' }}</option>
-      <option v-for="p in presets" :key="p" :value="p">{{ p }}</option>
-    </select>
+    <div ref="menuWrap" class="preset-bar__row">
+      <select
+        id="preset-select"
+        class="preset-bar__select"
+        data-testid="preset-select"
+        :value="hasSelection ? selected : ''"
+        :disabled="disabled || presets.length === 0"
+        @change="onSelect"
+      >
+        <option value="" disabled>{{ presets.length ? 'Apply a preset…' : 'No presets saved yet' }}</option>
+        <option v-for="p in presets" :key="p" :value="p">{{ p }}</option>
+      </select>
 
-    <div class="preset-bar__actions">
       <button
+        ref="menuBtn"
         type="button"
-        class="ghost"
-        data-testid="preset-save-btn"
+        class="ghost preset-bar__menu-btn"
+        data-testid="preset-menu-btn"
+        aria-label="Preset actions"
+        aria-haspopup="menu"
+        :aria-expanded="menuOpen"
         :disabled="disabled"
-        @click="open({ kind: 'save', name: '', replacing: false })"
+        @click="toggleMenu"
+        @keydown="onMenuBtnKeyDown"
       >
-        Save as preset…
+        ⋯
       </button>
-      <button
-        type="button"
-        class="ghost"
-        data-testid="preset-rename-btn"
-        :disabled="disabled || !hasSelection"
-        @click="open({ kind: 'rename', from: selected!, name: selected! })"
+
+      <div
+        v-show="menuOpen"
+        ref="menuEl"
+        class="preset-bar__menu"
+        role="menu"
+        aria-label="Preset actions"
+        data-testid="preset-menu"
+        @keydown="onMenuKeyDown"
       >
-        Rename…
-      </button>
-      <button
-        type="button"
-        class="ghost"
-        data-testid="preset-delete-btn"
-        :disabled="disabled || !hasSelection"
-        @click="open({ kind: 'delete', name: selected! })"
-      >
-        Delete…
-      </button>
+        <button
+          type="button"
+          class="ghost preset-bar__menu-item"
+          role="menuitem"
+          data-testid="preset-save-btn"
+          :disabled="disabled"
+          @click="open({ kind: 'save', name: '', replacing: false })"
+        >
+          Save as preset…
+        </button>
+        <button
+          type="button"
+          class="ghost preset-bar__menu-item"
+          role="menuitem"
+          data-testid="preset-rename-btn"
+          :disabled="disabled || !hasSelection"
+          @click="open({ kind: 'rename', from: selected!, name: selected! })"
+        >
+          Rename…
+        </button>
+        <button
+          type="button"
+          class="ghost preset-bar__menu-item"
+          role="menuitem"
+          data-testid="preset-delete-btn"
+          :disabled="disabled || !hasSelection"
+          @click="open({ kind: 'delete', name: selected! })"
+        >
+          Delete…
+        </button>
+      </div>
     </div>
 
     <div class="preset-bar__actions preset-bar__actions--clipboard">
@@ -260,22 +369,72 @@ const submitLabel = computed(() => {
 <style scoped>
 .preset-bar {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .preset-bar__label {
   font-family: var(--font-label);
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
 
+.preset-bar__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .preset-bar__select {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
   min-height: 40px;
-  width: 100%;
+  padding: 0 var(--space-2);
+  line-height: 1.2;
+  box-sizing: border-box;
   font-size: 16px;
   border-radius: var(--radius-none);
+}
+
+.preset-bar__menu-btn {
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.preset-bar__menu {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: var(--z-modal);
+  min-width: 180px;
+  display: grid;
+  padding: var(--space-1);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-none);
+}
+
+.preset-bar__menu-item {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  font-size: 13px;
+  text-align: left;
+  justify-content: flex-start;
+  white-space: nowrap;
 }
 
 .preset-bar__actions {
@@ -289,7 +448,9 @@ const submitLabel = computed(() => {
 }
 
 .preset-bar__actions button {
+  height: 40px;
   min-height: 40px;
+  box-sizing: border-box;
   padding: 0 var(--space-1);
   font-size: 12px;
 }

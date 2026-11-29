@@ -160,25 +160,31 @@ const label = computed(
     </div>
 
     <div v-show="isOpen" class="histogram__content">
-      <svg
-        class="histogram__plot"
-        :class="{ 'is-rgb': mode === 'rgb' }"
-        viewBox="0 0 255 100"
-        preserveAspectRatio="none"
-        role="img"
-        :aria-label="label"
-        data-testid="histogram-plot"
-      >
-        <path
-          v-for="p in paths"
-          :key="p.channel"
-          class="histogram__channel"
-          :class="`histogram__channel--${p.channel}`"
-          :d="p.d"
-          :data-channel="p.channel"
-        />
-      </svg>
-      <p v-if="!histogram" class="histogram__empty">No frame yet</p>
+      <div class="histogram__plot-wrap">
+        <svg
+          class="histogram__plot"
+          :class="{ 'is-rgb': mode === 'rgb' }"
+          viewBox="0 0 255 100"
+          preserveAspectRatio="none"
+          role="img"
+          :aria-label="label"
+          data-testid="histogram-plot"
+        >
+          <path
+            v-for="p in paths"
+            :key="p.channel"
+            class="histogram__channel"
+            :class="`histogram__channel--${p.channel}`"
+            :d="p.d"
+            :data-channel="p.channel"
+          />
+        </svg>
+        <p v-if="!histogram" class="histogram__empty">No frame yet</p>
+        <p class="histogram__clipping" data-testid="histogram-clipping">
+          <span>Shadows clipped <strong data-testid="histogram-shadow-clipped">{{ shadowText }}</strong></span>
+          <span>Highlights clipped <strong data-testid="histogram-highlight-clipped">{{ highlightText }}</strong></span>
+        </p>
+      </div>
 
       <div class="histogram__modes" role="group" aria-label="Histogram channel">
         <button
@@ -195,11 +201,6 @@ const label = computed(
           {{ m.label }}
         </button>
       </div>
-
-      <p class="histogram__clipping" data-testid="histogram-clipping">
-        <span>Shadows clipped <strong data-testid="histogram-shadow-clipped">{{ shadowText }}</strong></span>
-        <span>Highlights clipped <strong data-testid="histogram-highlight-clipped">{{ highlightText }}</strong></span>
-      </p>
     </div>
   </div>
 </template>
@@ -254,10 +255,15 @@ const label = computed(
   gap: var(--space-2);
 }
 
+.histogram__plot-wrap {
+  position: relative;
+}
+
 .histogram__plot {
   display: block;
   width: 100%;
   height: 96px;
+  box-sizing: border-box;
   background: var(--void);
   border: var(--border-hair);
 }
@@ -295,10 +301,7 @@ const label = computed(
 
 .histogram__empty {
   position: absolute;
-  top: var(--space-2);
-  left: var(--space-2);
-  right: var(--space-2);
-  height: 96px;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -337,13 +340,26 @@ const label = computed(
 }
 
 .histogram__clipping {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
   display: flex;
   justify-content: space-between;
-  gap: var(--space-2);
+  align-items: flex-end;
+  gap: var(--space-1);
+  padding: 2px var(--space-1);
   margin: 0;
   font-family: var(--font-label);
-  font-size: 12px;
+  font-size: 11px;
+  line-height: 1.2;
   color: var(--text-muted);
+  pointer-events: none;
+}
+
+.histogram__clipping span {
+  padding: 1px 4px;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
 }
 
 .histogram__clipping strong {

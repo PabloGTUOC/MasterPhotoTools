@@ -222,3 +222,78 @@ root `[patch.crates-io]` for Qlick Lab's rawler 0.8, which leaves Rollchrome's o
    use. It was latent on `main`; this brief's gate exposed it. Show the gate clean.
 
 Battery rule as before (the laptop is at 37%).
+
+---
+
+### Report 2 (Review 1 response)
+
+#### 1. `render_film_ql_matched` and upstream `9dd59b0` parity
+
+Checked upstream `spektrafilm-rs` `9dd59b0` (`crates/spektrafilm-core/src/params.rs`) against Qlick Lab `fa638a6`:
+
+- **Changed in Qlick Lab and restored to upstream `9dd59b0` in `render_film_ql_matched`:**
+  - `io.input_gamut_compress`: `algorithm = "xy"`, `knee = [0.0, 1.0, 6.0]`, `boundary = "locus"`, `center = "reference"` (Qlick Lab defaults: `knee = [0.815, 1.0, 1.2]`, `boundary = "inscribed_hull"`, `center = "D65"`).
+  - `io.output_gamut_compress`: `algorithm = "cam16ucs"`, `knee = [0.0, 1.0, 6.0]`, `lightness_compression = Some([0.7, 1.0, 2.2])` (Qlick Lab defaults: `algorithm = "oklch"`, `knee = [0.95, 1.0, 1.6]`, `lightness_compression = Some([0.95, 1.0, 1.6])`).
+  - `settings.output_adaptation = OutputAdaptation::Direct` (Qlick Lab default: `ViaD65`).
+  - `settings.spectral_boundary = SpectralBoundary::Upstream` (Qlick Lab default: `Guard`).
+- **Already identical between upstream `9dd59b0` and Qlick Lab `fa638a6` defaults:**
+  - `settings.apply_hanatos2025_adaptation_window = true`
+  - `settings.use_cat16 = true`
+  - `scanner.unsharp_mask = [0.7, 0.7]`
+- **Settings with no "upstream" setting:** none of the listed settings lacked an upstream counterpart in Qlick Lab's API.
+
+#### 2. `APPLE_FALLBACK_WARNING` gate fix
+
+- [`crates/rollchrome-core/src/tools/develop.rs`](../../crates/rollchrome-core/src/tools/develop.rs): Added `#[cfg(all(feature = "apple-raw", target_os = "macos"))]` to `APPLE_FALLBACK_WARNING`, matching all three call sites.
+
+#### 3. Gates (all clean after final edit)
+
+- `cargo fmt --all --check`: `0` (clean)
+- `cargo clippy --workspace --all-targets -- -D warnings`: `0` (clean)
+- `cargo clippy -p rollchrome-core --features film,film-ql --all-targets -- -D warnings`: `0` (clean)
+- `cargo build --workspace`: `0` (clean)
+- `cargo test --workspace`: `1247 passed, 0 failed, 5 ignored` (unchanged)
+- `cargo test -p rollchrome-core --features film`: `574 passed, 0 failed, 3 ignored` (unchanged)
+- `cargo test -p rollchrome-core --features film,film-ql`: `575 passed, 0 failed, 3 ignored`
+
+#### 4. `film_engines` rerun (3 variants × 13 stocks × 20 RW2s at 1920 px, `target/ql-1a/`)
+
+Decoded 20 RAWs in `14.65s`; total elapsed `256.69s`. Sheets updated to 3 rows (`TODAY`, `QLICK`, `QLICK MATCHED`) under `target/ql-1a/sheets/<stock>.jpg`.
+
+**Table 1: today ↔ Qlick defaults**
+
+| Stock | Time (s) | dR (/255) | dG (/255) | dB (/255) | EV (ql - td) | Chroma (ql/td) | Same picture |
+|---|---:|---:|---:|---:|---:|---:|:---:|
+| `fujifilm_c200` | 19.91 | 9.369 | 5.154 | 6.248 | -0.0966 | 1.0113 | no |
+| `fujifilm_pro_400h` | 18.20 | 6.022 | 3.887 | 5.712 | -0.0681 | 0.9481 | no |
+| `fujifilm_provia_100f` | 17.14 | 8.012 | 8.641 | 6.157 | -0.1979 | 1.0288 | no |
+| `fujifilm_velvia_100` | 18.96 | 6.544 | 5.614 | 6.811 | -0.0880 | 0.9541 | no |
+| `fujifilm_xtra_400` | 21.61 | 9.627 | 4.787 | 6.795 | -0.0711 | 1.0059 | no |
+| `kodak_ektachrome_100` | 17.54 | 5.292 | 5.776 | 4.515 | -0.0818 | 1.0071 | no |
+| `kodak_ektar_100` | 19.41 | 9.694 | 4.483 | 6.060 | -0.0852 | 0.9994 | no |
+| `kodak_gold_200` | 18.26 | 7.387 | 4.738 | 6.606 | -0.0789 | 0.9398 | no |
+| `kodak_kodachrome_64` | 17.78 | 7.057 | 6.231 | 5.271 | -0.1041 | 1.0738 | no |
+| `kodak_portra_160` | 18.22 | 7.071 | 4.701 | 5.953 | -0.0843 | 0.9595 | no |
+| `kodak_portra_400` | 18.61 | 8.678 | 4.898 | 5.625 | -0.1041 | 1.0255 | no |
+| `kodak_portra_800` | 18.15 | 7.509 | 4.105 | 5.398 | -0.0822 | 0.9916 | no |
+| `kodak_ultramax_400` | 17.89 | 7.533 | 4.227 | 5.490 | -0.0771 | 0.9841 | no |
+
+**Table 2: today ↔ Qlick matched**
+
+| Stock | Time (s) | dR (/255) | dG (/255) | dB (/255) | EV (qm - td) | Chroma (qm/td) | Same picture |
+|---|---:|---:|---:|---:|---:|---:|:---:|
+| `fujifilm_c200` | 19.91 | 7.226 | 5.161 | 6.062 | -0.1011 | 0.9626 | no |
+| `fujifilm_pro_400h` | 18.20 | 4.692 | 3.859 | 5.746 | -0.0713 | 0.9131 | no |
+| `fujifilm_provia_100f` | 17.14 | 7.922 | 8.439 | 5.535 | -0.2038 | 1.0072 | no |
+| `fujifilm_velvia_100` | 18.96 | 6.731 | 5.289 | 4.903 | -0.0966 | 0.9154 | no |
+| `fujifilm_xtra_400` | 21.61 | 7.108 | 4.659 | 6.019 | -0.0765 | 0.9518 | no |
+| `kodak_ektachrome_100` | 17.54 | 4.899 | 5.622 | 3.760 | -0.0865 | 0.9805 | no |
+| `kodak_ektar_100` | 19.41 | 7.370 | 4.414 | 6.119 | -0.0880 | 0.9573 | no |
+| `kodak_gold_200` | 18.26 | 6.370 | 4.751 | 6.753 | -0.0813 | 0.9101 | no |
+| `kodak_kodachrome_64` | 17.78 | 6.502 | 6.098 | 4.372 | -0.1083 | 1.0447 | no |
+| `kodak_portra_160` | 18.22 | 5.726 | 4.717 | 6.229 | -0.0868 | 0.9278 | no |
+| `kodak_portra_400` | 18.61 | 7.145 | 4.865 | 5.776 | -0.1067 | 0.9891 | no |
+| `kodak_portra_800` | 18.15 | 6.237 | 4.110 | 5.595 | -0.0844 | 0.9589 | no |
+| `kodak_ultramax_400` | 17.89 | 6.342 | 4.233 | 5.671 | -0.0793 | 0.9516 | no |
+
+- **Kodak Vision3 250D (Qlick Lab `0.3.4` profile):** `target/ql-1a/vision3_250d_ql_034/P1100528_qlick_034.jpg` (`0.29s`).

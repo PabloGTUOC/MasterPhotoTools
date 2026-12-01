@@ -1071,6 +1071,7 @@ struct PipelineCacheKeyQl {
     stock: String,
     grain: Grain,
     output: FilmOutput,
+    matched: bool,
 }
 
 #[cfg(feature = "film-ql")]
@@ -1141,6 +1142,7 @@ fn get_or_build_pipeline_ql(
     grain: Grain,
     output: FilmOutput,
     data_dir: &Path,
+    matched: bool,
 ) -> Result<ql_spektrafilm_core::pipeline::Pipeline, Error> {
     let data_path = resolve_film_data_dir_ql(data_dir)?;
     let key = PipelineCacheKeyQl {
@@ -1148,6 +1150,7 @@ fn get_or_build_pipeline_ql(
         stock: stock_info.id.to_string(),
         grain,
         output,
+        matched,
     };
 
     {
@@ -1219,6 +1222,19 @@ fn get_or_build_pipeline_ql(
     params.post = ql_spektrafilm_core::post::PostParams::default();
     params.effects.ca_enabled = false;
 
+    if matched {
+        // Reproduce upstream spektrafilm-rs 9dd59b0 defaults where Qlick Lab changed them.
+        params.io.input_gamut_compress.algorithm = "xy".to_string();
+        params.io.input_gamut_compress.knee = [0.0, 1.0, 6.0];
+        params.io.input_gamut_compress.boundary = "locus".to_string();
+        params.io.input_gamut_compress.center = "reference".to_string();
+        params.io.output_gamut_compress.algorithm = "cam16ucs".to_string();
+        params.io.output_gamut_compress.knee = [0.0, 1.0, 6.0];
+        params.io.output_gamut_compress.lightness_compression = Some([0.7, 1.0, 2.2]);
+        params.settings.output_adaptation = ql_spektrafilm_core::params::OutputAdaptation::Direct;
+        params.settings.spectral_boundary = ql_spektrafilm_core::params::SpectralBoundary::Upstream;
+    }
+
     let pipeline =
         ql_spektrafilm_core::pipeline::Pipeline::new_with_spectral(film, print, params, &data_path)
             .map_err(|e| {
@@ -1255,6 +1271,63 @@ pub fn render_film_ql(
     backend: FilmBackend,
     data_dir: &Path,
 ) -> Result<Vec<[f32; 3]>, Error> {
+    render_film_ql_with_mode(
+        linear,
+        width,
+        height,
+        stock,
+        grain,
+        exposure_ev,
+        output,
+        backend,
+        data_dir,
+        false,
+    )
+}
+
+/// Renders a linear ProPhoto RGB image through Qlick Lab's fork of `spektrafilm-rs` with its
+/// extra defaults set back to upstream `spektrafilm-rs` `9dd59b0` (QL-1a Review 1).
+#[cfg(feature = "film-ql")]
+#[allow(clippy::too_many_arguments)]
+pub fn render_film_ql_matched(
+    linear: &[[f32; 3]],
+    width: u32,
+    height: u32,
+    stock: &str,
+    grain: Grain,
+    exposure_ev: f32,
+    output: FilmOutput,
+    backend: FilmBackend,
+    data_dir: &Path,
+) -> Result<Vec<[f32; 3]>, Error> {
+    render_film_ql_with_mode(
+        linear,
+        width,
+        height,
+        stock,
+        grain,
+        exposure_ev,
+        output,
+        backend,
+        data_dir,
+        true,
+    )
+}
+
+#[cfg(feature = "film-ql")]
+#[allow(clippy::too_many_arguments)]
+fn render_film_ql_with_mode(
+    linear: &[[f32; 3]],
+    width: u32,
+    height: u32,
+    stock: &str,
+    grain: Grain,
+    exposure_ev: f32,
+    output: FilmOutput,
+    backend: FilmBackend,
+    data_dir: &Path,
+    matched: bool,
+) -> Result<Vec<[f32; 3]>, Error> {
     let stock_info = FILM_STOCKS
         .iter()
         .find(|s| s.id == stock)
@@ -1267,7 +1340,7 @@ pub fn render_film_ql(
     }
 
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut pipeline = get_or_build_pipeline_ql(stock_info, grain, output, data_dir)?;
+        let mut pipeline = get_or_build_pipeline_ql(stock_info, grain, output, data_dir, matched)?;
         pipeline.params.camera.exposure_compensation_ev = exposure_ev;
 
         let input_f64: Vec<f64> = linear

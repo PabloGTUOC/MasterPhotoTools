@@ -12,7 +12,8 @@ use phototools_core::media::jpeg::{encode, JpegOptions};
 use rayon::prelude::*;
 use rollchrome_core::media::develop::{downscaled_size, LinearProPhoto};
 use rollchrome_core::media::film::{
-    ensure_film_data, render_film, render_film_ql, FilmBackend, FilmOutput, Grain,
+    ensure_film_data, render_film, render_film_ql, render_film_ql_matched, FilmBackend, FilmOutput,
+    Grain,
 };
 use rollchrome_core::tools::develop::develop_neutral_linear;
 use std::path::{Path, PathBuf};
@@ -129,19 +130,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     println!(
-        "\n{:<24} {:>7} {:>7} {:>7} {:>7} {:>8} {:>10} {:>10}",
+        "\nTable 1: today <-> Qlick defaults\n{:<24} {:>7} {:>7} {:>7} {:>7} {:>8} {:>10} {:>10}",
         "stock", "time_s", "dR/255", "dG/255", "dB/255", "ev_ql-td", "chr_ql/td", "same_pic"
     );
+
+    let mut matched_rows: Vec<(String, f64, DiffSummary)> = Vec::with_capacity(stocks.len());
 
     for stock in &stocks {
         let t_stock = Instant::now();
         let stock_dir = out_dir.join(stock);
         std::fs::create_dir_all(&stock_dir)?;
 
-        let mut results: Vec<(String, u16, RgbImage, RgbImage)> = Vec::with_capacity(sources.len());
-        let (mut dr_sum, mut dg_sum, mut db_sum) = (0.0f64, 0.0f64, 0.0f64);
-        let (mut ev_sum, mut ev_cnt) = (0.0f64, 0u64);
-        let (mut c_td_sum, mut c_ql_sum, mut px_cnt) = (0.0f64, 0.0f64, 0u64);
+        let mut results: Vec<(String, u16, RgbImage, RgbImage, RgbImage)> =
+            Vec::with_capacity(sources.len());
+        let mut acc_def = DiffAccum::default();
+        let mut acc_mat = DiffAccum::default();
 
         for src in &sources {
             let out_today = render_film(
@@ -170,38 +173,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
             .map_err(|e| format!("{stock} {} qlick: {e}", src.stem))?;
 
-            for (pt, pq) in out_today.iter().zip(out_qlick.iter()) {
-                let r_t = f64::from(pt[0].clamp(0.0, 1.0));
-                let g_t = f64::from(pt[1].clamp(0.0, 1.0));
-                let b_t = f64::from(pt[2].clamp(0.0, 1.0));
-                let r_q = f64::from(pq[0].clamp(0.0, 1.0));
-                let g_q = f64::from(pq[1].clamp(0.0, 1.0));
-                let b_q = f64::from(pq[2].clamp(0.0, 1.0));
+            let out_matched = render_film_ql_matched(
+                &src.pixels,
+                src.width,
+                src.height,
+                stock,
+                Grain::Off,
+                0.0,
+                FilmOutput::Srgb,
+                FilmBackend::Auto,
+                &film_data_dir,
+            )
+            .map_err(|e| format!("{stock} {} qlick_matched: {e}", src.stem))?;
 
-                dr_sum += (r_q - r_t).abs() * 255.0;
-                dg_sum += (g_q - g_t).abs() * 255.0;
-                db_sum += (b_q - b_t).abs() * 255.0;
-
-                let rl_t = srgb_to_lin(r_t);
-                let gl_t = srgb_to_lin(g_t);
-                let bl_t = srgb_to_lin(b_t);
-                let rl_q = srgb_to_lin(r_q);
-                let gl_q = srgb_to_lin(g_q);
-                let bl_q = srgb_to_lin(b_q);
-
-                let l_t = 0.2126 * rl_t + 0.7152 * gl_t + 0.0722 * bl_t;
-                let l_q = 0.2126 * rl_q + 0.7152 * gl_q + 0.0722 * bl_q;
-                if l_t > 0.01 && l_q > 0.01 {
-                    ev_sum += (l_q / l_t).log2();
-                    ev_cnt += 1;
-                }
-                c_td_sum += rl_t.max(gl_t).max(bl_t) - rl_t.min(gl_t).min(bl_t);
-                c_ql_sum += rl_q.max(gl_q).max(bl_q) - rl_q.min(gl_q).min(bl_q);
-                px_cnt += 1;
-            }
+            acc_def.push_pair(&out_today, &out_qlick);
+            acc_mat.push_pair(&out_today, &out_matched);
 
             let img_today = srgb_f32_to_rgb8(&out_today, src.width, src.height)?;
             let img_qlick = srgb_f32_to_rgb8(&out_qlick, src.width, src.height)?;
+            let img_matched = srgb_f32_to_rgb8(&out_matched, src.width, src.height)?;
 
             let jpeg_today = encode(
                 &DynamicImage::ImageRgb8(img_today.clone()),
@@ -209,6 +199,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             )?;
             let jpeg_qlick = encode(
                 &DynamicImage::ImageRgb8(img_qlick.clone()),
+                &JpegOptions::deliverable(95),
+            )?;
+            let jpeg_matched = encode(
+                &DynamicImage::ImageRgb8(img_matched.clone()),
                 &JpegOptions::deliverable(95),
             )?;
 
@@ -220,8 +214,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 stock_dir.join(format!("{}_qlick.jpg", src.stem)),
                 jpeg_qlick,
             )?;
+            std::fs::write(
+                stock_dir.join(format!("{}_qlick_matched.jpg", src.stem)),
+                jpeg_matched,
+            )?;
 
-            results.push((src.stem.clone(), src.orientation, img_today, img_qlick));
+            results.push((
+                src.stem.clone(),
+                src.orientation,
+                img_today,
+                img_qlick,
+                img_matched,
+            ));
         }
 
         build_sheet(
@@ -230,31 +234,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &results,
         )?;
 
-        let n = px_cnt.max(1) as f64;
-        let dr = dr_sum / n;
-        let dg = dg_sum / n;
-        let db = db_sum / n;
-        let ev = if ev_cnt > 0 {
-            ev_sum / ev_cnt as f64
-        } else {
-            0.0
-        };
-        let chr = if c_td_sum > 0.0 {
-            c_ql_sum / c_td_sum
-        } else {
-            1.0
-        };
-        let same_pic = dr <= 1.0 && dg <= 1.0 && db <= 1.0 && ev.abs() <= 0.01;
+        let elapsed = t_stock.elapsed().as_secs_f64();
+        let s_def = acc_def.finish();
+        let s_mat = acc_mat.finish();
         println!(
             "{:<24} {:>6.2}s {:>7.3} {:>7.3} {:>7.3} {:>+8.4} {:>10.4} {:>10}",
             stock,
-            t_stock.elapsed().as_secs_f64(),
-            dr,
-            dg,
-            db,
-            ev,
-            chr,
-            if same_pic { "yes" } else { "no" }
+            elapsed,
+            s_def.dr,
+            s_def.dg,
+            s_def.db,
+            s_def.ev,
+            s_def.chr,
+            if s_def.same_pic { "yes" } else { "no" }
+        );
+        matched_rows.push((stock.clone(), elapsed, s_mat));
+    }
+
+    println!(
+        "\nTable 2: today <-> Qlick matched\n{:<24} {:>7} {:>7} {:>7} {:>7} {:>8} {:>10} {:>10}",
+        "stock", "time_s", "dR/255", "dG/255", "dB/255", "ev_qm-td", "chr_qm/td", "same_pic"
+    );
+    for (stock, elapsed, s) in &matched_rows {
+        println!(
+            "{:<24} {:>6.2}s {:>7.3} {:>7.3} {:>7.3} {:>+8.4} {:>10.4} {:>10}",
+            stock,
+            elapsed,
+            s.dr,
+            s.dg,
+            s.db,
+            s.ev,
+            s.chr,
+            if s.same_pic { "yes" } else { "no" }
         );
     }
 
@@ -355,17 +366,106 @@ fn srgb_f32_to_rgb8(pixels: &[[f32; 3]], width: u32, height: u32) -> Result<RgbI
     RgbImage::from_raw(width, height, buf).ok_or_else(|| "bad rgb8 buffer".to_string())
 }
 
+#[derive(Default)]
+struct DiffAccum {
+    dr_sum: f64,
+    dg_sum: f64,
+    db_sum: f64,
+    ev_sum: f64,
+    ev_cnt: u64,
+    c_td_sum: f64,
+    c_ql_sum: f64,
+    px_cnt: u64,
+}
+
+struct DiffSummary {
+    dr: f64,
+    dg: f64,
+    db: f64,
+    ev: f64,
+    chr: f64,
+    same_pic: bool,
+}
+
+impl DiffAccum {
+    fn push_pair(&mut self, today: &[[f32; 3]], other: &[[f32; 3]]) {
+        for (pt, pq) in today.iter().zip(other.iter()) {
+            let r_t = f64::from(pt[0].clamp(0.0, 1.0));
+            let g_t = f64::from(pt[1].clamp(0.0, 1.0));
+            let b_t = f64::from(pt[2].clamp(0.0, 1.0));
+            let r_q = f64::from(pq[0].clamp(0.0, 1.0));
+            let g_q = f64::from(pq[1].clamp(0.0, 1.0));
+            let b_q = f64::from(pq[2].clamp(0.0, 1.0));
+
+            self.dr_sum += (r_q - r_t).abs() * 255.0;
+            self.dg_sum += (g_q - g_t).abs() * 255.0;
+            self.db_sum += (b_q - b_t).abs() * 255.0;
+
+            let rl_t = srgb_to_lin(r_t);
+            let gl_t = srgb_to_lin(g_t);
+            let bl_t = srgb_to_lin(b_t);
+            let rl_q = srgb_to_lin(r_q);
+            let gl_q = srgb_to_lin(g_q);
+            let bl_q = srgb_to_lin(b_q);
+
+            let l_t = 0.2126 * rl_t + 0.7152 * gl_t + 0.0722 * bl_t;
+            let l_q = 0.2126 * rl_q + 0.7152 * gl_q + 0.0722 * bl_q;
+            if l_t > 0.01 && l_q > 0.01 {
+                self.ev_sum += (l_q / l_t).log2();
+                self.ev_cnt += 1;
+            }
+            self.c_td_sum += rl_t.max(gl_t).max(bl_t) - rl_t.min(gl_t).min(bl_t);
+            self.c_ql_sum += rl_q.max(gl_q).max(bl_q) - rl_q.min(gl_q).min(bl_q);
+            self.px_cnt += 1;
+        }
+    }
+
+    fn finish(&self) -> DiffSummary {
+        let n = self.px_cnt.max(1) as f64;
+        let dr = self.dr_sum / n;
+        let dg = self.dg_sum / n;
+        let db = self.db_sum / n;
+        let ev = if self.ev_cnt > 0 {
+            self.ev_sum / self.ev_cnt as f64
+        } else {
+            0.0
+        };
+        let chr = if self.c_td_sum > 0.0 {
+            self.c_ql_sum / self.c_td_sum
+        } else {
+            1.0
+        };
+        let same_pic = dr <= 1.0 && dg <= 1.0 && db <= 1.0 && ev.abs() <= 0.01;
+        DiffSummary {
+            dr,
+            dg,
+            db,
+            ev,
+            chr,
+            same_pic,
+        }
+    }
+}
+
 fn build_sheet(
     path: &Path,
     stock: &str,
-    results: &[(String, u16, RgbImage, RgbImage)],
+    results: &[(String, u16, RgbImage, RgbImage, RgbImage)],
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let mut cols: Vec<(&str, RgbImage, RgbImage)> = Vec::new();
+    let mut cols: Vec<(&str, RgbImage, RgbImage, RgbImage)> = Vec::new();
     for stem in SHEET_STEMS {
-        if let Some((_, ori, today, qlick)) = results.iter().find(|(st, _, _, _)| st == stem) {
+        if let Some((_, ori, today, qlick, matched)) =
+            results.iter().find(|(st, _, _, _, _)| st == stem)
+        {
             let ut = to_upright(today, u32::from(*ori));
             let uq = to_upright(qlick, u32::from(*ori));
-            cols.push((stem, fit_width(&ut, 480)?, fit_width(&uq, 480)?));
+            let um = to_upright(matched, u32::from(*ori));
+            cols.push((
+                stem,
+                fit_width(&ut, 480)?,
+                fit_width(&uq, 480)?,
+                fit_width(&um, 480)?,
+            ));
         }
     }
     if cols.is_empty() {
@@ -377,21 +477,24 @@ fn build_sheet(
     let col_w = 480u32;
     let max_h = cols
         .iter()
-        .map(|(_, a, b)| a.height().max(b.height()))
+        .map(|(_, a, b, c)| a.height().max(b.height()).max(c.height()))
         .max()
         .unwrap_or(320);
     let total_w = pad + cols.len() as u32 * (col_w + pad);
-    let total_h = pad + title_h + label_h + max_h + pad + label_h + max_h + pad;
+    let total_h = pad + title_h + 3 * (label_h + max_h + pad);
     let mut sheet = ImageBuffer::from_pixel(total_w, total_h, Rgb([18, 18, 22]));
     draw_label(&mut sheet, pad, pad, stock);
     let y_a_lbl = pad + title_h;
-    for (idx, (stem, today, qlick)) in cols.iter().enumerate() {
+    for (idx, (stem, today, qlick, matched)) in cols.iter().enumerate() {
         let x = pad + idx as u32 * (col_w + pad);
         draw_label(&mut sheet, x, y_a_lbl, &format!("{stem} (TODAY)"));
         let _ = sheet.copy_from(today, x, y_a_lbl + label_h);
         let y_b = y_a_lbl + label_h + max_h + pad;
         draw_label(&mut sheet, x, y_b, &format!("{stem} (QLICK)"));
         let _ = sheet.copy_from(qlick, x, y_b + label_h);
+        let y_c = y_b + label_h + max_h + pad;
+        draw_label(&mut sheet, x, y_c, &format!("{stem} (QLICK MATCHED)"));
+        let _ = sheet.copy_from(matched, x, y_c + label_h);
     }
     let sheet_bytes = encode(
         &DynamicImage::ImageRgb8(sheet),

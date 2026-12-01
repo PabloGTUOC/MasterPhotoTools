@@ -42,3 +42,9 @@ opt-level = 3
 [profile.dev.package.rollchrome-core]
 opt-level = 3
 
+# QL-1a: Qlick Lab's `spektrafilm-io` requires its patched `rawler` 0.8.0 (Markesteijn X-Trans,
+# `develop_intermediate_owned`). Semver-incompatible with Rollchrome's `rawler = "0.7.2"`, so
+# Cargo applies this patch only when `film-ql` pulls `rawler ^0.8`.
+[patch.crates-io]
+rawler = { git = "https://github.com/Kede0111/qlick-lab", rev = "fa638a629e7e7de162b232f65f80d3ea6213dee5" }
+

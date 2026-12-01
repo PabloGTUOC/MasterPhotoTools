@@ -35,6 +35,7 @@ pub const DEFAULT_LENS_CORRECTION: bool = true;
 
 /// Warning returned when Apple's Core Image RAW engine cannot open a file and Rollchrome's
 /// neutral is used as the fallback (AR-1).
+#[cfg(all(feature = "apple-raw", target_os = "macos"))]
 const APPLE_FALLBACK_WARNING: &str =
     "Apple's RAW engine could not open this file; developed with Rollchrome's neutral";
 

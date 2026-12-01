@@ -35,6 +35,13 @@ spektrafilm-core = { git = "https://github.com/turbasvin/spektrafilm-rs", rev = 
 spektrafilm-gpu  = { git = "https://github.com/turbasvin/spektrafilm-rs", rev = "9dd59b0380194b93686aaa230a8bb9680aa270a4", optional = true, features = ["precision-f64"] }
 spektrafilm-math = { git = "https://github.com/turbasvin/spektrafilm-rs", rev = "9dd59b0380194b93686aaa230a8bb9680aa270a4", optional = true, features = ["precision-f64"] }
 
+# QL-1a: Qlick Lab's fork of spektrafilm-rs (Kede0111/qlick-lab, GPL-3.0-only), behind non-default
+# `film-ql` to measure whether its engine matches Rollchrome's pinned upstream engine or needs a
+# second engine path. Recorded in QL-1a's brief (G8). Not vendored; no feature enables it by default.
+ql-spektrafilm-core = { package = "spektrafilm-core", git = "https://github.com/Kede0111/qlick-lab", rev = "fa638a629e7e7de162b232f65f80d3ea6213dee5", optional = true, features = ["precision-f64"] }
+ql-spektrafilm-gpu  = { package = "spektrafilm-gpu",  git = "https://github.com/Kede0111/qlick-lab", rev = "fa638a629e7e7de162b232f65f80d3ea6213dee5", optional = true, features = ["precision-f64"] }
+ql-spektrafilm-math = { package = "spektrafilm-math", git = "https://github.com/Kede0111/qlick-lab", rev = "fa638a629e7e7de162b232f65f80d3ea6213dee5", optional = true, features = ["precision-f64"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 openblas-src = { version = "0.10", optional = true, features = ["system"] }
 
@@ -64,6 +71,12 @@ film = [
     "dep:spektrafilm-math",
     "dep:openblas-src",
 ]
+film-ql = [
+    "dep:ql-spektrafilm-core",
+    "dep:ql-spektrafilm-gpu",
+    "dep:ql-spektrafilm-math",
+    "dep:openblas-src",
+]
 
 [dev-dependencies]
 tempfile = "3.10"
@@ -88,6 +101,10 @@ required-features = ["film"]
 [[example]]
 name = "apple_preview_bench"
 required-features = ["apple-raw"]
+
+[[example]]
+name = "film_engines"
+required-features = ["film", "film-ql"]
 
 [[example]]
 name = "look_sources"

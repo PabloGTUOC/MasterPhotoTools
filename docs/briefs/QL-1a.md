@@ -1,6 +1,6 @@
 # `QL-1a` · Qlick Lab's film engine: one engine or two?
 
-> **Status:** changes requested (review 1)
+> **Status:** **approved**
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-1a` · **Branch:** `ql-1a`,
 > cut from `main` after this brief
 
@@ -297,3 +297,18 @@ Decoded 20 RAWs in `14.65s`; total elapsed `256.69s`. Sheets updated to 3 rows (
 | `kodak_ultramax_400` | 17.89 | 6.342 | 4.233 | 5.671 | -0.0793 | 0.9516 | no |
 
 - **Kodak Vision3 250D (Qlick Lab `0.3.4` profile):** `target/ql-1a/vision3_250d_ql_034/P1100528_qlick_034.jpg` (`0.29s`).
+
+### Review 2 · **Approved** (2026-12-01)
+
+`cde45ac`: `render_film_ql_matched` sets Qlick Lab's four changed defaults back to upstream `9dd59b0`'s (gamut
+compression in and out, output adaptation, spectral boundary); the other three listed were already the same.
+`APPLE_FALLBACK_WARNING` is under its use's `cfg`. Re-run: fmt clean; `cargo clippy --workspace` and
+`cargo clippy -p rollchrome-core --features film,film-ql` clean; `qlick_lab_s_engine_reads_a_0_3_4_profile` passed in
+Review 1. **The full test suite was not re-run by the reviewer** (the laptop was at 26% on battery); the counts are the
+report's (workspace 1247, film 574, film+film-ql 575), and since Review 1 the only change outside the optional feature is
+one `cfg` attribute.
+
+**Answer: two engines.** Matched or not, Qlick Lab's engine gives a different picture on all 13 kept stocks
+(3.8–8.4 / 255, −0.07 to −0.20 EV): the difference is in the engine's code, not its settings. QL-1b keeps the 13 on
+Rollchrome's engine and runs Vision3, the cinematic stocks and the new stocks on Qlick Lab's, with its defaults (the
+look the owner chose in QL-0).

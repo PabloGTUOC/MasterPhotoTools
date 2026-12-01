@@ -1,6 +1,6 @@
 # `QL-1a` · Qlick Lab's film engine: one engine or two?
 
-> **Status:** briefed
+> **Status:** changes requested (review 1)
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-1a` · **Branch:** `ql-1a`,
 > cut from `main` after this brief
 
@@ -197,3 +197,28 @@ Settings/defaults that differ in Qlick Lab `0.2.1` (`RuntimeParams::default()`) 
 ## Review
 
 *Written by the architect.*
+
+### Review 1 · **Changes requested** (2026-12-01)
+
+**Checked:** the diff (`main...ql-1a`, 8 files): the renamed git dependencies pinned to `fa638a6` behind `film-ql`; the
+root `[patch.crates-io]` for Qlick Lab's rawler 0.8, which leaves Rollchrome's own rawler 0.7.2 alone; the copied
+`hanatos2025_…` lookup table written only into the unpacked data directory; credits added. Re-run: `cargo tree` without
+`film-ql` shows no Qlick Lab crate; `qlick_lab_s_engine_reads_a_0_3_4_profile` passes. The measurement is clear:
+**with Qlick Lab's defaults, its engine does not give today's picture** on any of the 13 stocks (5–10 / 255, −0.07 to
+−0.20 EV).
+
+**Two changes:**
+
+1. **A second Qlick variant, "matched".** Your report lists Qlick Lab's defaults that Rollchrome's engine does not have:
+   `apply_hanatos2025_adaptation_window`, `use_cat16` with `output_adaptation = ViaD65`, `spectral_boundary = Guard`,
+   input and output gamut compression, `scanner.unsharp_mask`. Add `render_film_ql_matched`, which is `render_film_ql`
+   with each of those set to whatever reproduces upstream spektrafilm-rs `9dd59b0`'s behaviour (off, or the old mode;
+   read upstream's code to know which). Run `film_engines` again with three rows per sheet (today, Qlick defaults, Qlick
+   matched) and a second table for today ↔ Qlick matched. Report which settings had no "upstream" setting, if any.
+   This decides one engine or two: if "matched" is the same picture (the brief's criterion), Rollchrome can run on
+   Qlick Lab's engine alone.
+2. **The gate.** `cargo clippy -p rollchrome-core --features film,film-ql --all-targets -- -D warnings` fails on
+   `APPLE_FALLBACK_WARNING` (`tools/develop.rs:38`), unused without `apple-raw`: put it under the same `cfg` as its one
+   use. It was latent on `main`; this brief's gate exposed it. Show the gate clean.
+
+Battery rule as before (the laptop is at 37%).

@@ -541,7 +541,7 @@ fn get_or_build_pipeline(
 /// is therefore shot through the colour-correction filter that makes mid-grey neutral, as a slide
 /// photographer would, applied as a shift of the layer's log sensitivity (red, blue; green is the
 /// reference), solved by Newton's method on the wedge's middle step.
-#[cfg(feature = "film")]
+#[cfg(any(feature = "film", feature = "film-ql"))]
 const SLIDE_FILTERS: [(&str, [f64; 2]); 4] = [
     ("kodak_ektachrome_100", [-0.0126, 0.0149]),
     ("kodak_kodachrome_64", [-0.0130, 0.0250]),
@@ -1040,4 +1040,324 @@ pub fn render_film(
     Err(Error::Refused(
         "film simulation is not built into this program".to_string(),
     ))
+}
+
+#[cfg(feature = "film-ql")]
+static AUTO_BACKEND_QL: std::sync::OnceLock<
+    std::sync::Mutex<Box<dyn ql_spektrafilm_gpu::ComputeBackend>>,
+> = std::sync::OnceLock::new();
+#[cfg(feature = "film-ql")]
+static CPU_BACKEND_QL: std::sync::OnceLock<
+    std::sync::Mutex<Box<dyn ql_spektrafilm_gpu::ComputeBackend>>,
+> = std::sync::OnceLock::new();
+
+#[cfg(feature = "film-ql")]
+fn backend_lock_ql(
+    backend: FilmBackend,
+) -> &'static std::sync::Mutex<Box<dyn ql_spektrafilm_gpu::ComputeBackend>> {
+    match backend {
+        FilmBackend::Auto => AUTO_BACKEND_QL
+            .get_or_init(|| std::sync::Mutex::new(ql_spektrafilm_gpu::select_backend())),
+        FilmBackend::Cpu => CPU_BACKEND_QL.get_or_init(|| {
+            std::sync::Mutex::new(Box::new(ql_spektrafilm_gpu::cpu_backend::CpuBackend))
+        }),
+    }
+}
+
+#[cfg(feature = "film-ql")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct PipelineCacheKeyQl {
+    data_dir: PathBuf,
+    stock: String,
+    grain: Grain,
+    output: FilmOutput,
+}
+
+#[cfg(feature = "film-ql")]
+struct PipelineCacheQl {
+    entries:
+        std::collections::VecDeque<(PipelineCacheKeyQl, ql_spektrafilm_core::pipeline::Pipeline)>,
+}
+
+#[cfg(feature = "film-ql")]
+static PIPELINE_CACHE_QL: std::sync::Mutex<PipelineCacheQl> =
+    std::sync::Mutex::new(PipelineCacheQl {
+        entries: std::collections::VecDeque::new(),
+    });
+
+#[cfg(feature = "film-ql")]
+fn resolve_film_data_dir_ql(data_dir: &Path) -> Result<PathBuf, Error> {
+    // Allow an unpacked film-data directory (e.g. when testing Qlick Lab's 0.3.4 profile)
+    // without overwriting its profiles with Rollchrome's embedded copy.
+    let data_path = if data_dir.join("profiles").is_dir()
+        && data_dir.join("luts").is_dir()
+        && data_dir.join("filters").is_dir()
+    {
+        data_dir.to_path_buf()
+    } else {
+        ensure_film_data(data_dir)?
+    };
+    let ql_lut = data_path.join("luts/spectral_upsampling/hanatos2025_irradiance_xy_tc.npy");
+    let rc_lut = data_path.join("luts/spectral_upsampling/irradiance_xy_tc.npy");
+    if !ql_lut.exists() && rc_lut.exists() {
+        std::fs::copy(&rc_lut, &ql_lut).map_err(Error::Io)?;
+    }
+    Ok(data_path)
+}
+
+#[cfg(feature = "film-ql")]
+fn prepare_slide_ql(
+    stock: &FilmStockInfo,
+    film: &mut ql_spektrafilm_core::profile::Profile,
+    print: &mut ql_spektrafilm_core::profile::Profile,
+    params: &mut ql_spektrafilm_core::params::RuntimeParams,
+) {
+    if !stock.is_slide {
+        return;
+    }
+    params.scanner.white_correction = true;
+    if stock.id == "fujifilm_provia_100f" {
+        for profile in [&mut *film, &mut *print] {
+            for row in profile.data.density_curves.iter_mut() {
+                if row.len() == 3 {
+                    row[2] = row[1];
+                }
+            }
+        }
+    }
+    if let Some((_, [red, blue])) = SLIDE_FILTERS.iter().find(|(id, _)| *id == stock.id) {
+        for row in film.data.log_sensitivity.iter_mut() {
+            if row.len() == 3 {
+                row[0] += red;
+                row[2] += blue;
+            }
+        }
+    }
+}
+
+#[cfg(feature = "film-ql")]
+fn get_or_build_pipeline_ql(
+    stock_info: &FilmStockInfo,
+    grain: Grain,
+    output: FilmOutput,
+    data_dir: &Path,
+) -> Result<ql_spektrafilm_core::pipeline::Pipeline, Error> {
+    let data_path = resolve_film_data_dir_ql(data_dir)?;
+    let key = PipelineCacheKeyQl {
+        data_dir: data_path.clone(),
+        stock: stock_info.id.to_string(),
+        grain,
+        output,
+    };
+
+    {
+        let mut cache = PIPELINE_CACHE_QL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((k, p)) = cache
+            .entries
+            .iter()
+            .position(|(k, _)| k == &key)
+            .and_then(|pos| cache.entries.remove(pos))
+        {
+            let clone = p.clone();
+            cache.entries.push_back((k, p));
+            return Ok(clone);
+        }
+    }
+
+    let mut film = ql_spektrafilm_core::profile::load_profile_by_name(&data_path, stock_info.id)
+        .map_err(|e| Error::Internal(format!("loading film profile {}: {e}", stock_info.id)))?;
+
+    let print_stock = if stock_info.is_slide {
+        stock_info.id.to_string()
+    } else if let Some(ref target) = film.info.target_print {
+        target.clone()
+    } else {
+        return Err(Error::Internal(format!(
+            "film {} has no target_print and is not a slide",
+            stock_info.id
+        )));
+    };
+
+    let mut print = ql_spektrafilm_core::profile::load_profile_by_name(&data_path, &print_stock)
+        .map_err(|e| Error::Internal(format!("loading print profile {print_stock}: {e}")))?;
+
+    let mut params = ql_spektrafilm_core::params::RuntimeParams::default();
+    params.io.scan_film = stock_info.is_slide;
+    prepare_slide_ql(stock_info, &mut film, &mut print, &mut params);
+    params.io.input_color_space = "ProPhoto RGB".to_string();
+    params.io.input_cctf_decoding = false;
+
+    match output {
+        FilmOutput::Srgb => {
+            params.io.output_color_space = "sRGB".to_string();
+            params.io.output_cctf_encoding = true;
+        }
+        FilmOutput::ProPhotoLinear => {
+            params.io.output_color_space = "ProPhoto RGB".to_string();
+            params.io.output_cctf_encoding = false;
+        }
+    }
+
+    match grain {
+        Grain::Off => {
+            params.film_render.grain.active = false;
+        }
+        Grain::Fine => {
+            params.film_render.grain.active = true;
+            params.camera.film_format_mm = 60.0;
+        }
+        Grain::Standard => {
+            params.film_render.grain.active = true;
+            params.camera.film_format_mm = 35.0;
+        }
+    }
+
+    // Keep any extra Qlick Lab stages turned off so only the mirrored film model runs.
+    params.prep = ql_spektrafilm_core::prep::PrepParams::default();
+    params.post = ql_spektrafilm_core::post::PostParams::default();
+    params.effects.ca_enabled = false;
+
+    let pipeline =
+        ql_spektrafilm_core::pipeline::Pipeline::new_with_spectral(film, print, params, &data_path)
+            .map_err(|e| {
+                Error::Internal(format!(
+                    "building qlick-lab pipeline for {}: {e}",
+                    stock_info.id
+                ))
+            })?;
+
+    {
+        let mut cache = PIPELINE_CACHE_QL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if cache.entries.len() >= 4 {
+            cache.entries.pop_front();
+        }
+        cache.entries.push_back((key, pipeline.clone()));
+    }
+
+    Ok(pipeline)
+}
+
+/// Renders a linear ProPhoto RGB image through Qlick Lab's fork of `spektrafilm-rs` (QL-1a).
+#[cfg(feature = "film-ql")]
+#[allow(clippy::too_many_arguments)]
+pub fn render_film_ql(
+    linear: &[[f32; 3]],
+    width: u32,
+    height: u32,
+    stock: &str,
+    grain: Grain,
+    exposure_ev: f32,
+    output: FilmOutput,
+    backend: FilmBackend,
+    data_dir: &Path,
+) -> Result<Vec<[f32; 3]>, Error> {
+    let stock_info = FILM_STOCKS
+        .iter()
+        .find(|s| s.id == stock)
+        .ok_or_else(|| Error::Refused(format!("unknown film stock: '{stock}'")))?;
+
+    if !exposure_ev.is_finite() || !(-4.0..=4.0).contains(&exposure_ev) {
+        return Err(Error::Refused(format!(
+            "exposure_ev {exposure_ev} is outside supported range -4.0..=4.0 or not finite"
+        )));
+    }
+
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut pipeline = get_or_build_pipeline_ql(stock_info, grain, output, data_dir)?;
+        pipeline.params.camera.exposure_compensation_ev = exposure_ev;
+
+        let input_f64: Vec<f64> = linear
+            .iter()
+            .flat_map(|p| [p[0] as f64, p[1] as f64, p[2] as f64])
+            .collect();
+        let input_buf = ql_spektrafilm_math::image::ImageBuf::from_data(width, height, input_f64);
+
+        let lock = backend_lock_ql(backend);
+        let backend_guard = lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let result_buf = pipeline.process(input_buf, backend_guard.as_ref());
+
+        let out_pixels: Vec<[f32; 3]> = result_buf
+            .data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|c| [c[0] as f32, c[1] as f32, c[2] as f32])
+            .collect();
+
+        Ok(out_pixels)
+    }))
+    .unwrap_or_else(|panic_payload| {
+        let msg = if let Some(s) = panic_payload.downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = panic_payload.downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "unknown panic".to_string()
+        };
+        Err(Error::Internal(format!(
+            "qlick-lab film simulation panicked on stock '{stock}': {msg}"
+        )))
+    })
+}
+
+#[cfg(all(test, feature = "film-ql"))]
+mod tests {
+    use super::*;
+
+    fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dst)?;
+        for entry in std::fs::read_dir(src)? {
+            let entry = entry?;
+            let ty = entry.file_type()?;
+            let to = dst.join(entry.file_name());
+            if ty.is_dir() {
+                copy_dir_recursive(&entry.path(), &to)?;
+            } else {
+                std::fs::copy(entry.path(), &to)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn qlick_lab_s_engine_reads_a_0_3_4_profile() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let base_data = ensure_film_data(tmp.path()).expect("ensure_film_data");
+        let ql_data = tmp.path().join("ql-0-3-4-data");
+        copy_dir_recursive(&base_data, &ql_data).expect("copy film-data");
+        std::fs::write(
+            ql_data.join("profiles/kodak_vision3_250d.json"),
+            include_bytes!("../../tests/fixtures/qlick_lab_kodak_vision3_250d.json"),
+        )
+        .expect("write Qlick Lab 0.3.4 kodak_vision3_250d.json");
+
+        let (w, h) = (8u32, 8u32);
+        let pixels = vec![[0.18f32, 0.18, 0.18]; (w * h) as usize];
+        let out = render_film_ql(
+            &pixels,
+            w,
+            h,
+            "kodak_vision3_250d",
+            Grain::Off,
+            0.0,
+            FilmOutput::Srgb,
+            FilmBackend::Cpu,
+            &ql_data,
+        )
+        .expect("render_film_ql with Qlick Lab 0.3.4 profile");
+
+        assert_eq!(out.len(), (w * h) as usize);
+        for px in &out {
+            for &ch in px {
+                assert!(ch.is_finite(), "non-finite channel {ch}");
+                assert!((0.0..=1.0).contains(&ch), "out of sRGB range: {ch}");
+            }
+        }
+    }
 }

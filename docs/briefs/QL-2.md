@@ -1,6 +1,6 @@
 # `QL-2` · Live corrections in Develop: temperature, tint, contrast, highlights, shadows
 
-> **Status:** briefed
+> **Status:** changes requested (review 1)
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-2` · **Branch:** `ql-2`,
 > cut from `main` after this brief
 
@@ -334,3 +334,85 @@ Do not tick the acceptance boxes above; the review does that.
 ## Review
 
 *Written by the architect.*
+
+### Review 1 · 2026-12-02 · **Changes requested**
+
+**Gates re-run on `046e82b`**, on AC power. Every count matches the report:
+
+- workspace 1267 (5 ignored);
+- `rollchrome-core` 558, with `apple-raw` 569, with `film` 581 (3 ignored), with `film,film-ql` 592 (3 ignored);
+- `rollchrome-desktop` 31, `rollchrome-cli` 8;
+- fmt and all three clippy runs clean;
+- front-end builds clean, `check:transport`, `check:develop` 40 of 40, `check:shell`.
+
+`AdjustmentSlider.vue` is shared with Edit, so `check:edit`, `check:edit-layout` (61) and `check:colour` (11) were
+also run, and pass. The marker is additive and absent unless `markerValue` is given: accepted.
+
+**Good:**
+
+- `Corrections` and its validation, and the early return on identity.
+- The serde defaults; `an_old_plan_serialises_unchanged`.
+- Temperature and tint move colour the right way on all four paths (the report's table).
+- Preview cost 10.2 ms at full size and 3.5 ms at draft: within budget.
+- The Light group in Develop; `MV-46` (renumbered because `MV-40` was taken: right).
+
+**Changes requested:**
+
+1. **Identity against `main` is missing.** Acceptance 1 asks for byte-identical output with all corrections
+   neutral, on `neutral`, `neutral-rollchrome`, `film:kodak_portra_400` and `film:kodak_vision3_250d`, P1100528 at
+   1920 px, against `main`. It matters most for the preview: it now applies exposure in a new place
+   ("applies exposure (for non-Film) … before the look"). Build the four outputs on `main` (a worktree) and on the
+   branch, for the developed file and for `DevelopPreview::render`, and report equal or not, per look.
+2. **As shot is 205–274 K off Apple on 3 of 4 files.** The brief allows 150 K, and the test
+   `as_shot_white_is_near_apple_s` allows 500 K on a synthetic DNG. That test is weaker than the acceptance
+   criterion, and with no camera illuminant tables it does not test the claim.
+   - Qlick Lab's own `asShot(of:)` (`DevelopControls.swift`) reads **`CIRAWFilter.neutralChromaticity`** and runs
+     `neutralising` on it. Do the same under `apple-raw`, keep the rawler path where `apple-raw` is not built, and
+     re-measure the four files against `neutralTemperature` within 150 K.
+   - Make the test use a real RAW when one is present (as `apple_neutral_follows_temperature` does), at 150 K.
+   - The report says both "`neutralising`" and "McCamy CCT" for `as_shot_white`. Say which, and use `neutralising`.
+3. **Highlights, shadows and contrast change overall brightness.** The brief's acceptance asked for ±100 with p99,
+   p5, p95 and the median. The report measured ±80 with p5, p50 and p95 only, and even those numbers fail.
+   Luminance on a 0–255 scale:
+
+   | Control | Path | Moves | Brief allows |
+   |---|---|---|---|
+   | shadows +80 | Apple neutral | p95 180.9 → 201.4 (+11%) | < 3% |
+   | shadows +80 | `neutral-rollchrome` | p95 177.2 → 204.7 (+16%); median +45% | < 3% |
+   | shadows +80 | Portra 400 | p95 175.2 → 164.7 (−6%) | < 3% |
+   | shadows −80 | `neutral-rollchrome` | median 111.9 → 65.2 (−42%) | — |
+   | highlights −80 | `neutral-rollchrome` | median 111.9 → 102.3 (−8.6%) | < 3% |
+   | contrast ±80 | `neutral-rollchrome` | median +21% / −29% | (a contrast that moves the middle is a brightness control) |
+
+   Find out why before changing anything. Measure and report the median scene-linear luminance of the input
+   `corrections::apply` receives on each path, and what Qlick Lab's prep expects there. The likely cause is that
+   Qlick's prep runs after its camera exposure placement, so its constants (the tone LUT's range, the contrast pivot
+   at Rec.709 0.5) assume a mid grey our data does not have.
+
+   Then make the three controls hold the brief's acceptance at **±100** on all four paths: p99 and p5 move the right
+   way, and the median, or the p95 for shadows, moves by less than 3%. Add: **contrast ±100 moves the median by
+   less than 5%**.
+
+   If it takes changing a constant of the port, such as the pivot, say which and why. The port test then compares
+   with Qlick's function given the same placement. **Do not loosen the criteria**: if they cannot be met, report the
+   numbers and stop.
+
+   For Apple's shadows, measure `boostShadowAmount` and `shadowBias` against `CIHighlightShadowAdjust`, and use
+   whichever holds the 95th percentile.
+4. **Positive highlights do nothing on Apple's neutral.** `CIHighlightShadowAdjust` cannot brighten, so the slider
+   moves and nothing happens. When the look is Apple's neutral, Develop limits Highlights to −100–0. The slider's
+   title says *"Apple's engine can only recover highlights"*, a stored positive value is clamped to 0 for that
+   engine, and `check:develop` asserts the limit.
+5. **The port test's tolerance.** It is at 5e-4 because the two ProPhoto→sRGB matrices differ by about 1.8e-4. The
+   brief allowed comparing in Qlick's input space. Do that: call Qlick's `apply_linear` and ours on the same values
+   in the same space, and hold 1e-5.
+6. **Film data unpacked into the source tree.** `crates/rollchrome-core/film-data/film-data-cab8c8089cb2/` and
+   `film-data/luts/spectral_upsampling/hanatos2025_irradiance_xy_tc.npy` are untracked files written on 2026-12-02
+   at 13:18, during the QL-1b runs.
+   - A run given the crate's own `film-data` as its data folder unpacks into it: `ensure_film_data`, and
+     `resolve_film_data_dir_ql` copying the irradiance table beside `profiles/`. The `film_engines` and
+     `film_stock_sheet` examples are the likely callers.
+   - Find which one; make the examples default to a folder under `target/`; delete the two paths; and report it.
+   - Nothing may write inside `crates/` at run time.
+7. **Report again** under a new heading: the ±100 table (4 paths × 5 controls × 2 ends, mean RGB and luminance p1,
+   p5, p50, p95, p99), the as-shot table, the identity results, and every gate's counts.

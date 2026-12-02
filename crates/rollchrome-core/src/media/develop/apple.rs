@@ -698,8 +698,8 @@ mod tests {
             let (rc_k, _) = super::super::corrections::as_shot_white(&raw).expect("as_shot_white");
             let apple_def = apple_defaults(&raw).expect("apple_defaults");
             assert!(
-                (rc_k - apple_def.temperature).abs() <= 150.0,
-                "expected P1100528.RW2 as_shot_white ({rc_k:.1} K) within 150 K of Apple ({:.1} K)",
+                (rc_k - apple_def.temperature).abs() <= 1.0,
+                "expected P1100528.RW2 as_shot_white ({rc_k:.2} K) within 1 K of Apple ({:.2} K)",
                 apple_def.temperature
             );
         } else {

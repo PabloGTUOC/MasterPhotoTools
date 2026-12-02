@@ -192,16 +192,24 @@ fn neutralising(colour: [f64; 3]) -> Option<(f32, f32)> {
 }
 
 /// Reads the camera's as-shot white balance as `(kelvin, Qlick-style tint multiplier)`.
+///
+/// Under `apple-raw` on macOS, takes `CIRAWFilter.neutralTemperature` directly as `kelvin` so
+/// Apple's neutral and Rollchrome's paths start at the exact same temperature for a photograph,
+/// and uses `neutralising` on `CIRAWFilter.neutralChromaticity` for the tint multiplier. Without
+/// `apple-raw` (or when Core Image cannot open the bytes), falls back to `rawler`'s
+/// `color_matrix` + `wb_coeffs` (+4 to +274 K vs Apple on the four test `.RW2`s).
 pub fn as_shot_white(raw: &[u8]) -> Option<(f32, f32)> {
     #[cfg(all(feature = "apple-raw", target_os = "macos"))]
-    if let Some((nx, ny)) = super::apple::apple_neutral_chromaticity(raw) {
-        if let Some(srgb_inv) = invert_3x3_f64(SRGB_TO_XYZ) {
-            let xyz = [nx / ny, 1.0, (1.0 - nx - ny) / ny];
-            let srgb_neutral = mul_mat_vec_3x3_f64(srgb_inv, xyz);
-            if let Some(pair) = neutralising(srgb_neutral) {
-                return Some(pair);
-            }
-        }
+    if let Some(apple_def) = super::apple::apple_defaults(raw) {
+        let tint_mult = super::apple::apple_neutral_chromaticity(raw)
+            .and_then(|(nx, ny)| {
+                let srgb_inv = invert_3x3_f64(SRGB_TO_XYZ)?;
+                let xyz = [nx / ny, 1.0, (1.0 - nx - ny) / ny];
+                let srgb_neutral = mul_mat_vec_3x3_f64(srgb_inv, xyz);
+                neutralising(srgb_neutral).map(|(_, m)| m)
+            })
+            .unwrap_or(1.0);
+        return Some((apple_def.temperature, tint_mult));
     }
 
     let raw_image = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -474,7 +482,13 @@ fn base_luma(luma: &[f32], w: usize, h: usize) -> Result<Vec<f32>, Error> {
 }
 
 // ---------------------------------------------------------------------------
-// Tone & contrast (ported from Qlick Lab prep.rs:197-415)
+// Tone & contrast (adapted from Qlick Lab prep.rs:197-415)
+//
+// Highlights and shadows use Rollchrome's own `smoothstep` windows (0.02–0.26
+// and 0.28–0.50) instead of Qlick Lab's curve, contrast keeps Qlick's formula
+// with base 1.32, and all three are placed at median 0.285 (see QL-2 Report 2
+// measurements: un-placed linear input medians sit near Rec.709 0.29 rather
+// than Qlick's 0.50 pivot).
 // ---------------------------------------------------------------------------
 
 fn encode709(x: f32) -> f32 {
@@ -917,7 +931,7 @@ mod tests {
 
     #[cfg(feature = "film-ql")]
     #[test]
-    fn matches_qlick_lab_prep_apply_linear_within_1e5() {
+    fn contrast_matches_qlick_lab_s_at_equal_strength() {
         let w = 64u32;
         let h = 64u32;
         let mut rc_buf: Vec<[f32; 3]> = Vec::with_capacity((w * h) as usize);

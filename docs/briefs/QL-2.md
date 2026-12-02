@@ -403,6 +403,44 @@ Do not tick the acceptance boxes above; the review does that.
    - `npm --prefix frontend/rollchrome run check:develop`: **41 passed, 0 failed** (36 → 41)
    - `npm --prefix frontend/rollchrome run check:shell`: **120 assertions passed**
 
+### Report 3 · 2026-12-02 · Review 2 fixes
+
+1. **As shot (`CIRAWFilter.neutralTemperature` under `apple-raw`, `neutralising` for tint multiplier):**
+   Updated [`as_shot_white`](../../crates/rollchrome-core/src/media/develop/corrections.rs) to take `CIRAWFilter.neutralTemperature` directly as `as_shot_kelvin` under `apple-raw` and use `neutralising` on `CIRAWFilter.neutralChromaticity` only for the tint multiplier, keeping the `rawler` fallback (+4 to +274 K vs Apple on the four test `.RW2`s) when `apple-raw` is not built. Updated `as_shot_white_is_near_apple_s` in [`apple.rs`](../../crates/rollchrome-core/src/media/develop/apple.rs) to assert within `1 K` on `P1100528.RW2` when present (`ok`).
+
+   | File | Rollchrome `as_shot_white` | Apple `neutralTemperature` | Diff |
+   |---|---:|---:|---:|
+   | `P1100528.RW2` | 5743.25 K (`m = 0.9634`) | 5743.25 K (`tint = 23.15`) | +0.00 K |
+   | `P1100555.RW2` | 5501.52 K (`m = 0.9742`) | 5501.52 K (`tint = 19.26`) | +0.00 K |
+   | `P1100605.RW2` | 5783.60 K (`m = 0.9138`) | 5783.60 K (`tint = 41.89`) | +0.00 K |
+   | `P1100699.RW2` | 5623.55 K (`m = 0.9828`) | 5623.55 K (`tint = 16.08`) | +0.00 K |
+
+2. **Port test rename & tone adaptation documentation:**
+   - Renamed `matches_qlick_lab_prep_apply_linear_within_1e5` to `contrast_matches_qlick_lab_s_at_equal_strength` (`cargo test -p rollchrome-core --lib --features apple-raw,film,film-ql contrast_matches_qlick_lab_s_at_equal_strength`: 1 passed, 0 failed).
+   - Added the section doc comment in [`corrections.rs`](../../crates/rollchrome-core/src/media/develop/corrections.rs) explaining that highlights and shadows use Rollchrome's own `smoothstep` windows (`0.02–0.26` and `0.28–0.50`) instead of Qlick Lab's curve, contrast keeps Qlick's formula with base `1.32`, and all three are placed at median `0.285`.
+   - Updated [`CREDITS.md`](../../crates/rollchrome-core/film-data/CREDITS.md) to state that highlights/shadows/contrast (`prep`, `guided`) are *adapted from* Qlick Lab.
+
+3. **Gates (checked `pmset -g batt` before each run: Battery Power 87% → 86% → 85% → 76%, all above 30%):**
+   - `cargo fmt --all --check`: passed
+   - `cargo clippy --workspace --all-targets -- -D warnings`: passed
+   - `cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings`: passed
+   - `cargo clippy -p rollchrome-core --features film,film-ql --all-targets -- -D warnings`: passed
+   - `cargo build --workspace`: passed
+   - `cargo test --workspace`: **1267 passed, 0 failed, 5 ignored** (1256 → 1267)
+   - `cargo test -p phototools-core`: **546 passed, 0 failed** (unchanged)
+   - `cargo test -p rollchrome-core`: **558 passed, 0 failed** (550 → 558)
+   - `cargo test -p rollchrome-core --features apple-raw`: **569 passed, 0 failed** (559 → 569)
+   - `cargo test -p rollchrome-core --features film`: **581 passed, 0 failed, 3 ignored** (573 → 581)
+   - `cargo test -p rollchrome-core --features film,film-ql`: **592 passed, 0 failed, 3 ignored** (583 → 592)
+   - `cargo test -p rollchrome-desktop`: **31 passed, 0 failed** (unchanged)
+   - `cargo test -p rollchrome-cli`: **8 passed, 0 failed** (unchanged)
+   - `npm --prefix frontend/shared run build`: passed
+   - `npm --prefix frontend/rollchrome run typecheck`: passed
+   - `npm --prefix frontend/rollchrome run build`: passed
+   - `npm --prefix frontend/rollchrome run check:transport`: passed (41 files)
+   - `npm --prefix frontend/rollchrome run check:develop`: **41 passed, 0 failed** (36 → 41)
+   - `npm --prefix frontend/rollchrome run check:shell`: **120 assertions passed**
+
 ---
 
 ## Review

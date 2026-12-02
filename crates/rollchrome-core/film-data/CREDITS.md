@@ -40,6 +40,6 @@ film stock is simulated; neither project nor this one is affiliated with or endo
 ## Code
 
 - **Live corrections (`media/develop/corrections.rs`):** white-balance math (`whitepoint`,
-  `adaptation`, `neutralising`, `tintXYZ`) and highlights/shadows/contrast (`prep`, `guided`)
-  ported from **Qlick Lab** (`fa638a6`, GPL-3.0-only, through **Negs**; `prep` / `guided` © 2026
-  yosoyelchris, GPL-3.0-only).
+  `adaptation`, `neutralising`, `tintXYZ`) ported from, and highlights/shadows/contrast (`prep`,
+  `guided`) adapted from, **Qlick Lab** (`fa638a6`, GPL-3.0-only, through **Negs**; `prep` /
+  `guided` © 2026 yosoyelchris, GPL-3.0-only).

@@ -142,11 +142,16 @@ pub fn develop_thumbnail_impl(
 /// noise_reduction, DV-9: takes lens_correction).
 // A Tauri command receives its arguments by name from the front end; grouping them would change the IPC contract.
 #[allow(clippy::too_many_arguments)]
-/// Apple's default slider values (0..=100) for a RAW photograph (AR-2).
+/// Default slider values for a RAW photograph: Apple's neutral defaults (when available) and
+/// as-shot white balance for both Apple and Rollchrome (AR-2, QL-2).
 #[derive(Debug, Clone, Copy, serde::Serialize)]
 pub struct NeutralDefaults {
-    pub noise_reduction: f32,
-    pub sharpness: f32,
+    pub noise_reduction: Option<f32>,
+    pub sharpness: Option<f32>,
+    pub temperature: Option<f32>,
+    pub tint: Option<f32>,
+    pub apple_temperature: Option<f32>,
+    pub apple_tint: Option<f32>,
 }
 
 #[tauri::command]
@@ -173,14 +178,21 @@ pub fn develop_neutral_defaults_impl(
     let resolved_folder = resolve_input(&config, &folder)?;
     let path = resolved_folder.join(name);
     let raw = state.get_or_read_raw_bytes(&path).map_err(describe)?;
-    Ok(
-        rollchrome_core::tools::develop::apple_neutral_defaults(&raw).map(
-            |(noise_reduction, sharpness)| NeutralDefaults {
-                noise_reduction,
-                sharpness,
-            },
-        ),
-    )
+    let apple = rollchrome_core::tools::develop::apple_neutral_defaults(&raw);
+    let as_shot = rollchrome_core::media::develop::corrections::as_shot_white(&raw);
+    if apple.is_none() && as_shot.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(NeutralDefaults {
+        noise_reduction: apple.map(|a| a.noise_reduction),
+        sharpness: apple.map(|a| a.sharpness),
+        temperature: as_shot
+            .map(|(k, _)| k)
+            .or_else(|| apple.map(|a| a.temperature)),
+        tint: as_shot.map(|_| 0.0).or_else(|| apple.map(|_| 0.0)),
+        apple_temperature: apple.map(|a| a.temperature),
+        apple_tint: apple.map(|a| a.tint),
+    }))
 }
 
 #[tauri::command]
@@ -196,6 +208,11 @@ pub async fn preview_develop(
     lens_correction: Option<bool>,
     apple_noise_reduction: Option<f32>,
     apple_sharpness: Option<f32>,
+    temperature: Option<f32>,
+    tint: Option<f32>,
+    contrast: Option<f32>,
+    highlights: Option<f32>,
+    shadows: Option<f32>,
     app: tauri::AppHandle,
 ) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -212,6 +229,11 @@ pub async fn preview_develop(
             lens_correction.unwrap_or(false),
             apple_noise_reduction,
             apple_sharpness,
+            temperature,
+            tint,
+            contrast,
+            highlights,
+            shadows,
         )
     })
     .await
@@ -233,12 +255,26 @@ pub fn preview_develop_impl(
     lens_correction: bool,
     apple_noise_reduction: Option<f32>,
     apple_sharpness: Option<f32>,
+    temperature: Option<f32>,
+    tint: Option<f32>,
+    contrast: Option<f32>,
+    highlights: Option<f32>,
+    shadows: Option<f32>,
 ) -> Result<Vec<u8>, String> {
     validate_filename(&name).map_err(describe)?;
     let config = state.config();
     let resolved_folder = resolve_input(&config, &folder)?;
     let path = resolved_folder.join(name);
     let film_data_dir = rollchrome_core::config::film_data_dir(&config);
+
+    let corrections = rollchrome_core::media::develop::corrections::Corrections {
+        temperature,
+        tint: tint.unwrap_or(0.0),
+        contrast: contrast.unwrap_or(0.0),
+        highlights: highlights.unwrap_or(0.0),
+        shadows: shadows.unwrap_or(0.0),
+    };
+    corrections.validate().map_err(describe)?;
 
     let look_obj = if let Some(look_id) = look {
         let lut_dir = rollchrome_core::config::lut_dir(&config);
@@ -264,6 +300,7 @@ pub fn preview_develop_impl(
             lens_correction,
             apple_noise_reduction,
             apple_sharpness,
+            &corrections,
             draft,
         ) {
             return Ok(rendered.bytes);
@@ -276,11 +313,12 @@ pub fn preview_develop_impl(
     let grain_setting = grain.unwrap_or(Grain::Fine);
     let nr = noise_reduction.unwrap_or(0.0);
     let rendered = preview
-        .render_with_data_dir(
+        .render_with_corrections(
             look_obj.as_ref().map(Into::into),
             exposure_ev,
             grain_setting,
             nr,
+            &corrections,
             draft,
             Some(&film_data_dir),
         )

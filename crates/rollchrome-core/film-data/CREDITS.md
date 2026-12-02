@@ -36,3 +36,10 @@ Film simulation powered by spektrafilm.
 Kodak, Portra, Ektar, Gold, Ultramax, Ektachrome, Kodachrome, Vision3, Verita, Fujifilm, Provia,
 Velvia and the other product names are trademarks of their owners. They are used only to say which
 film stock is simulated; neither project nor this one is affiliated with or endorsed by them.
+
+## Code
+
+- **Live corrections (`media/develop/corrections.rs`):** white-balance math (`whitepoint`,
+  `adaptation`, `neutralising`, `tintXYZ`) and highlights/shadows/contrast (`prep`, `guided`)
+  ported from **Qlick Lab** (`fa638a6`, GPL-3.0-only, through **Negs**; `prep` / `guided` © 2026
+  yosoyelchris, GPL-3.0-only).

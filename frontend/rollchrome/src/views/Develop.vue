@@ -240,6 +240,11 @@ interface WantedPreviewState {
   lens_correction: boolean;
   apple_noise_reduction: number | null;
   apple_sharpness: number | null;
+  temperature: number | null;
+  tint: number;
+  contrast: number;
+  highlights: number;
+  shadows: number;
 }
 let previewInFlight = false;
 let pendingPreviewState: WantedPreviewState | null = null;
@@ -534,17 +539,22 @@ const isAppleNeutralSelected = computed(() => {
   });
 });
 
-const activeAppleDefaults = computed<NeutralDefaults | null>(() => {
-  if (!isAppleNeutralSelected.value) return null;
+const activePhotoDefaults = computed<NeutralDefaults | null>(() => {
   const target = lastClicked.value ?? selection.value[0];
   if (!target) return null;
   return appleDefaultsByPhoto.value[target] ?? null;
 });
 
+const activeAppleDefaults = computed<NeutralDefaults | null>(() => {
+  if (!isAppleNeutralSelected.value) return null;
+  const d = activePhotoDefaults.value;
+  if (!d || (d.noise_reduction == null && d.sharpness == null)) return null;
+  return d;
+});
+
 watch(
-  [folder, selection, lastClicked, isAppleNeutralSelected],
-  async ([currentFolder, sel, last, apple]) => {
-    if (!apple) return;
+  [folder, selection, lastClicked],
+  async ([currentFolder, sel, last]) => {
     const trimmed = currentFolder.trim();
     const target = last ?? sel[0];
     if (!trimmed || !target) return;
@@ -560,6 +570,87 @@ watch(
   },
   { immediate: true },
 );
+
+// QL-2: Live corrections (Light group): Temperature, Tint, Contrast, Highlights, Shadows.
+const activeAsShotTemperature = computed(() => {
+  const d = activePhotoDefaults.value;
+  const raw = isAppleNeutralSelected.value
+    ? (d?.apple_temperature ?? d?.temperature)
+    : d?.temperature;
+  return raw != null && Number.isFinite(raw) ? Math.round(raw) : 5500;
+});
+
+function lightFieldSame<K extends 'tint' | 'contrast' | 'highlights' | 'shadows'>(key: K): boolean {
+  if (selection.value.length <= 1) return true;
+  const first = moduleAssignments.value[selection.value[0]]?.[key] ?? 0;
+  return selection.value.every((name) => (moduleAssignments.value[name]?.[key] ?? 0) === first);
+}
+
+function lightFieldValue<K extends 'tint' | 'contrast' | 'highlights' | 'shadows'>(key: K): number {
+  if (selection.value.length === 0) return 0;
+  if (!lightFieldSame(key)) return 0;
+  return moduleAssignments.value[selection.value[0]]?.[key] ?? 0;
+}
+
+const isTemperatureMixed = computed(() => {
+  if (selection.value.length <= 1) return false;
+  const first = moduleAssignments.value[selection.value[0]]?.temperature ?? null;
+  return !selection.value.every((name) => (moduleAssignments.value[name]?.temperature ?? null) === first);
+});
+
+const selectedTemperature = computed(() => {
+  if (selection.value.length === 0 || isTemperatureMixed.value) return activeAsShotTemperature.value;
+  const assigned = moduleAssignments.value[selection.value[0]]?.temperature ?? null;
+  return assigned ?? activeAsShotTemperature.value;
+});
+
+const isTintMixed = computed(() => !lightFieldSame('tint'));
+const selectedTint = computed(() => lightFieldValue('tint'));
+const isContrastMixed = computed(() => !lightFieldSame('contrast'));
+const selectedContrast = computed(() => lightFieldValue('contrast'));
+const isHighlightsMixed = computed(() => !lightFieldSame('highlights'));
+const selectedHighlights = computed(() => lightFieldValue('highlights'));
+const isShadowsMixed = computed(() => !lightFieldSame('shadows'));
+const selectedShadows = computed(() => lightFieldValue('shadows'));
+
+function updateTemperature(value: number, draft: boolean) {
+  const nextTemp = value === activeAsShotTemperature.value ? null : value;
+  const updated = { ...moduleAssignments.value };
+  for (const name of selection.value) {
+    const existing = updated[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
+    updated[name] = { ...existing, temperature: nextTemp };
+  }
+  moduleAssignments.value = updated;
+  triggerPreview(draft);
+}
+
+function onTemperatureInput(value: number) {
+  updateTemperature(value, true);
+}
+
+function onTemperatureChange(value: number) {
+  updateTemperature(value, false);
+}
+
+function onLightInput(key: 'tint' | 'contrast' | 'highlights' | 'shadows', value: number) {
+  const updated = { ...moduleAssignments.value };
+  for (const name of selection.value) {
+    const existing = updated[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
+    updated[name] = { ...existing, [key]: value };
+  }
+  moduleAssignments.value = updated;
+  triggerPreview(true);
+}
+
+function onLightChange(key: 'tint' | 'contrast' | 'highlights' | 'shadows', value: number) {
+  const updated = { ...moduleAssignments.value };
+  for (const name of selection.value) {
+    const existing = updated[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
+    updated[name] = { ...existing, [key]: value };
+  }
+  moduleAssignments.value = updated;
+  triggerPreview(false);
+}
 
 const selectedSharpening = computed(() => {
   if (selection.value.length === 0) return SHARPEN_DEFAULT;
@@ -892,6 +983,11 @@ async function triggerPreview(draft = false) {
     lens_correction: assignment.lens_correction ?? true,
     apple_noise_reduction: assignment.apple_noise_reduction ?? null,
     apple_sharpness: assignment.apple_sharpness ?? null,
+    temperature: assignment.temperature ?? null,
+    tint: assignment.tint ?? 0,
+    contrast: assignment.contrast ?? 0,
+    highlights: assignment.highlights ?? 0,
+    shadows: assignment.shadows ?? 0,
   };
 
   if (previewInFlight) {
@@ -921,6 +1017,11 @@ async function executePreview(wanted: WantedPreviewState) {
       wanted.lens_correction,
       wanted.apple_noise_reduction,
       wanted.apple_sharpness,
+      wanted.temperature,
+      wanted.tint,
+      wanted.contrast,
+      wanted.highlights,
+      wanted.shadows,
     );
     if (seq === previewSeq) {
       if (previewUrl.value) {
@@ -968,6 +1069,11 @@ function makeItems(): DevelopItem[] {
       capture_sharpening: a.capture_sharpening ?? SHARPEN_DEFAULT,
       apple_noise_reduction: a.apple_noise_reduction ?? null,
       apple_sharpness: a.apple_sharpness ?? null,
+      temperature: a.temperature ?? null,
+      tint: a.tint ?? 0,
+      contrast: a.contrast ?? 0,
+      highlights: a.highlights ?? 0,
+      shadows: a.shadows ?? 0,
     };
   });
 }
@@ -1430,6 +1536,88 @@ onMounted(async () => {
             />
           </div>
 
+          <!-- Light group: Temperature, Tint, Contrast, Highlights, Shadows (QL-2) -->
+          <div class="control-group" data-testid="light-group">
+            <div class="control-label">Light</div>
+            <div class="control-row">
+              <AdjustmentSlider
+                label="Temperature"
+                :min="2000"
+                :max="12000"
+                :step="50"
+                unit=" K"
+                :default-value="activeAsShotTemperature"
+                :marker-value="activeAsShotTemperature"
+                :model-value="selectedTemperature"
+                :tag="isTemperatureMixed ? 'mixed' : undefined"
+                :disabled="selection.length === 0 || isDeveloping"
+                test-id="temperature-slider"
+                @change="onTemperatureChange"
+                @update:model-value="onTemperatureInput"
+              />
+            </div>
+            <div class="control-row">
+              <AdjustmentSlider
+                label="Tint"
+                :min="-100"
+                :max="100"
+                :step="1"
+                :default-value="0"
+                :model-value="selectedTint"
+                :tag="isTintMixed ? 'mixed' : undefined"
+                :disabled="selection.length === 0 || isDeveloping"
+                test-id="tint-slider"
+                @change="onLightChange('tint', $event)"
+                @update:model-value="onLightInput('tint', $event)"
+              />
+            </div>
+            <div class="control-row">
+              <AdjustmentSlider
+                label="Contrast"
+                :min="-100"
+                :max="100"
+                :step="1"
+                :default-value="0"
+                :model-value="selectedContrast"
+                :tag="isContrastMixed ? 'mixed' : undefined"
+                :disabled="selection.length === 0 || isDeveloping"
+                test-id="contrast-slider"
+                @change="onLightChange('contrast', $event)"
+                @update:model-value="onLightInput('contrast', $event)"
+              />
+            </div>
+            <div class="control-row">
+              <AdjustmentSlider
+                label="Highlights"
+                :min="-100"
+                :max="100"
+                :step="1"
+                :default-value="0"
+                :model-value="selectedHighlights"
+                :tag="isHighlightsMixed ? 'mixed' : undefined"
+                :disabled="selection.length === 0 || isDeveloping"
+                test-id="highlights-slider"
+                @change="onLightChange('highlights', $event)"
+                @update:model-value="onLightInput('highlights', $event)"
+              />
+            </div>
+            <div class="control-row">
+              <AdjustmentSlider
+                label="Shadows"
+                :min="-100"
+                :max="100"
+                :step="1"
+                :default-value="0"
+                :model-value="selectedShadows"
+                :tag="isShadowsMixed ? 'mixed' : undefined"
+                :disabled="selection.length === 0 || isDeveloping"
+                test-id="shadows-slider"
+                @change="onLightChange('shadows', $event)"
+                @update:model-value="onLightInput('shadows', $event)"
+              />
+            </div>
+          </div>
+
           <!-- Noise reduction adjustment (DV-5 / AR-2) -->
           <div class="control-row">
             <AdjustmentSlider
@@ -1778,12 +1966,12 @@ onMounted(async () => {
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 12px var(--settings-width, 360px);
-  grid-template-rows: 1fr 132px;
+  grid-template-rows: minmax(0, 1fr) 132px;
   column-gap: 0;
   row-gap: var(--space-3);
   align-items: stretch;
-  min-height: 0;
-  height: 100%;
+  min-height: 640px;
+  height: calc(100vh - 96px);
   width: 100%;
   box-sizing: border-box;
 }
@@ -1911,6 +2099,7 @@ onMounted(async () => {
   height: 100%;
   max-height: 100%;
   min-height: 0;
+  overflow: hidden;
   box-sizing: border-box;
 }
 
@@ -1966,6 +2155,13 @@ onMounted(async () => {
 .control-row {
   display: grid;
   gap: var(--space-1);
+}
+
+.control-group {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--border-hair);
 }
 
 .control-label {

@@ -6,12 +6,15 @@
 
 use std::ptr::NonNull;
 
+use objc2::rc::Retained;
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
     kCGColorSpaceExtendedLinearSRGB, kCGColorSpaceROMMRGB, kCGColorSpaceSRGB, CGColorSpace,
 };
-use objc2_core_image::{kCIFormatRGBA16, kCIFormatRGBA8, kCIFormatRGBAf, CIContext, CIRAWFilter};
-use objc2_foundation::NSData;
+use objc2_core_image::{
+    kCIFormatRGBA16, kCIFormatRGBA8, kCIFormatRGBAf, CIContext, CIFilter, CIImage, CIRAWFilter,
+};
+use objc2_foundation::{NSData, NSNumber, NSObjectNSKeyValueCoding, NSString};
 use phototools_core::error::Error;
 
 use super::{Demosaic, Developed, LinearProPhoto, Rendered};
@@ -27,6 +30,16 @@ pub struct AppleOptions {
     pub luminance_noise_reduction: Option<f32>,
     /// Optional capture sharpness (`None` keeps Apple's default for the file).
     pub sharpness: Option<f32>,
+    /// Optional white-balance temperature in kelvin (`None` keeps Apple's as-shot value).
+    pub temperature: Option<f32>,
+    /// Tint adjustment added to Apple's as-shot tint (`-100..=100`, `0.0` = neutral).
+    pub tint: f32,
+    /// Contrast adjustment (`-100..=100`, `0.0` = neutral).
+    pub contrast: f32,
+    /// Highlights recovery (`-100..=100`, `0.0` = neutral; Apple only recovers `< 0.0`).
+    pub highlights: f32,
+    /// Shadows lift/deepen (`-100..=100`, `0.0` = neutral).
+    pub shadows: f32,
 }
 
 impl Default for AppleOptions {
@@ -36,7 +49,25 @@ impl Default for AppleOptions {
             lens_correction: true,
             luminance_noise_reduction: None,
             sharpness: None,
+            temperature: None,
+            tint: 0.0,
+            contrast: 0.0,
+            highlights: 0.0,
+            shadows: 0.0,
         }
+    }
+}
+
+impl AppleOptions {
+    /// Copies the five live correction fields from `c` onto `self`.
+    #[must_use]
+    pub fn with_corrections(mut self, c: &super::corrections::Corrections) -> Self {
+        self.temperature = c.temperature;
+        self.tint = c.tint;
+        self.contrast = c.contrast;
+        self.highlights = c.highlights;
+        self.shadows = c.shadows;
+        self
     }
 }
 
@@ -45,25 +76,31 @@ impl Default for AppleOptions {
 pub struct AppleDefaults {
     pub luminance_noise_reduction: f32,
     pub sharpness: f32,
+    pub temperature: f32,
+    pub tint: f32,
 }
 
-/// Reads Apple's default luminance noise reduction and sharpness for `raw` before any options
-/// are modified. Returns `None` if Core Image cannot open the bytes.
+/// Reads Apple's default slider values for `raw` before any options are modified.
+/// Returns `None` if Core Image cannot open the bytes.
 pub fn apple_defaults(raw: &[u8]) -> Option<AppleDefaults> {
     let data = NSData::with_bytes(raw);
     // SAFETY: `data` is a valid `NSData` backed by `raw`; `filterWithImageData_identifierHint`
     // accepts a `nil` hint and returns `None` when Core Image cannot decode the bytes.
     let filter = unsafe { CIRAWFilter::filterWithImageData_identifierHint(&data, None) }?;
-    // SAFETY: `filter` is a valid `CIRAWFilter` instance; both getters return scalar `f32` values.
-    let (luminance_noise_reduction, sharpness) = unsafe {
+    // SAFETY: `filter` is a valid `CIRAWFilter` instance; all four getters return scalar `f32` values.
+    let (luminance_noise_reduction, sharpness, temperature, tint) = unsafe {
         (
             filter.luminanceNoiseReductionAmount(),
             filter.sharpnessAmount(),
+            filter.neutralTemperature(),
+            filter.neutralTint(),
         )
     };
     Some(AppleDefaults {
         luminance_noise_reduction,
         sharpness,
+        temperature,
+        tint,
     })
 }
 
@@ -85,6 +122,56 @@ unsafe fn apply_apple_options(filter: &CIRAWFilter, options: &AppleOptions) {
     if let Some(sharpness) = options.sharpness {
         filter.setSharpnessAmount(sharpness);
     }
+    if let Some(temperature) = options.temperature {
+        filter.setNeutralTemperature(temperature);
+    }
+    if options.tint != 0.0 {
+        let base_tint = filter.neutralTint();
+        filter.setNeutralTint(base_tint + options.tint);
+    }
+    if options.contrast != 0.0 && filter.isContrastSupported() {
+        let base_contrast = filter.contrastAmount();
+        filter.setContrastAmount(base_contrast + options.contrast / 100.0);
+    }
+}
+
+/// Applies Apple's `CIHighlightShadowAdjust` filter on top of `CIRAWFilter`'s output image.
+/// Returns `image` untouched when both effective amounts are identity (`highlights >= 0.0` and
+/// `shadows == 0.0`).
+fn apply_highlight_shadow(
+    image: Retained<CIImage>,
+    highlights: f32,
+    shadows: f32,
+) -> Result<Retained<CIImage>, Error> {
+    let hl = if highlights < 0.0 {
+        (1.0 + highlights / 100.0).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let sh = (shadows / 100.0).clamp(-1.0, 1.0);
+    if hl == 1.0 && sh == 0.0 {
+        return Ok(image);
+    }
+
+    let name = NSString::from_str("CIHighlightShadowAdjust");
+    // SAFETY: `name` is a valid `NSString` naming a built-in Core Image filter.
+    let filter = unsafe { CIFilter::filterWithName(&name) }
+        .ok_or_else(|| Error::Internal("CIHighlightShadowAdjust filter unavailable".to_string()))?;
+
+    let input_image_key = NSString::from_str("inputImage");
+    let hl_key = NSString::from_str("inputHighlightAmount");
+    let sh_key = NSString::from_str("inputShadowAmount");
+    let hl_val = NSNumber::new_f32(hl);
+    let sh_val = NSNumber::new_f32(sh);
+    // SAFETY: `filter` is a valid `CIFilter` accepting `inputImage`, `inputHighlightAmount`,
+    // and `inputShadowAmount`; `outputImage()` returns `Option<Retained<CIImage>>`.
+    unsafe {
+        filter.setValue_forKey(Some(&*image), &input_image_key);
+        filter.setValue_forKey(Some(&*hl_val), &hl_key);
+        filter.setValue_forKey(Some(&*sh_val), &sh_key);
+        filter.outputImage()
+    }
+    .ok_or_else(|| Error::Internal("CIHighlightShadowAdjust produced no output image".to_string()))
 }
 
 /// Runs `f` with a thread-local `CIContext`, avoiding Metal pipeline setup per call.
@@ -139,6 +226,7 @@ pub fn develop_apple(raw: &[u8], options: &AppleOptions) -> Result<Developed, Er
     // SAFETY: `filter` is a valid `CIRAWFilter`; `outputImage()` returns `Option<Retained<CIImage>>`.
     let image = unsafe { filter.outputImage() }
         .ok_or_else(|| Error::Internal("Core Image produced no output image".to_string()))?;
+    let image = apply_highlight_shadow(image, options.highlights, options.shadows)?;
 
     // SAFETY: `image` is a valid `CIImage`.
     let extent = unsafe { image.extent() };
@@ -246,6 +334,7 @@ pub fn render_apple_preview(
     // SAFETY: `filter` is a valid `CIRAWFilter`; `outputImage()` returns `Option<Retained<CIImage>>`.
     let image = unsafe { filter.outputImage() }
         .ok_or_else(|| Error::Internal("Core Image produced no preview image".to_string()))?;
+    let image = apply_highlight_shadow(image, options.highlights, options.shadows)?;
 
     // SAFETY: `image` is a valid `CIImage`.
     let extent = unsafe { image.extent() };
@@ -575,5 +664,80 @@ mod tests {
             (1.8..=2.2).contains(&ratio),
             "expected +1 EV to double linear values within 10% (1.8..=2.2), got {ratio:.4} ({b:.6} -> {e:.6})"
         );
+    }
+
+    #[test]
+    fn as_shot_white_is_near_apple_s() {
+        let raw = make_test_dng(128, 96, None, 2000);
+        let (rc_k, _) = super::super::corrections::as_shot_white(&raw).expect("as_shot_white");
+        let apple_def = apple_defaults(&raw).expect("apple_defaults");
+        assert!(
+            (rc_k - apple_def.temperature).abs() <= 500.0,
+            "expected synthetic DNG as_shot_white ({rc_k:.1} K) near Apple ({:.1} K)",
+            apple_def.temperature
+        );
+    }
+
+    #[test]
+    fn apple_neutral_follows_temperature() {
+        // Synthetic LinearRaw DNGs lack camera-specific illuminant tables for CIRAWFilter
+        // temperature, so verify Apple's tone/contrast controls on `make_test_dng` always and
+        // verify temperature on a real RAW when present.
+        let synth = make_test_dng(256, 192, None, 4000);
+        let base_synth = develop_apple(&synth, &AppleOptions::default()).expect("base synth");
+        let lifted_synth = develop_apple(
+            &synth,
+            &AppleOptions {
+                shadows: 60.0,
+                contrast: 40.0,
+                ..AppleOptions::default()
+            },
+        )
+        .expect("lifted synth");
+        assert_ne!(
+            base_synth.image.as_raw(),
+            lifted_synth.image.as_raw(),
+            "expected shadows/contrast to move Apple neutral output"
+        );
+
+        let real_path = std::path::Path::new("/Users/pablogtorres/Desktop/Revelar/IN/P1100528.RW2");
+        if let Ok(raw) = std::fs::read(real_path) {
+            let warm = render_apple_preview(
+                &raw,
+                &AppleOptions {
+                    temperature: Some(8000.0),
+                    ..AppleOptions::default()
+                },
+                320,
+                true,
+            )
+            .expect("warm apple preview");
+            let cool = render_apple_preview(
+                &raw,
+                &AppleOptions {
+                    temperature: Some(3000.0),
+                    ..AppleOptions::default()
+                },
+                320,
+                true,
+            )
+            .expect("cool apple preview");
+            let mean_rb = |bytes: &[u8]| -> (f64, f64) {
+                let img = image::load_from_memory(bytes)
+                    .expect("decode jpeg")
+                    .to_rgb8();
+                let (r, b) = img.pixels().fold((0.0, 0.0), |acc, px| {
+                    (acc.0 + f64::from(px[0]), acc.1 + f64::from(px[2]))
+                });
+                let n = (img.width() * img.height()) as f64;
+                (r / n, b / n)
+            };
+            let (wr, wb) = mean_rb(&warm.bytes);
+            let (cr, cb) = mean_rb(&cool.bytes);
+            assert!(
+                (wr / wb.max(1.0)) > (cr / cb.max(1.0)),
+                "expected 8000 K R/B ({wr:.1}/{wb:.1}) > 3000 K R/B ({cr:.1}/{cb:.1})"
+            );
+        }
     }
 }

@@ -509,6 +509,7 @@ fn a_builtin_look_never_reaches_the_library() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         }],
         skipped: Vec::new(),
         also: None,
@@ -553,6 +554,7 @@ fn an_unknown_builtin_look_is_skipped_with_its_reason() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         }],
         skipped: Vec::new(),
         also: None,

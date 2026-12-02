@@ -1630,6 +1630,117 @@ try {
   if (rcCard36?.trim() !== 'Neutral (Rollchrome)') {
     failures.push(`Rollchrome neutral filmstrip caption must read "Neutral (Rollchrome)", got "${rcCard36}"`);
   }
+
+  // -------------------------------------------------------------------------
+  // 37. Light group order, initial as-shot temperature, and track marker (QL-2)
+  // -------------------------------------------------------------------------
+  console.log('37. Checking Light group order, initial as-shot temperature, and track marker...');
+  const lightGroup = page.locator('[data-testid="light-group"]');
+  if (!(await lightGroup.isVisible())) {
+    failures.push('Light group must be visible');
+  } else {
+    const sliderOrder = await lightGroup
+      .locator('[data-testid$="-slider"]')
+      .evaluateAll((els) =>
+        els
+          .map((el) => el.getAttribute('data-testid'))
+          .filter((id) => id && !id.endsWith('-slider-slider')),
+      );
+    // Input elements have data-testid="<id>-slider"; check their exact order
+    const inputOrder = await lightGroup
+      .locator('input[type="range"]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+    const expectedOrder = [
+      'temperature-slider-slider',
+      'tint-slider-slider',
+      'contrast-slider-slider',
+      'highlights-slider-slider',
+      'shadows-slider-slider',
+    ];
+    if (JSON.stringify(inputOrder) !== JSON.stringify(expectedOrder)) {
+      failures.push(`Light group slider order mismatch: expected ${JSON.stringify(expectedOrder)}, got ${JSON.stringify(inputOrder)} (all=${JSON.stringify(sliderOrder)})`);
+    }
+    const markerVisible = await page.locator('[data-testid="temperature-slider-marker"]').isVisible();
+    if (!markerVisible) {
+      failures.push('Temperature slider must show as-shot marker on track');
+    }
+    const initTemp = await page.locator('[data-testid="temperature-slider-slider"]').inputValue();
+    if (initTemp !== '5600') {
+      failures.push(`Initial Temperature on Rollchrome neutral must be as-shot 5600, got ${initTemp}`);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 38. Light controls trigger preview requests and reach dry run (QL-2)
+  // -------------------------------------------------------------------------
+  console.log('38. Checking Light controls trigger preview requests and reach dry run...');
+  await page.evaluate(() => {
+    window.__DEVELOP_STUB__.previewRequests = [];
+  });
+  const setSlider = async (testId, val) => {
+    const num = page.locator(`[data-testid="${testId}-number"]`);
+    await num.fill(String(val));
+    await num.dispatchEvent('change');
+    await page.waitForTimeout(100);
+  };
+  await setSlider('temperature-slider', 6500);
+  await setSlider('tint-slider', 25);
+  await setSlider('contrast-slider', -30);
+  await setSlider('highlights-slider', -40);
+  await setSlider('shadows-slider', 35);
+
+  const lightPreviewReqs = await page.evaluate(() => window.__DEVELOP_STUB__.previewRequests);
+  const lastLightReq = lightPreviewReqs[lightPreviewReqs.length - 1];
+  if (
+    !lastLightReq ||
+    lastLightReq.temperature !== 6500 ||
+    lastLightReq.tint !== 25 ||
+    lastLightReq.contrast !== -30 ||
+    lastLightReq.highlights !== -40 ||
+    lastLightReq.shadows !== 35
+  ) {
+    failures.push(`Light preview request mismatch: ${JSON.stringify(lastLightReq)}`);
+  }
+
+  await dryRunBtn.click();
+  await page.waitForTimeout(150);
+  const planLight38 = await page.evaluate(() => window.__DEVELOP_STUB__.lastPlanItems);
+  const itemLight38 = planLight38?.find((it) => it.name === 'DSCF0001.RAF');
+  if (
+    !itemLight38 ||
+    itemLight38.temperature !== 6500 ||
+    itemLight38.tint !== 25 ||
+    itemLight38.contrast !== -30 ||
+    itemLight38.highlights !== -40 ||
+    itemLight38.shadows !== 35
+  ) {
+    failures.push(`Light dry run item mismatch: ${JSON.stringify(itemLight38)}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 39. Double-click resets Temperature to as-shot and Tint to 0 (QL-2)
+  // -------------------------------------------------------------------------
+  console.log('39. Checking double-click resets Temperature to as-shot and Tint to 0...');
+  await page.locator('[data-testid="temperature-slider-label"]').dblclick();
+  await page.waitForTimeout(100);
+  await page.locator('[data-testid="tint-slider-label"]').dblclick();
+  await page.waitForTimeout(100);
+  const resetTemp = await page.locator('[data-testid="temperature-slider-slider"]').inputValue();
+  const resetTint = await page.locator('[data-testid="tint-slider-slider"]').inputValue();
+  if (resetTemp !== '5600' || resetTint !== '0') {
+    failures.push(`Double-click reset expected (5600, 0), got (${resetTemp}, ${resetTint})`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 40. Mixed selection shows "mixed" tag on Light sliders (QL-2)
+  // -------------------------------------------------------------------------
+  console.log('40. Checking mixed selection shows "mixed" tag on Light sliders...');
+  await page.locator('.thumbnail-card[data-filename="DSCF0002.RAF"]').click({ modifiers: ['Shift'] });
+  await page.waitForTimeout(150);
+  const mixedTag = page.locator('[data-testid="contrast-slider-tag"]');
+  if (!(await mixedTag.isVisible()) || (await mixedTag.innerText()).trim().toLowerCase() !== 'mixed') {
+    failures.push(`Mixed selection must show "mixed" tag on Contrast, got visible=${await mixedTag.isVisible()}`);
+  }
 } catch (err) {
   failures.push(`Test execution threw: ${err instanceof Error ? err.stack : String(err)}`);
 } finally {
@@ -1644,5 +1755,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('\ncheck:develop PASSED: all 36 checks verified successfully.');
+  console.log('\ncheck:develop PASSED: all 40 checks verified successfully.');
 }

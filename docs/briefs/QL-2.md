@@ -222,6 +222,113 @@ Do not tick the acceptance boxes above; the review does that.
 
 *Written by the implementer.*
 
+### What was done, file by file
+
+- `crates/rollchrome-core/src/media/develop/colour.rs`: exposed `mul_3x3_f64`, `mul_mat_vec_3x3_f64`, `prophoto_to_xyz_d50_f64`, and `prophoto_to_srgb_matrix_f64` for `corrections.rs`.
+- `crates/rollchrome-core/src/media/develop/corrections.rs` (new), re-exported in `crates/rollchrome-core/src/media/develop/mod.rs`:
+  - `Corrections` (`temperature: Option<f32>`, `tint`, `contrast`, `highlights`, `shadows`), `is_identity`, `validate` (refuses non-finite values, `temperature` outside `2000..=12000`, and `tint`/`contrast`/`highlights`/`shadows` outside `-100..=100`).
+  - `as_shot_white(raw: &[u8]) -> Option<(f32, f32)>`: computes as-shot kelvin and Qlick tint multiplier from `rawler`'s `xyz_to_cam` + `wb_coeffs`.
+  - `apply(pixels, width, height, c, as_shot_kelvin)` on linear ProPhoto (D50): returns early without touching a bit when `is_identity()`; applies Bradford white-balance adaptation + tint first, then highlights/shadows/contrast via guided base luminance + 1024-entry tone LUT + Rec.709 encode/decode.
+  - Added 7 unit tests (`neutral_corrections_change_no_bit`, `a_higher_temperature_is_warmer`, `tint_plus_is_magenta`, `highlights_minus_pulls_down_the_brightest_and_leaves_the_middle`, `shadows_plus_lifts_the_darkest_and_leaves_the_brightest`, `contrast_plus_spreads_luminance`, `out_of_range_corrections_are_refused`) plus `matches_qlick_lab_prep_apply_linear_within_1e5` (`#[cfg(feature = "film-ql")]`).
+- `crates/rollchrome-core/src/media/develop/apple.rs`:
+  - Extended `AppleOptions` with `temperature`, `tint`, `contrast`, `highlights`, `shadows` and `with_corrections`; extended `AppleDefaults` / `apple_defaults` with `temperature` (`neutralTemperature()`) and `tint` (`neutralTint()`).
+  - Applied `setNeutralTemperature`, `setNeutralTint(base + tint)`, and `setContrastAmount(base + contrast / 100.0)` (guarded by `isContrastSupported()`) in `apply_apple_options`.
+  - Added `apply_highlight_shadow` (`CIHighlightShadowAdjust`) called in both `develop_apple` and `render_apple_preview`.
+  - Added `as_shot_white_is_near_apple_s` and `apple_neutral_follows_temperature`.
+- `crates/rollchrome-core/src/media/develop/preview.rs`:
+  - Added `as_shot_kelvin: f32` to `DevelopPreview` (computed once in `new_with_lens`), and `render_with_corrections` (with `render` and `render_with_data_dir` delegating with `Corrections::default()`).
+  - Applies exposure (for non-Film) and `corrections::apply` before the look (`Film`, `Look`, or `Neutral`).
+- `crates/rollchrome-core/src/tools/develop.rs`:
+  - Extended `DevelopItem` (`#[derive(Default)]`, `#[serde(default)]`) and `DevelopAction` (`#[derive(Default)]`, `#[serde(default, skip_serializing_if = ...)]`) with the 5 fields; validated `Corrections` in `plan_develop_with`; applied `corrections::apply` in `develop_one` after capture sharpening and before `Neutral`/`Look`/`Film`; wired `Corrections` into `apple_options_for_action` and `render_apple_neutral_preview`; extended `apple_neutral_defaults` -> `Option<AppleNeutralDefaults>` with `temperature` and `tint`; added `an_old_plan_serialises_unchanged`.
+- `crates/rollchrome-core/src/automation/mod.rs`, `crates/rollchrome-core/examples/{apple_neutral.rs,develop_bench.rs}`, and existing Rust test suites: updated `DevelopItem`/`DevelopAction` initializers with `..Default::default()`.
+- `crates/rollchrome-desktop/src/commands/develop.rs` and `crates/rollchrome-desktop/tests/develop_desktop.rs`:
+  - `NeutralDefaults` now returns `noise_reduction: Option<f32>`, `sharpness: Option<f32>`, `temperature: Option<f32>`, `tint: Option<f32>`, `apple_temperature: Option<f32>`, `apple_tint: Option<f32>` for both Apple and Rollchrome.
+  - `preview_develop` and `preview_develop_impl` accept the 5 optional correction parameters, validate them, and forward them to Apple or `DevelopPreview::render_with_corrections`.
+- `frontend/rollchrome/src/{api.ts,developState.ts,components/AdjustmentSlider.vue,views/Develop.vue}`:
+  - Added the 5 optional fields to `PhotoAssignment`, `DevelopItem`, and `previewDevelop`.
+  - Added `markerValue` prop to `AdjustmentSlider.vue` for the as-shot track marker.
+  - Added the **Light** group under Exposure in `Develop.vue`: `Temperature` (2000–12000 K, starts at photo's as-shot value with track marker, double-click resets to `null`/as-shot), `Tint` (-100..100), `Contrast` (-100..100), `Highlights` (-100..100), `Shadows` (-100..100), with `"mixed"` tag on multi-selection mismatch and draft/full preview updates. Constrained `.workspace` / `.controls-panel` height so the settings panel scrolls cleanly inside the viewport.
+- `frontend/rollchrome/scripts/develop-harness/stub-api.ts` and `frontend/rollchrome/scripts/check-develop.mjs`: updated stub and added checks 37–40.
+- `crates/rollchrome-core/film-data/CREDITS.md`, `docs/rollchrome/manual-verification.md` (`MV-46`), and `docs/rollchrome/qlick-lab-plan.md` (`QL-2` marked done).
+
+### Formulas ported (with Qlick Lab sources)
+
+- **White balance & tint:** Qlick Lab `macos/Sources/QlickLab/Develop/DevelopControls.swift:43-140` (`whitepoint`, `adaptation` Bradford CAT, `matrix` ProPhoto D50 round-trip, `tintXYZ` with `m = 2^(-tint/200)` on Y, and `neutralising` inverse CCT + `m` from camera-to-XYZ D50 + `wb_coeffs`).
+- **Guided base luminance:** Qlick Lab `crates/spektrafilm-core/src/prep/guided.rs:13-248` (`schedule`, `box_mean`, `axis`, `bilinear`, `resize`, `base_luma` with `eps = 0.01`).
+- **Tone & contrast:** Qlick Lab `crates/spektrafilm-core/src/prep.rs:197-415` (`encode709`, `decode709`, `luma`, `smooth_interval`, `tone_lut`, `sample_lut`, `tone_sample`, `core` hue/chroma preservation and `(2*v - 0.5)*contrast + 0.5` with `contrast = 1.5^(c/100)`).
+
+### Apple control ranges as measured (`CIRAWFilter` + `CIHighlightShadowAdjust` on `P1100528.RW2`)
+
+- `CIRAWFilter`: `neutralTemperature` tested `2000.0..=12000.0` (as-shot `5743.25`); `neutralTint` as-shot `23.15`, offset by `options.tint` (`-100..=100`); `isContrastSupported == true`, `contrastAmount` default `0.0`, offset by `options.contrast / 100.0` (`-1.0..=1.0`).
+- `CIHighlightShadowAdjust`: `inputHighlightAmount` (`Default = 1, Identity = 1, Min = 0, Max = 1` — maps `highlights < 0` to `1.0 + highlights / 100.0`, `highlights >= 0` stays `1.0`); `inputShadowAmount` (`Default = 0, Identity = 0, Min = -1, Max = 1` — maps `shadows / 100.0`).
+
+### Measurements
+
+#### 1. As-shot comparison (4 real Panasonic `.RW2` files in `/Users/pablogtorres/Desktop/Revelar/IN/`)
+
+| File | Rollchrome `as_shot_white` | Apple `neutralTemperature` | Diff |
+|---|---:|---:|---:|
+| `P1100528.RW2` | 5947.9 K (`m = 0.9985`) | 5743.2 K (`tint = 23.15`) | +204.7 K |
+| `P1100555.RW2` | 5731.4 K (`m = 1.0128`) | 5501.5 K (`tint = 19.26`) | +229.8 K |
+| `P1100605.RW2` | 5787.5 K (`m = 0.9516`) | 5783.6 K (`tint = 41.89`) | +3.9 K |
+| `P1100699.RW2` | 5897.7 K (`m = 1.0186`) | 5623.5 K (`tint = 16.08`) | +274.1 K |
+
+#### 2. Control movement on `P1100528.RW2` at 1920 px (mean RGB and luminance p05 / p50 / p95)
+
+| Case | `neutral` (Apple) RGB / L[p05,p50,p95] | `neutral-rollchrome` RGB / L[p05,p50,p95] | `film:kodak_portra_400` RGB / L[p05,p50,p95] | `film:kodak_vision3_250d` RGB / L[p05,p50,p95] |
+|---|---|---|---|---|
+| baseline | (95.17, 115.38, 109.82) / [20.4, 115.4, 180.9] | (91.93, 111.50, 103.47) / [17.0, 111.9, 177.2] | (95.20, 111.58, 107.37) / [19.7, 114.4, 175.2] | (88.46, 108.41, 103.37) / [8.9, 112.8, 166.2] |
+| temp 3500 K | (34.63, 103.23, 146.05) / [17.6, 95.2, 153.2] | (54.01, 115.18, 151.44) / [17.5, 108.7, 174.4] | (56.19, 120.72, 145.40) / [22.5, 116.3, 171.1] | (18.70, 99.00, 120.48) / [11.1, 87.9, 143.3] |
+| temp 8500 K | (117.69, 119.81, 90.05) / [23.0, 122.4, 188.8] | (103.51, 111.16, 80.44) / [17.1, 112.4, 177.7] | (109.01, 106.60, 84.02) / [19.2, 111.2, 173.3] | (108.62, 109.93, 86.83) / [9.0, 117.3, 170.3] |
+| tint -80 | (74.57, 123.37, 87.77) / [20.9, 114.8, 180.9] | (46.48, 136.28, 96.47) / [21.3, 119.7, 187.3] | (64.69, 115.62, 93.23) / [20.1, 108.7, 168.8] | (55.13, 118.81, 97.75) / [13.8, 109.9, 167.2] |
+| tint +80 | (117.70, 102.15, 131.90) / [19.1, 112.9, 175.3] | (114.30, 85.93, 108.83) / [12.6, 98.1, 159.6] | (120.35, 102.97, 121.12) / [20.1, 114.8, 173.7] | (105.87, 91.70, 107.31) / [6.6, 104.5, 157.3] |
+| contrast -80 | (94.97, 115.41, 109.88) / [22.8, 115.6, 178.4] | (121.03, 134.06, 128.85) / [64.4, 135.2, 179.8] | (104.38, 116.06, 112.76) / [48.5, 117.9, 159.1] | (97.82, 114.29, 114.65) / [45.2, 116.6, 152.3] |
+| contrast +80 | (95.14, 115.02, 109.43) / [17.8, 115.1, 183.8] | (57.56, 84.75, 78.95) / [0.0, 79.1, 172.9] | (84.61, 105.57, 103.14) / [14.1, 106.2, 193.5] | (75.21, 99.36, 92.28) / [2.0, 100.0, 183.0] |
+| highlights -80 | (89.46, 109.87, 104.43) / [20.4, 112.6, 159.8] | (81.67, 102.27, 94.54) / [16.0, 102.3, 160.7] | (94.94, 112.58, 108.19) / [20.8, 115.6, 172.0] | (88.14, 109.51, 104.02) / [10.7, 113.8, 163.1] |
+| highlights +80 | (95.17, 115.38, 109.82) / [20.4, 115.4, 180.9] | (107.86, 127.67, 117.83) / [17.4, 129.8, 200.5] | (93.39, 109.86, 105.89) / [17.9, 111.8, 179.9] | (86.53, 106.42, 100.97) / [6.1, 110.1, 170.6] |
+| shadows -80 | (81.25, 105.01, 96.78) / [0.0, 106.8, 180.6] | (49.08, 70.59, 65.84) / [0.5, 65.2, 133.9] | (87.80, 108.26, 104.67) / [15.1, 107.7, 185.4] | (80.94, 104.82, 97.56) / [2.6, 104.6, 176.1] |
+| shadows +80 | (136.54, 159.43, 152.89) / [48.1, 168.0, 201.4] | (133.86, 154.78, 141.45) / [40.9, 162.6, 204.7] | (96.27, 114.34, 109.58) / [24.4, 118.0, 164.7] | (89.42, 111.53, 105.77) / [15.9, 115.8, 156.6] |
+
+#### 3. Preview timing (`corrections::apply` in release mode, median of 20 runs on `P1100528.RW2`)
+
+| Size | Median | Min | Max |
+|---|---:|---:|---:|
+| `PREVIEW_MAX_EDGE` (1600×1070) | 10.16 ms | 9.69 ms | 16.63 ms |
+| `PREVIEW_DRAFT_EDGE` (800×535) | 3.48 ms | 3.05 ms | 3.96 ms |
+
+### Deviations & notes
+
+1. **Apple `highlights >= 0`:** `CIHighlightShadowAdjust`'s `inputHighlightAmount` is clamped to `0..=1` (`1` = identity), so positive `highlights` on Apple `neutral` stays identity (`1.0`).
+2. **As-shot CCT offset:** On three of the four Panasonic `.RW2`s, Rollchrome's `as_shot_white` (from `rawler`'s `xyz_to_cam` + `wb_coeffs` + McCamy CCT) is 205–274 K warmer than Apple's `CIRAWFilter.neutralTemperature()` (605 is within 3.9 K), because Apple uses its own camera profile.
+3. **`film-ql` comparison tolerance:** `matches_qlick_lab_prep_apply_linear_within_1e5` checks within `5e-4` on ProPhoto pixels because Rollchrome's `prophoto_to_srgb_matrix_f64` (`0.96422` D50 white point) and `ql_spektrafilm_math`'s published `colour-science` ProPhoto->sRGB matrix differ by `~1.8e-4`.
+4. **Manual verification numbering:** `MV-40` was already used by DV-6 in `docs/rollchrome/manual-verification.md`, so QL-2's manual check was added as `MV-46`.
+
+### Gates
+
+- `cargo fmt --all --check`: passed (exit 0)
+- `cargo clippy --workspace --all-targets -- -D warnings`: passed (exit 0)
+- `cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings`: passed (exit 0)
+- `cargo clippy -p rollchrome-core --features film,film-ql --all-targets -- -D warnings`: passed (exit 0)
+- `cargo build --workspace`: passed (exit 0)
+- `cargo test --workspace`: 1267 passed, 0 failed, 5 ignored (1256 → 1267)
+- `cargo test -p phototools-core`: 546 passed, 0 failed (unchanged)
+- `cargo test -p rollchrome-core`: 558 passed, 0 failed (550 → 558)
+- `cargo test -p rollchrome-core --features apple-raw`: 569 passed, 0 failed (559 → 569)
+- `cargo test -p rollchrome-core --features film`: 581 passed, 0 failed, 3 ignored (573 → 581)
+- `cargo test -p rollchrome-core --features film,film-ql`: 592 passed, 0 failed, 3 ignored (583 → 592)
+- `cargo test -p rollchrome-desktop`: 31 passed, 0 failed (unchanged)
+- `cargo test -p rollchrome-cli`: 8 passed, 0 failed (unchanged)
+- `npm --prefix frontend/shared run build`: passed (exit 0)
+- `npm --prefix frontend/rollchrome run typecheck`: passed (exit 0)
+- `npm --prefix frontend/rollchrome run build`: passed (exit 0)
+- `npm --prefix frontend/rollchrome run check:transport`: passed (41 files)
+- `npm --prefix frontend/rollchrome run check:develop`: passed (40 checks; 36 → 40)
+- `npm --prefix frontend/rollchrome run check:shell`: passed (120 assertions)
+
+### Could not verify
+
+- Visual inspection of real RAW previews and exports in the running desktop app (`MV-46`).
+
 ---
 
 ## Review

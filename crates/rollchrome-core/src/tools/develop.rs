@@ -51,8 +51,7 @@ pub fn develop_for_edit(
         let opts = crate::media::develop::apple::AppleOptions {
             exposure_ev: 0.0,
             lens_correction: DEFAULT_LENS_CORRECTION,
-            luminance_noise_reduction: None,
-            sharpness: None,
+            ..Default::default()
         };
         if let Ok(developed) = crate::media::develop::apple::develop_apple(raw, &opts) {
             return Ok((
@@ -143,7 +142,7 @@ pub fn develop_for_edit_with(
 }
 
 /// A single file in the folder presented for development.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DevelopItem {
     /// File name in the folder (no directory).
     pub name: String,
@@ -171,6 +170,21 @@ pub struct DevelopItem {
     /// `None` keeps Apple's own default for the photograph; `capture_sharpening` keeps meaning Rollchrome's.
     #[serde(default)]
     pub apple_sharpness: Option<f32>,
+    /// White-balance temperature in kelvin (2000.0..=12000.0) (QL-2). `None` keeps as-shot.
+    #[serde(default)]
+    pub temperature: Option<f32>,
+    /// Tint adjustment (-100.0..=100.0, default 0.0) (QL-2).
+    #[serde(default)]
+    pub tint: f32,
+    /// Contrast adjustment (-100.0..=100.0, default 0.0) (QL-2).
+    #[serde(default)]
+    pub contrast: f32,
+    /// Highlights recovery/lift (-100.0..=100.0, default 0.0) (QL-2).
+    #[serde(default)]
+    pub highlights: f32,
+    /// Shadows lift/deepen (-100.0..=100.0, default 0.0) (QL-2).
+    #[serde(default)]
+    pub shadows: f32,
 }
 
 /// The reserved look id that develops a photograph with no look applied (DV-7).
@@ -217,7 +231,7 @@ impl DevelopOutput {
 }
 
 /// A planned development step for one photograph.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DevelopAction {
     pub source: String,
     pub output: String,
@@ -244,6 +258,21 @@ pub struct DevelopAction {
     /// Capture sharpness (0.0..=100.0) for Apple's neutral engine only (AR-2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub apple_sharpness: Option<f32>,
+    /// White-balance temperature in kelvin (QL-2). Skipped when `None` so old plans serialise unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f32>,
+    /// Tint adjustment (QL-2). Skipped when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tint: f32,
+    /// Contrast adjustment (QL-2). Skipped when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub contrast: f32,
+    /// Highlights adjustment (QL-2). Skipped when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub highlights: f32,
+    /// Shadows adjustment (QL-2). Skipped when 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub shadows: f32,
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -420,6 +449,22 @@ pub fn plan_develop_with(
             continue;
         }
 
+        // Live corrections range check (QL-2)
+        let corrections = crate::media::develop::corrections::Corrections {
+            temperature: item.temperature,
+            tint: item.tint,
+            contrast: item.contrast,
+            highlights: item.highlights,
+            shadows: item.shadows,
+        };
+        if let Err(err) = corrections.validate() {
+            skipped.push(Skip {
+                file: item.name,
+                reason: err.to_string(),
+            });
+            continue;
+        }
+
         // Compute output filename: <stem>.<ext>
         let stem = match item.name.rfind('.') {
             Some(idx) => &item.name[..idx],
@@ -480,6 +525,11 @@ pub fn plan_develop_with(
                 .apple_sharpness
                 .map(|v| v.clamp(0.0, 100.0))
                 .filter(|v| v.is_finite()),
+            temperature: item.temperature,
+            tint: item.tint,
+            contrast: item.contrast,
+            highlights: item.highlights,
+            shadows: item.shadows,
         });
     }
 
@@ -514,13 +564,14 @@ pub enum ResolvedLook {
 }
 
 /// Renders an Apple neutral preview when built on macOS with `apple-raw`, or returns `None`
-/// on other targets / builds (AR-2).
+/// on other targets / builds (AR-2, QL-2).
 pub fn render_apple_neutral_preview(
     raw: &[u8],
     exposure_ev: f32,
     lens_correction: bool,
     apple_noise_reduction: Option<f32>,
     apple_sharpness: Option<f32>,
+    corrections: &crate::media::develop::corrections::Corrections,
     draft: bool,
 ) -> Option<Result<crate::media::develop::Rendered, Error>> {
     #[cfg(all(feature = "apple-raw", target_os = "macos"))]
@@ -535,7 +586,9 @@ pub fn render_apple_neutral_preview(
             lens_correction,
             luminance_noise_reduction: apple_noise_reduction.map(|v| v / 100.0),
             sharpness: apple_sharpness.map(|v| v / 100.0),
-        };
+            ..Default::default()
+        }
+        .with_corrections(corrections);
         Some(crate::media::develop::apple::render_apple_preview(
             raw, &opts, max_edge, draft,
         ))
@@ -548,22 +601,32 @@ pub fn render_apple_neutral_preview(
             lens_correction,
             apple_noise_reduction,
             apple_sharpness,
+            corrections,
             draft,
         );
         None
     }
 }
 
-/// Returns Apple's default luminance noise reduction and sharpness (0..=100) for `raw`,
-/// or `None` when Core Image cannot open it or on non-macOS targets (AR-2).
-pub fn apple_neutral_defaults(raw: &[u8]) -> Option<(f32, f32)> {
+/// Apple's default slider values for a RAW photograph (AR-2, QL-2).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AppleNeutralDefaults {
+    pub noise_reduction: f32,
+    pub sharpness: f32,
+    pub temperature: f32,
+    pub tint: f32,
+}
+
+/// Returns Apple's default slider values for `raw`, or `None` when Core Image cannot open it
+/// or on non-macOS targets (AR-2, QL-2).
+pub fn apple_neutral_defaults(raw: &[u8]) -> Option<AppleNeutralDefaults> {
     #[cfg(all(feature = "apple-raw", target_os = "macos"))]
     {
-        crate::media::develop::apple::apple_defaults(raw).map(|d| {
-            (
-                (d.luminance_noise_reduction * 100.0).clamp(0.0, 100.0),
-                (d.sharpness * 100.0).clamp(0.0, 100.0),
-            )
+        crate::media::develop::apple::apple_defaults(raw).map(|d| AppleNeutralDefaults {
+            noise_reduction: (d.luminance_noise_reduction * 100.0).clamp(0.0, 100.0),
+            sharpness: (d.sharpness * 100.0).clamp(0.0, 100.0),
+            temperature: d.temperature,
+            tint: d.tint,
         })
     }
     #[cfg(not(all(feature = "apple-raw", target_os = "macos")))]
@@ -627,6 +690,18 @@ struct Encoded {
     height: u32,
 }
 
+fn corrections_from_action(
+    action: &DevelopAction,
+) -> crate::media::develop::corrections::Corrections {
+    crate::media::develop::corrections::Corrections {
+        temperature: action.temperature,
+        tint: action.tint,
+        contrast: action.contrast,
+        highlights: action.highlights,
+        shadows: action.shadows,
+    }
+}
+
 #[cfg(all(feature = "apple-raw", target_os = "macos"))]
 fn apple_options_for_action(action: &DevelopAction) -> crate::media::develop::apple::AppleOptions {
     crate::media::develop::apple::AppleOptions {
@@ -634,7 +709,9 @@ fn apple_options_for_action(action: &DevelopAction) -> crate::media::develop::ap
         lens_correction: action.lens_correction,
         luminance_noise_reduction: action.apple_noise_reduction.map(|v| v / 100.0),
         sharpness: action.apple_sharpness.map(|v| v / 100.0),
+        ..Default::default()
     }
+    .with_corrections(&corrections_from_action(action))
 }
 
 /// Develops one photograph and encodes every output the plan asks for (DV-7).
@@ -710,7 +787,7 @@ fn develop_one(
         1.0,
     );
     // After the lens and the noise, before the look: grain is added later and never sharpened (DV-10).
-    let denoised = if action.capture_sharpening > 0.0 {
+    let mut denoised = if action.capture_sharpening > 0.0 {
         crate::media::develop::sharpen::capture_sharpen(
             linear.width,
             linear.height,
@@ -724,6 +801,21 @@ fn develop_one(
     } else {
         denoised
     };
+    // Live corrections (white balance, contrast, highlights, shadows) on linear ProPhoto before the look (QL-2).
+    let corrections = corrections_from_action(action);
+    if !corrections.is_identity() {
+        let as_shot_kelvin = crate::media::develop::corrections::as_shot_white(raw_bytes)
+            .map(|(k, _)| k)
+            .unwrap_or(5500.0);
+        crate::media::develop::corrections::apply(
+            &mut denoised,
+            linear.width,
+            linear.height,
+            &corrections,
+            as_shot_kelvin,
+        )
+        .map_err(|e| e.to_string())?;
+    }
 
     let mut encoded = Vec::with_capacity(outputs.len());
     match look {
@@ -1335,6 +1427,7 @@ mod tests {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         }];
         let existing = BTreeSet::new();
 
@@ -1371,6 +1464,7 @@ mod tests {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         }];
         let existing = BTreeSet::new();
         let plan = plan_develop(&items, OutputFormat::Tiff, &existing);
@@ -1396,6 +1490,7 @@ mod tests {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         }];
         let plan = plan_develop(&items, OutputFormat::Jpeg { quality: 90 }, &existing);
 
@@ -1423,6 +1518,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
             DevelopItem {
                 name: "IMG_0001.CR2".to_string(),
@@ -1434,6 +1530,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
         ];
         let existing = BTreeSet::new();
@@ -1464,6 +1561,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
             DevelopItem {
                 name: "notes.txt".to_string(),
@@ -1475,6 +1573,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
         ];
         let existing = BTreeSet::new();
@@ -1501,6 +1600,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
             DevelopItem {
                 name: "B.RAF".to_string(),
@@ -1512,6 +1612,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
             DevelopItem {
                 name: "C.RAF".to_string(),
@@ -1523,6 +1624,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
             DevelopItem {
                 name: "D.RAF".to_string(),
@@ -1534,6 +1636,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
             DevelopItem {
                 name: "E.RAF".to_string(),
@@ -1545,6 +1648,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
         ];
         let existing = BTreeSet::new();
@@ -1573,6 +1677,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
             DevelopItem {
                 name: "a/b.RAF".to_string(),
@@ -1584,6 +1689,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
             DevelopItem {
                 name: "".to_string(),
@@ -1595,6 +1701,7 @@ mod tests {
                 capture_sharpening: 0.0,
                 apple_noise_reduction: None,
                 apple_sharpness: None,
+                ..Default::default()
             },
         ];
         let existing = BTreeSet::new();
@@ -1636,6 +1743,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
                 DevelopAction {
                     source: "raw2.dng".to_string(),
@@ -1649,6 +1757,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
             ],
             skipped: Vec::new(),
@@ -1708,6 +1817,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
                 DevelopAction {
                     source: "raw2.dng".to_string(),
@@ -1721,6 +1831,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
             ],
             skipped: Vec::new(),
@@ -1770,6 +1881,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
                 DevelopAction {
                     source: "good.dng".to_string(),
@@ -1783,6 +1895,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
             ],
             skipped: Vec::new(),
@@ -1826,6 +1939,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
                 DevelopAction {
                     source: "raw2.dng".to_string(),
@@ -1839,6 +1953,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
             ],
             skipped: Vec::new(),
@@ -1885,6 +2000,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
                 DevelopAction {
                     source: "raw2.dng".to_string(),
@@ -1898,6 +2014,7 @@ mod tests {
                     capture_sharpening: 0.0,
                     apple_noise_reduction: None,
                     apple_sharpness: None,
+                    ..Default::default()
                 },
             ],
             skipped: Vec::new(),
@@ -1985,6 +2102,7 @@ mod tests {
             capture_sharpening: 35.0,
             apple_noise_reduction: Some(60.0),
             apple_sharpness: Some(80.0),
+            ..Default::default()
         };
         let plan = plan_develop(&[item], OutputFormat::Tiff, &BTreeSet::new());
         assert_eq!(plan.actions.len(), 1);
@@ -1993,5 +2111,46 @@ mod tests {
         let opts = apple_options_for_action(&plan.actions[0]);
         assert_eq!(opts.luminance_noise_reduction, Some(0.6));
         assert_eq!(opts.sharpness, Some(0.8));
+    }
+
+    #[test]
+    fn an_old_plan_serialises_unchanged() {
+        let item = DevelopItem {
+            name: "photo.dng".to_string(),
+            look: Some(NEUTRAL_LOOK.to_string()),
+            exposure_ev: 0.5,
+            grain: Grain::Fine,
+            noise_reduction: 25.0,
+            lens_correction: false,
+            capture_sharpening: 0.0,
+            apple_noise_reduction: None,
+            apple_sharpness: None,
+            ..Default::default()
+        };
+        let plan = plan_develop(
+            &[item],
+            OutputFormat::Jpeg { quality: 95 },
+            &BTreeSet::new(),
+        );
+        assert_eq!(plan.actions.len(), 1);
+        let json = serde_json::to_value(&plan).expect("serialize plan");
+        let action_obj = json["actions"][0].as_object().expect("action object");
+        for key in ["temperature", "tint", "contrast", "highlights", "shadows"] {
+            assert!(
+                !action_obj.contains_key(key),
+                "neutral plan action must omit {key}, got {action_obj:?}"
+            );
+        }
+
+        // And out-of-range corrections are skipped in planning.
+        let bad = DevelopItem {
+            name: "bad.dng".to_string(),
+            look: Some(NEUTRAL_LOOK.to_string()),
+            contrast: 150.0,
+            ..Default::default()
+        };
+        let bad_plan = plan_develop(&[bad], OutputFormat::Tiff, &BTreeSet::new());
+        assert!(bad_plan.actions.is_empty());
+        assert_eq!(bad_plan.skipped.len(), 1);
     }
 }

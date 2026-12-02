@@ -1578,6 +1578,7 @@ fn the_plan_refuses_noise_outside_0_to_100() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         },
         DevelopItem {
             name: "over.dng".to_string(),
@@ -1589,6 +1590,7 @@ fn the_plan_refuses_noise_outside_0_to_100() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         },
         DevelopItem {
             name: "nan.dng".to_string(),
@@ -1600,6 +1602,7 @@ fn the_plan_refuses_noise_outside_0_to_100() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         },
         DevelopItem {
             name: "zero.dng".to_string(),
@@ -1611,6 +1614,7 @@ fn the_plan_refuses_noise_outside_0_to_100() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         },
         DevelopItem {
             name: "hundred.dng".to_string(),
@@ -1622,6 +1626,7 @@ fn the_plan_refuses_noise_outside_0_to_100() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         },
     ];
 
@@ -1697,6 +1702,7 @@ fn a_camera_look_export_at_zero_noise_is_unchanged() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         }],
         skipped: Vec::new(),
         also: None,
@@ -1754,6 +1760,7 @@ fn a_camera_look_export_with_noise_reduction_differs() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         }],
         skipped: Vec::new(),
         also: None,

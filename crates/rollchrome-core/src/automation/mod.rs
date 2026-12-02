@@ -187,8 +187,7 @@ impl Automation {
                     noise_reduction: r.noise_reduction,
                     lens_correction: r.lens_correction,
                     capture_sharpening: r.capture_sharpening,
-                    apple_noise_reduction: None,
-                    apple_sharpness: None,
+                    ..Default::default()
                 });
             }
         } else {
@@ -207,8 +206,7 @@ impl Automation {
                         noise_reduction: r.noise_reduction,
                         lens_correction: r.lens_correction,
                         capture_sharpening: r.capture_sharpening,
-                        apple_noise_reduction: None,
-                        apple_sharpness: None,
+                        ..Default::default()
                     });
                 } else if !resolved_folder.join(name).is_file() {
                     missing_skipped.push(Skip {
@@ -224,8 +222,7 @@ impl Automation {
                         noise_reduction: r.noise_reduction,
                         lens_correction: r.lens_correction,
                         capture_sharpening: r.capture_sharpening,
-                        apple_noise_reduction: None,
-                        apple_sharpness: None,
+                        ..Default::default()
                     });
                 }
             }

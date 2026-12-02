@@ -113,3 +113,17 @@ They name what they show, like the histogram's channels, and stay the same in li
   always-visible actions.
 - `CLAUDE.md`'s design-language section is rewritten in QL-3a: the radius and shadow rules change, and the reasons
   go with them.
+
+## The owner's decisions (2026-12-02)
+
+*"Your design proposal is great, we are taking it for both Rollchrome and the webapp, always round corners, one drop
+shadow behind the floating panel … I like your proposal in the mock up!"*
+
+1. **Scope: both applications.** The shared tokens change, so PhotoTools' web and desktop screens take the shape
+   too. This supersedes the recommendation above of a Rollchrome-only layer.
+2. **The one shadow, `--lift`:** accepted, for floating panels only.
+3. **Develop's tabs (Look · Light · Output):** as in the mockup.
+4. **Edit and Batch:** rounded too, *"always round corners"*. Only the picture itself stays square.
+
+Built as **QL-3a** (tokens, shared components, a `check:shape` gate; [brief](../briefs/QL-3a.md)), then **QL-3b**
+(Develop re-laid).

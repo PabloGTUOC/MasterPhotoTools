@@ -1,6 +1,6 @@
 # `QL-2` · Live corrections in Develop: temperature, tint, contrast, highlights, shadows
 
-> **Status:** changes requested (review 2)
+> **Status:** approved (review 3), merged
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-2` · **Branch:** `ql-2`,
 > cut from `main` after this brief
 
@@ -133,12 +133,12 @@ passes them to `render_apple_preview` the same way. `as_shot_white` is computed 
 
 ### Acceptance
 
-- [ ] **Identity:** with all corrections neutral, every look's output is byte-identical to `main`'s, on P1100528
+- [x] **Identity:** with all corrections neutral, every look's output is byte-identical to `main`'s, on P1100528
   (owner's `~/Desktop/Revelar/IN`, read-only) at 1920 px. Check four looks: `neutral`, `neutral-rollchrome`,
   `film:kodak_portra_400` and `film:kodak_vision3_250d`. Use a test or an example; report it.
-- [ ] **As shot:** `as_shot_white` on the four test RAW fixtures used by `develop_tests.rs`, against Apple's
+- [x] **As shot:** `as_shot_white` on the four test RAW fixtures used by `develop_tests.rs`, against Apple's
   `CIRAWFilter.neutralTemperature`, within 150 K each. Report every pair.
-- [ ] **Each control moves what it says, on every path.** P1100528 at 1920 px, on `neutral-rollchrome`,
+- [x] **Each control moves what it says, on every path.** P1100528 at 1920 px, on `neutral-rollchrome`,
   `film:kodak_portra_400`, `film:kodak_vision3_250d` and (macOS) `neutral`, each control at both ends:
   - temperature ±2000 K from as shot changes mean (R − B) with the sign of the change (warmer = R − B up);
   - tint +100 lowers mean G relative to (R + B)/2, and −100 raises it;
@@ -147,21 +147,21 @@ passes them to `render_apple_preview` the same way. `as_shot_white` is computed 
   - shadows +100 raises the 5th percentile and moves the 95th by less than 3%.
 
   Report the table of numbers, 4 looks × 5 controls × 2 ends.
-- [ ] **The port is faithful:** under `film-ql`, `corrections::apply` for highlights, shadows and contrast matches
+- [x] **The port is faithful:** under `film-ql`, `corrections::apply` for highlights, shadows and contrast matches
   `ql_spektrafilm_core::prep::apply_linear` with the same values, within 1e-5. Compare on a 64×64 gradient after
   the ProPhoto↔its-space conversion Qlick does, or compare in Qlick's input space if you call it with
   `"ProPhoto RGB"`. Say which.
-- [ ] **Old plans unchanged:** a plan JSON from `main` with no corrections serialises to the same bytes.
-- [ ] **Live:** `check:develop` gains assertions:
+- [x] **Old plans unchanged:** a plan JSON from `main` with no corrections serialises to the same bytes.
+- [x] **Live:** `check:develop` gains assertions:
   - the five controls exist in the order above;
   - moving each one sends a preview request carrying it, from the harness's recorded calls;
   - double-click resets temperature to the stub's as-shot value;
   - a mixed selection shows "mixed".
 
   Count 36 → more.
-- [ ] **Preview time:** the time `corrections::apply` adds at `PREVIEW_MAX_EDGE` and at draft size, on the M4 Pro,
+- [x] **Preview time:** the time `corrections::apply` adds at `PREVIEW_MAX_EDGE` and at draft size, on the M4 Pro,
   median of 20. Budget: ≤ 15 ms at full preview size. Report it.
-- [ ] New Rust tests, at least:
+- [x] New Rust tests, at least:
   - `neutral_corrections_change_no_bit`
   - `a_higher_temperature_is_warmer`
   - `tint_plus_is_magenta`
@@ -172,7 +172,7 @@ passes them to `render_apple_preview` the same way. `as_shot_white` is computed 
   - `an_old_plan_serialises_unchanged`
   - `as_shot_white_is_near_apple_s` (apple-raw)
   - `apple_neutral_follows_temperature` (apple-raw)
-- [ ] Counts before → after for every gate; every test accounted for.
+- [x] Counts before → after for every gate; every test accounted for.
 
 ### Gates
 
@@ -571,3 +571,37 @@ two items below change code, so the full run comes with round 3.
    - Update `CREDITS.md`'s Code entry to say the tone controls are *adapted from*, not *ported from*, Qlick Lab.
 3. **Report 3**: the as-shot table, the renamed test's output, and every gate's counts. Run on AC power, and stop
    if `pmset` says battery below 30%.
+
+### Review 3 · 2026-12-02 · **Approved**
+
+Read Report 3 and the diff `7830edd..21e35a2`:
+
+- **As shot:** under `apple-raw`, `as_shot_white` takes `neutralTemperature` itself. `neutralising` now gives only
+  the tint multiplier. The rawler fallback and its +4 to +274 K are documented on the function. The test holds 1 K
+  on P1100528.
+- **The tone section** is documented as adapted from Qlick Lab, with the three changes and their reason. The test is
+  renamed `contrast_matches_qlick_lab_s_at_equal_strength`, and `CREDITS.md` says *adapted from*.
+
+**Gates re-run on `21e35a2`.** The Mac was on battery at 73–71%, so the run covered the crates rounds 2 and 3
+changed; the full suite ran on round 1's `046e82b`, and `phototools-core` and the PhotoTools crates are untouched
+since.
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| clippy: workspace, `apple-raw`, `film,film-ql` | clean |
+| `cargo test -p rollchrome-core` | 558 |
+| `cargo test -p rollchrome-core --features apple-raw` | 569 |
+| `cargo test -p rollchrome-core --features film,film-ql` | 592, 3 ignored |
+| `cargo test -p rollchrome-desktop` / `rollchrome-cli` | 31 / 8 |
+| `npm --prefix frontend/rollchrome run typecheck` | clean |
+| `check:develop` | 41 of 41 |
+| `check:shell` | passed |
+
+Every count matches the report.
+
+With Report 2's table, all acceptance criteria are met: identity with `main`, as shot, each control at ±100, the
+contrast test at 1e-5, old plans, `check:develop` 36 → 41, and the preview cost (10.2 ms). MV-46 awaits the owner on
+real photographs.
+
+**Approved.**

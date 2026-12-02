@@ -1,6 +1,6 @@
 # `QL-2` · Live corrections in Develop: temperature, tint, contrast, highlights, shadows
 
-> **Status:** changes requested (review 1)
+> **Status:** changes requested (review 2)
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-2` · **Branch:** `ql-2`,
 > cut from `main` after this brief
 
@@ -490,3 +490,46 @@ also run, and pass. The marker is additive and absent unless `markerValue` is gi
    - Nothing may write inside `crates/` at run time.
 7. **Report again** under a new heading: the ±100 table (4 paths × 5 controls × 2 ends, mean RGB and luminance p1,
    p5, p50, p95, p99), the as-shot table, the identity results, and every gate's counts.
+
+### Review 2 · 2026-12-02 · **Changes requested** (two small items)
+
+Read Report 2 and the diff `ee3513f..b9234f1`. The gates were **not** re-run this round: the Mac is on battery, and
+two items below change code, so the full run comes with round 3.
+
+**Met:**
+
+- **Identity:** byte-identical to `main` on all four looks, for the developed file and the preview.
+- **Tone controls at ±100**, checked against the table:
+  - highlights −100 moves the median by at most 2.6% (Apple), and p99 falls on every path;
+  - shadows ±100 moves p95 by at most 1.5%, and p5 moves the right way on every path;
+  - contrast ±100 moves the median by at most 4.9% (Vision3 250D +100), and spreads or narrows p5–p95 on every
+    path.
+- **The root cause is shown:** the input's median sits at Rec.709 0.29, not at Qlick's pivot of 0.5. The median
+  placement (0.285) and the windows are reasoned in the report.
+- **Apple:** shadows through `shadowBias` and `boostShadowAmount`, as measured. Highlights limited to −100–0 on
+  Apple's neutral, asserted by `check:develop` 41.
+- **Stray film data:** the two paths are gone.
+
+**Changes requested:**
+
+1. **As shot: one number for both engines.** P1100605 is still 301 K from Apple. The cause given (a strong camera
+   tint, off the Planckian locus, where the two definitions of CCT part) is plausible. But the slider starts at a
+   different temperature for the same photograph depending on the look. So 5500 K set on Apple's neutral is not
+   the same light on a film look.
+
+   Under `apple-raw`, take **`neutralTemperature` itself** as `as_shot_kelvin`. Keep `neutralising` only for the
+   tint multiplier, and the rawler path where `apple-raw` is not built. Identity stays exact, since temperature
+   equal to as shot is the identity. The four files then agree by construction: `as_shot_white_is_near_apple_s`
+   asserts within 1 K on P1100528 when present. Report the four rows again. Without `apple-raw` the rawler numbers
+   from Report 1 stand (+4 to +274 K): say so in the module comment.
+2. **The port test claims more than it tests.** In round 1, `matches_qlick_lab_prep_apply_linear_within_1e5`
+   compared highlights −45, shadows +55 and contrast +35 with Qlick's `apply_linear`. Now it compares contrast
+   alone, rescaled for the new base 1.32. That follows from changing the highlights and shadows windows on
+   purpose, but the test's name and the report still say the port matches Qlick Lab.
+   - Rename it `contrast_matches_qlick_lab_s_at_equal_strength`.
+   - Add a doc comment on `corrections.rs`'s tone section: highlights and shadows use Rollchrome's own windows
+     (`smoothstep` 0.02–0.26 and 0.28–0.50) **instead of** Qlick Lab's curve, contrast keeps Qlick's formula with
+     base 1.32, and all three are placed at median 0.285. The reasons are the Report 2 measurements.
+   - Update `CREDITS.md`'s Code entry to say the tone controls are *adapted from*, not *ported from*, Qlick Lab.
+3. **Report 3**: the as-shot table, the renamed test's output, and every gate's counts. Run on AC power, and stop
+   if `pmset` says battery below 30%.

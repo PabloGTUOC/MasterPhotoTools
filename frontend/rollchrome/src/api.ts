@@ -944,6 +944,9 @@ export type OutputFormat =
   | { kind: 'jpeg'; quality: number }
   | { kind: 'tiff' };
 
+/** Film stock category in Develop's film picker (QL-1b). */
+export type FilmGroup = 'colour_negative' | 'slide' | 'motion_picture' | 'black_and_white';
+
 /** Information about a built-in look (RP-1). */
 export interface BuiltinLookInfo {
   id: string;
@@ -953,6 +956,8 @@ export interface BuiltinLookInfo {
   tungsten?: boolean;
   /** The file name ensure_look_lut gives this look in the LUT library. */
   library_file_name: string;
+  /** Film stock category for film looks (QL-1b). */
+  group?: FilmGroup;
 }
 
 /** How a saved film LUT treats colour balance (DV-6). */

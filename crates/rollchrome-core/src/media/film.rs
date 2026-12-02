@@ -42,6 +42,24 @@ pub enum FilmBackend {
     Cpu,
 }
 
+/// Which simulation engine develops a stock (QL-1b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilmEngine {
+    Rollchrome,
+    QlickLab,
+}
+
+/// Film category shown in Develop's film picker (QL-1b).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilmGroup {
+    ColourNegative,
+    Slide,
+    MotionPicture,
+    BlackAndWhite,
+}
+
 /// Film stock specification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FilmStockInfo {
@@ -51,17 +69,22 @@ pub struct FilmStockInfo {
     pub is_slide: bool,
     /// Balanced for tungsten light, so blue in daylight unless printed through a filter (DV-6).
     pub tungsten: bool,
+    pub engine: FilmEngine,
+    pub group: FilmGroup,
 }
 
-/// All 18 supported film stocks in defined order (DV-4).
+/// Supported film stocks (13 kept on Rollchrome's engine; 40 Qlick Lab stocks when `film-ql` is enabled).
 pub static FILM_STOCKS: &[FilmStockInfo] = &[
-    // Kodak (13)
+    // --- Kept on Rollchrome's engine (13) ---
+    // Colour negative (9)
     FilmStockInfo {
         id: "kodak_portra_160",
         name: "Kodak Portra 160",
         maker: "Kodak",
         is_slide: false,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::ColourNegative,
     },
     FilmStockInfo {
         id: "kodak_portra_400",
@@ -69,6 +92,8 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         maker: "Kodak",
         is_slide: false,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::ColourNegative,
     },
     FilmStockInfo {
         id: "kodak_portra_800",
@@ -76,6 +101,8 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         maker: "Kodak",
         is_slide: false,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::ColourNegative,
     },
     FilmStockInfo {
         id: "kodak_ektar_100",
@@ -83,6 +110,8 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         maker: "Kodak",
         is_slide: false,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::ColourNegative,
     },
     FilmStockInfo {
         id: "kodak_gold_200",
@@ -90,6 +119,8 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         maker: "Kodak",
         is_slide: false,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::ColourNegative,
     },
     FilmStockInfo {
         id: "kodak_ultramax_400",
@@ -97,63 +128,17 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         maker: "Kodak",
         is_slide: false,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::ColourNegative,
     },
-    FilmStockInfo {
-        id: "kodak_ektachrome_100",
-        name: "Kodak Ektachrome 100",
-        maker: "Kodak",
-        is_slide: true,
-        tungsten: false,
-    },
-    FilmStockInfo {
-        id: "kodak_kodachrome_64",
-        name: "Kodak Kodachrome 64",
-        maker: "Kodak",
-        is_slide: true,
-        tungsten: false,
-    },
-    FilmStockInfo {
-        id: "kodak_vision3_50d",
-        name: "Kodak Vision3 50D",
-        maker: "Kodak",
-        is_slide: false,
-        tungsten: false,
-    },
-    FilmStockInfo {
-        id: "kodak_vision3_200t",
-        name: "Kodak Vision3 200T",
-        maker: "Kodak",
-        is_slide: false,
-        tungsten: true,
-    },
-    FilmStockInfo {
-        id: "kodak_vision3_250d",
-        name: "Kodak Vision3 250D",
-        maker: "Kodak",
-        is_slide: false,
-        tungsten: false,
-    },
-    FilmStockInfo {
-        id: "kodak_vision3_500t",
-        name: "Kodak Vision3 500T",
-        maker: "Kodak",
-        is_slide: false,
-        tungsten: true,
-    },
-    FilmStockInfo {
-        id: "kodak_verita_200d",
-        name: "Kodak Verita 200D",
-        maker: "Kodak",
-        is_slide: false,
-        tungsten: false,
-    },
-    // Fujifilm (5)
     FilmStockInfo {
         id: "fujifilm_c200",
         name: "Fujifilm C200",
         maker: "Fujifilm",
         is_slide: false,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::ColourNegative,
     },
     FilmStockInfo {
         id: "fujifilm_pro_400h",
@@ -161,6 +146,8 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         maker: "Fujifilm",
         is_slide: false,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::ColourNegative,
     },
     FilmStockInfo {
         id: "fujifilm_xtra_400",
@@ -168,6 +155,27 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         maker: "Fujifilm",
         is_slide: false,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::ColourNegative,
+    },
+    // Slide (4)
+    FilmStockInfo {
+        id: "kodak_ektachrome_100",
+        name: "Kodak Ektachrome 100",
+        maker: "Kodak",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::Slide,
+    },
+    FilmStockInfo {
+        id: "kodak_kodachrome_64",
+        name: "Kodak Kodachrome 64",
+        maker: "Kodak",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::Slide,
     },
     FilmStockInfo {
         id: "fujifilm_provia_100f",
@@ -175,6 +183,8 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         maker: "Fujifilm",
         is_slide: true,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::Slide,
     },
     FilmStockInfo {
         id: "fujifilm_velvia_100",
@@ -182,14 +192,427 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         maker: "Fujifilm",
         is_slide: true,
         tungsten: false,
+        engine: FilmEngine::Rollchrome,
+        group: FilmGroup::Slide,
+    },
+    // --- Qlick Lab stocks (40, enabled with `film-ql`) ---
+    // Colour negative (13)
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_portra_800_push1",
+        name: "Kodak Portra 800 (Push 1)",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_portra_800_push2",
+        name: "Kodak Portra 800 (Push 2)",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_kodacolor_100",
+        name: "Kodak Kodacolor 100",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_aerocolor_2460",
+        name: "Kodak Aerocolor IV 2460",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_pro_160ns",
+        name: "Fujifilm Pro 160NS",
+        maker: "Fujifilm",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_superia_200",
+        name: "Fujifilm Superia 200",
+        maker: "Fujifilm",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_reala_100",
+        name: "Fujifilm Superia Reala 100",
+        maker: "Fujifilm",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "cinestill_400d",
+        name: "CineStill 400D",
+        maker: "CineStill",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "cinestill_800t",
+        name: "CineStill 800T",
+        maker: "CineStill",
+        is_slide: false,
+        tungsten: true,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "harman_phoenix_200",
+        name: "Harman Phoenix 200",
+        maker: "Harman",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "lomography_color_100",
+        name: "Lomography Color Negative 100",
+        maker: "Lomography",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "lomography_lomochrome_metropolis",
+        name: "LomoChrome Metropolis",
+        maker: "Lomography",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "lomography_lomochrome_turquoise",
+        name: "LomoChrome Turquoise",
+        maker: "Lomography",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::ColourNegative,
+    },
+    // Slide (9)
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_kodachrome_25",
+        name: "Kodak Kodachrome 25",
+        maker: "Kodak",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::Slide,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_kodachrome_200",
+        name: "Kodak Kodachrome 200",
+        maker: "Kodak",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::Slide,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_aerochrome_1443",
+        name: "Kodak Aerochrome III 1443 (infrared)",
+        maker: "Kodak",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::Slide,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_velvia_50",
+        name: "Fujifilm Velvia 50",
+        maker: "Fujifilm",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::Slide,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_astia_100f",
+        name: "Fujifilm Astia 100F",
+        maker: "Fujifilm",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::Slide,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "agfa_agfachrome_50",
+        name: "Agfa Agfachrome 50",
+        maker: "Agfa",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::Slide,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "agfa_agfachrome_100",
+        name: "Agfa Agfachrome 100",
+        maker: "Agfa",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::Slide,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "agfa_agfachrome_200",
+        name: "Agfa Agfachrome 200",
+        maker: "Agfa",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::Slide,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fotufilm_infrared_color",
+        name: "Infrared Color (creative)",
+        maker: "Fotufilm",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::Slide,
+    },
+    // Motion picture (9)
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_vision3_50d",
+        name: "Kodak Vision3 50D",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::MotionPicture,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_vision3_200t",
+        name: "Kodak Vision3 200T",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: true,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::MotionPicture,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_vision3_250d",
+        name: "Kodak Vision3 250D",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::MotionPicture,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_vision3_500t",
+        name: "Kodak Vision3 500T",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: true,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::MotionPicture,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_verita_200d",
+        name: "Kodak Verita 200D",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::MotionPicture,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_eterna_500",
+        name: "Fujifilm Eterna 500",
+        maker: "Fujifilm",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::MotionPicture,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_eterna_vivid_500",
+        name: "Fujifilm Eterna Vivid 500",
+        maker: "Fujifilm",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::MotionPicture,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_reala_500d",
+        name: "Fujifilm Reala 500D",
+        maker: "Fujifilm",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::MotionPicture,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_f64d",
+        name: "Fujifilm F-64D",
+        maker: "Fujifilm",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::MotionPicture,
+    },
+    // Black and white (9)
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_trix400_d76_8min",
+        name: "Kodak Tri-X 400 (experimental)",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::BlackAndWhite,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_tmax_100",
+        name: "Kodak T-MAX 100",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::BlackAndWhite,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_doublex",
+        name: "Kodak Double-X 5222",
+        maker: "Kodak",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::BlackAndWhite,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "kodak_trix",
+        name: "Kodak Tri-X Reversal 7266",
+        maker: "Kodak",
+        is_slide: true,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::BlackAndWhite,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "ilford_hp5_plus",
+        name: "Ilford HP5 Plus",
+        maker: "Ilford",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::BlackAndWhite,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "ilford_fp4_plus",
+        name: "Ilford FP4 Plus",
+        maker: "Ilford",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::BlackAndWhite,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "ilford_delta_3200",
+        name: "Ilford Delta 3200",
+        maker: "Ilford",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::BlackAndWhite,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "fujifilm_acros_100_ii",
+        name: "Fujifilm Neopan 100 Acros II",
+        maker: "Fujifilm",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::BlackAndWhite,
+    },
+    #[cfg(feature = "film-ql")]
+    FilmStockInfo {
+        id: "leica_monopan_50",
+        name: "Leica Monopan 50 (experimental)",
+        maker: "Leica",
+        is_slide: false,
+        tungsten: false,
+        engine: FilmEngine::QlickLab,
+        group: FilmGroup::BlackAndWhite,
     },
 ];
 
 /// The file name `ensure_look_lut` and `film_lut` give a film simulation in the LUT library.
-pub fn film_lut_file_name(name: &str, balance: LutBalance) -> String {
+/// Bumping the Qlick Lab or spektrafilm tag forces `ensure_look_lut` to rebuild LUTs when an
+/// engine's output changes, leaving older files in the library untouched for existing edits.
+pub fn film_lut_file_name(name: &str, balance: LutBalance, engine: FilmEngine) -> String {
+    let engine_tag = match engine {
+        FilmEngine::Rollchrome => "spektrafilm",
+        FilmEngine::QlickLab => "qlick lab",
+    };
     let tag = match balance {
-        LutBalance::NeutralGrey => "neutral (spektrafilm)",
-        LutBalance::AsFilm => "(spektrafilm)",
+        LutBalance::NeutralGrey => format!("neutral ({engine_tag})"),
+        LutBalance::AsFilm => format!("({engine_tag})"),
     };
     format!("{name} {tag}.cube")
 }
@@ -212,10 +635,14 @@ pub fn film_look_list() -> Vec<BuiltinLookInfo> {
             name: s.name.to_string(),
             maker: s.maker.to_string(),
             tungsten: s.tungsten,
-            library_file_name: edit_film_lut_file_name(s.name, edit_balance(s.tungsten)),
+            library_file_name: edit_film_lut_file_name(s.name, edit_balance(s.tungsten), s.engine),
+            group: Some(s.group),
         })
         .collect()
 }
+
+const IRRADIANCE_XY_TC_NPY: &[u8] =
+    include_bytes!("../../film-data/luts/spectral_upsampling/irradiance_xy_tc.npy");
 
 /// Embedded film profiles, LUTs, and filter tables.
 pub static EMBEDDED_FILES: &[(&str, &[u8])] = &[
@@ -230,7 +657,7 @@ pub static EMBEDDED_FILES: &[(&str, &[u8])] = &[
     ),
     (
         "luts/spectral_upsampling/irradiance_xy_tc.npy",
-        include_bytes!("../../film-data/luts/spectral_upsampling/irradiance_xy_tc.npy"),
+        IRRADIANCE_XY_TC_NPY,
     ),
     (
         "profiles/fujifilm_c200.json",
@@ -318,10 +745,230 @@ pub static EMBEDDED_FILES: &[(&str, &[u8])] = &[
     ),
 ];
 
-/// First 12 hex characters of SHA-256 over all embedded files' names and contents.
-pub fn embedded_files_hash() -> String {
+#[cfg(feature = "film-ql")]
+static EMBEDDED_FILES_QL: &[(&str, &[u8])] = &[
+    ("CREDITS.md", include_bytes!("../../film-data/CREDITS.md")),
+    (
+        "SPEKTRAFILM_LICENSE.txt",
+        include_bytes!("../../film-data/SPEKTRAFILM_LICENSE.txt"),
+    ),
+    (
+        "FOTUFILM_LICENSE.txt",
+        include_bytes!("../../film-data/FOTUFILM_LICENSE.txt"),
+    ),
+    (
+        "filters/neutral_print_filters.json",
+        include_bytes!("../../film-data/filters-ql/neutral_print_filters.json"),
+    ),
+    (
+        "luts/spectral_upsampling/hanatos2025_irradiance_xy_tc.npy",
+        IRRADIANCE_XY_TC_NPY,
+    ),
+    (
+        "profiles/agfa_agfachrome_100.json",
+        include_bytes!("../../film-data/profiles-ql/agfa_agfachrome_100.json"),
+    ),
+    (
+        "profiles/agfa_agfachrome_200.json",
+        include_bytes!("../../film-data/profiles-ql/agfa_agfachrome_200.json"),
+    ),
+    (
+        "profiles/agfa_agfachrome_50.json",
+        include_bytes!("../../film-data/profiles-ql/agfa_agfachrome_50.json"),
+    ),
+    (
+        "profiles/cinestill_400d.json",
+        include_bytes!("../../film-data/profiles-ql/cinestill_400d.json"),
+    ),
+    (
+        "profiles/cinestill_800t.json",
+        include_bytes!("../../film-data/profiles-ql/cinestill_800t.json"),
+    ),
+    (
+        "profiles/fotufilm_infrared_color.json",
+        include_bytes!("../../film-data/profiles-ql/fotufilm_infrared_color.json"),
+    ),
+    (
+        "profiles/fujifilm_acros_100_ii.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_acros_100_ii.json"),
+    ),
+    (
+        "profiles/fujifilm_astia_100f.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_astia_100f.json"),
+    ),
+    (
+        "profiles/fujifilm_crystal_archive_typeii.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_crystal_archive_typeii.json"),
+    ),
+    (
+        "profiles/fujifilm_eterna_500.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_eterna_500.json"),
+    ),
+    (
+        "profiles/fujifilm_eterna_vivid_500.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_eterna_vivid_500.json"),
+    ),
+    (
+        "profiles/fujifilm_f64d.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_f64d.json"),
+    ),
+    (
+        "profiles/fujifilm_pro_160ns.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_pro_160ns.json"),
+    ),
+    (
+        "profiles/fujifilm_reala_100.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_reala_100.json"),
+    ),
+    (
+        "profiles/fujifilm_reala_500d.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_reala_500d.json"),
+    ),
+    (
+        "profiles/fujifilm_superia_200.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_superia_200.json"),
+    ),
+    (
+        "profiles/fujifilm_velvia_50.json",
+        include_bytes!("../../film-data/profiles-ql/fujifilm_velvia_50.json"),
+    ),
+    (
+        "profiles/harman_phoenix_200.json",
+        include_bytes!("../../film-data/profiles-ql/harman_phoenix_200.json"),
+    ),
+    (
+        "profiles/ilford_delta_3200.json",
+        include_bytes!("../../film-data/profiles-ql/ilford_delta_3200.json"),
+    ),
+    (
+        "profiles/ilford_fp4_plus.json",
+        include_bytes!("../../film-data/profiles-ql/ilford_fp4_plus.json"),
+    ),
+    (
+        "profiles/ilford_hp5_plus.json",
+        include_bytes!("../../film-data/profiles-ql/ilford_hp5_plus.json"),
+    ),
+    (
+        "profiles/ilford_mgrc_deluxe_grade2.json",
+        include_bytes!("../../film-data/profiles-ql/ilford_mgrc_deluxe_grade2.json"),
+    ),
+    (
+        "profiles/kodak_2302.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_2302.json"),
+    ),
+    (
+        "profiles/kodak_2383.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_2383.json"),
+    ),
+    (
+        "profiles/kodak_2393.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_2393.json"),
+    ),
+    (
+        "profiles/kodak_aerochrome_1443.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_aerochrome_1443.json"),
+    ),
+    (
+        "profiles/kodak_aerocolor_2460.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_aerocolor_2460.json"),
+    ),
+    (
+        "profiles/kodak_doublex.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_doublex.json"),
+    ),
+    (
+        "profiles/kodak_ektacolor_edge.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_ektacolor_edge.json"),
+    ),
+    (
+        "profiles/kodak_endura_premier.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_endura_premier.json"),
+    ),
+    (
+        "profiles/kodak_kodachrome_200.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_kodachrome_200.json"),
+    ),
+    (
+        "profiles/kodak_kodachrome_25.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_kodachrome_25.json"),
+    ),
+    (
+        "profiles/kodak_kodacolor_100.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_kodacolor_100.json"),
+    ),
+    (
+        "profiles/kodak_portra_800_push1.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_portra_800_push1.json"),
+    ),
+    (
+        "profiles/kodak_portra_800_push2.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_portra_800_push2.json"),
+    ),
+    (
+        "profiles/kodak_portra_endura.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_portra_endura.json"),
+    ),
+    (
+        "profiles/kodak_supra_endura.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_supra_endura.json"),
+    ),
+    (
+        "profiles/kodak_tmax_100.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_tmax_100.json"),
+    ),
+    (
+        "profiles/kodak_trix.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_trix.json"),
+    ),
+    (
+        "profiles/kodak_trix400_d76_8min.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_trix400_d76_8min.json"),
+    ),
+    (
+        "profiles/kodak_ultra_endura.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_ultra_endura.json"),
+    ),
+    (
+        "profiles/kodak_verita_200d.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_verita_200d.json"),
+    ),
+    (
+        "profiles/kodak_vision3_200t.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_vision3_200t.json"),
+    ),
+    (
+        "profiles/kodak_vision3_250d.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_vision3_250d.json"),
+    ),
+    (
+        "profiles/kodak_vision3_500t.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_vision3_500t.json"),
+    ),
+    (
+        "profiles/kodak_vision3_50d.json",
+        include_bytes!("../../film-data/profiles-ql/kodak_vision3_50d.json"),
+    ),
+    (
+        "profiles/leica_monopan_50.json",
+        include_bytes!("../../film-data/profiles-ql/leica_monopan_50.json"),
+    ),
+    (
+        "profiles/lomography_color_100.json",
+        include_bytes!("../../film-data/profiles-ql/lomography_color_100.json"),
+    ),
+    (
+        "profiles/lomography_lomochrome_metropolis.json",
+        include_bytes!("../../film-data/profiles-ql/lomography_lomochrome_metropolis.json"),
+    ),
+    (
+        "profiles/lomography_lomochrome_turquoise.json",
+        include_bytes!("../../film-data/profiles-ql/lomography_lomochrome_turquoise.json"),
+    ),
+];
+
+fn files_hash(files: &[(&str, &[u8])]) -> String {
     let mut hasher = Sha256::new();
-    for (name, bytes) in EMBEDDED_FILES {
+    for (name, bytes) in files {
         hasher.update(name.as_bytes());
         hasher.update(bytes);
     }
@@ -329,14 +976,18 @@ pub fn embedded_files_hash() -> String {
     hex[..12].to_string()
 }
 
-/// Materialises embedded film data into `<base_dir>/film-data-<hash>/`.
-///
-/// On first use, writes files into a temporary sibling directory and atomically renames it.
-/// If the directory already exists and all files are intact, reuses them without touching mtimes.
-/// Missing or truncated files are repaired.
-pub fn ensure_film_data(base_dir: &Path) -> Result<PathBuf, Error> {
-    let hash = embedded_files_hash();
-    let target_dir = base_dir.join(format!("film-data-{hash}"));
+/// First 12 hex characters of SHA-256 over all embedded files' names and contents.
+pub fn embedded_files_hash() -> String {
+    files_hash(EMBEDDED_FILES)
+}
+
+fn unpack_embedded_files(
+    base_dir: &Path,
+    prefix: &str,
+    files: &[(&str, &[u8])],
+) -> Result<PathBuf, Error> {
+    let hash = files_hash(files);
+    let target_dir = base_dir.join(format!("{prefix}-{hash}"));
 
     if !target_dir.exists() {
         std::fs::create_dir_all(base_dir).map_err(Error::Io)?;
@@ -345,12 +996,12 @@ pub fn ensure_film_data(base_dir: &Path) -> Result<PathBuf, Error> {
             .unwrap_or_default()
             .as_nanos();
         let temp_path = base_dir.join(format!(
-            ".film-data-{hash}.tmp-{}-{nonce}",
+            ".{prefix}-{hash}.tmp-{}-{nonce}",
             std::process::id()
         ));
         std::fs::create_dir_all(&temp_path).map_err(Error::Io)?;
 
-        for (rel, bytes) in EMBEDDED_FILES {
+        for (rel, bytes) in files {
             let out_file = temp_path.join(rel);
             if let Some(parent) = out_file.parent() {
                 std::fs::create_dir_all(parent).map_err(Error::Io)?;
@@ -367,7 +1018,7 @@ pub fn ensure_film_data(base_dir: &Path) -> Result<PathBuf, Error> {
     }
 
     // Verify all files exist and match expected size; repair missing or damaged files
-    for (rel, bytes) in EMBEDDED_FILES {
+    for (rel, bytes) in files {
         let file_path = target_dir.join(rel);
         let valid = match std::fs::metadata(&file_path) {
             Ok(meta) => meta.is_file() && meta.len() == bytes.len() as u64,
@@ -382,6 +1033,21 @@ pub fn ensure_film_data(base_dir: &Path) -> Result<PathBuf, Error> {
     }
 
     Ok(target_dir)
+}
+
+/// Materialises embedded film data into `<base_dir>/film-data-<hash>/`.
+///
+/// On first use, writes files into a temporary sibling directory and atomically renames it.
+/// If the directory already exists and all files are intact, reuses them without touching mtimes.
+/// Missing or truncated files are repaired.
+pub fn ensure_film_data(base_dir: &Path) -> Result<PathBuf, Error> {
+    unpack_embedded_files(base_dir, "film-data", EMBEDDED_FILES)
+}
+
+/// Materialises embedded Qlick Lab `0.3.4` film data into `<base_dir>/film-data-ql-<hash>/`.
+#[cfg(feature = "film-ql")]
+pub fn ensure_film_data_ql(base_dir: &Path) -> Result<PathBuf, Error> {
+    unpack_embedded_files(base_dir, "film-data-ql", EMBEDDED_FILES_QL)
 }
 
 #[cfg(feature = "film")]
@@ -428,6 +1094,24 @@ static PIPELINE_CACHE: std::sync::Mutex<PipelineCache> = std::sync::Mutex::new(P
     entries: std::collections::VecDeque::new(),
 });
 
+#[cfg(any(feature = "film", feature = "film-ql"))]
+fn print_for(stock: &FilmStockInfo, target_print: Option<&str>) -> Result<String, Error> {
+    if stock.is_slide {
+        Ok(stock.id.to_string())
+    } else if let Some(target) = target_print {
+        Ok(target.to_string())
+    } else if stock.id == "kodak_doublex" {
+        Ok("kodak_2302".to_string())
+    } else if stock.group == FilmGroup::BlackAndWhite {
+        Ok("ilford_mgrc_deluxe_grade2".to_string())
+    } else {
+        Err(Error::Internal(format!(
+            "film {} has no target_print and is not a slide",
+            stock.id
+        )))
+    }
+}
+
 #[cfg(feature = "film")]
 fn get_or_build_pipeline(
     stock_info: &FilmStockInfo,
@@ -463,16 +1147,7 @@ fn get_or_build_pipeline(
     let mut film = spektrafilm_core::profile::load_profile_by_name(&data_path, stock_info.id)
         .map_err(|e| Error::Internal(format!("loading film profile {}: {e}", stock_info.id)))?;
 
-    let print_stock = if stock_info.is_slide {
-        stock_info.id.to_string()
-    } else if let Some(ref target) = film.info.target_print {
-        target.clone()
-    } else {
-        return Err(Error::Internal(format!(
-            "film {} has no target_print and is not a slide",
-            stock_info.id
-        )));
-    };
+    let print_stock = print_for(stock_info, film.info.target_print.as_deref())?;
 
     let mut print = spektrafilm_core::profile::load_profile_by_name(&data_path, &print_stock)
         .map_err(|e| Error::Internal(format!("loading print profile {print_stock}: {e}")))?;
@@ -686,16 +1361,25 @@ pub enum LutInput {
 /// LX100 RW2s of 2026-11-22, +0.75 EV puts Ektar 100, Portra 400 and Velvia 100 within 0.01 EV of
 /// Develop on average (each photograph within 0.2 EV: Develop meters each one, a LUT cannot), with
 /// 98–99% of Develop's colourfulness, where the sRGB-in LUT had 63–74% and −0.26 EV.
+/// On Qlick Lab's engine (QL-1b), +0.75 EV also puts Vision3 250D (+0.0665 EV), Portra 800 (Push 1)
+/// (+0.0597 EV), and Velvia 50 (+0.0800 EV) within +0.0687 EV of `render_stock` on average
+/// (P1100528 and P1100560 at 1920 px), so the same +0.75 EV is used for both engines.
 pub const EDIT_FILM_EXPOSURE_EV: f32 = 0.75;
 
 /// The file name `ensure_look_lut` gives a film simulation in Edit's LUT library. Different from
 /// [`film_lut_file_name`] (the LUT for other editors) because the two are built for different input,
 /// and from earlier Edit LUTs, so photographs already edited with those keep them: v2 built them for
-/// the neutral, v3 changed how slides are scanned (`prepare_slide`).
-pub fn edit_film_lut_file_name(name: &str, balance: LutBalance) -> String {
+/// the neutral, v3 changed how slides are scanned (`prepare_slide`). Qlick-engine stocks use
+/// `(qlick lab v1)` so old `(spektrafilm v3)` LUTs are rebuilt on Qlick Lab's engine rather than
+/// reused; the next change to either engine's output bumps its version.
+pub fn edit_film_lut_file_name(name: &str, balance: LutBalance, engine: FilmEngine) -> String {
+    let engine_tag = match engine {
+        FilmEngine::Rollchrome => "spektrafilm v3",
+        FilmEngine::QlickLab => "qlick lab v1",
+    };
     let tag = match balance {
-        LutBalance::NeutralGrey => "neutral (spektrafilm v3)",
-        LutBalance::AsFilm => "(spektrafilm v3)",
+        LutBalance::NeutralGrey => format!("neutral ({engine_tag})"),
+        LutBalance::AsFilm => format!("({engine_tag})"),
     };
     format!("{name} {tag}.cube")
 }
@@ -747,16 +1431,7 @@ fn lut_pipeline(
 ) -> Result<(spektrafilm_core::pipeline::Pipeline, String), Error> {
     let mut film = spektrafilm_core::profile::load_profile_by_name(data_path, stock.id)
         .map_err(|e| Error::Internal(format!("loading film profile {}: {e}", stock.id)))?;
-    let print_stock = if stock.is_slide {
-        stock.id.to_string()
-    } else if let Some(target) = film.info.target_print.clone() {
-        target
-    } else {
-        return Err(Error::Internal(format!(
-            "film {} has no target_print and is not a slide",
-            stock.id
-        )));
-    };
+    let print_stock = print_for(stock, film.info.target_print.as_deref())?;
     let mut print = spektrafilm_core::profile::load_profile_by_name(data_path, &print_stock)
         .map_err(|e| Error::Internal(format!("loading print profile {print_stock}: {e}")))?;
 
@@ -789,22 +1464,14 @@ fn lut_pipeline(
     Ok((pipeline, print_stock))
 }
 
-/// One sRGB colour through a LUT pipeline, as its own 1×1 picture: the scanner's unsharp mask and
-/// the glare look at neighbouring pixels, so a grid rendered as one picture would blur its entries
-/// into each other.
 #[cfg(feature = "film")]
-fn lut_sample(
-    pipeline: &spektrafilm_core::pipeline::Pipeline,
-    backend: &dyn spektrafilm_gpu::ComputeBackend,
-    srgb: [f64; 3],
-    input: LutInput,
-) -> [f64; 3] {
+fn lut_sample_input(srgb: [f64; 3], input: LutInput) -> Vec<f64> {
     let linear = [
         srgb_decode(srgb[0]),
         srgb_decode(srgb[1]),
         srgb_decode(srgb[2]),
     ];
-    let data = match input {
+    match input {
         LutInput::Srgb => linear.to_vec(),
         LutInput::NeutralRendering { .. } => {
             // Back through the neutral's last steps: sRGB to linear ProPhoto, then its tone curve.
@@ -821,10 +1488,129 @@ fn lut_sample(
                 })
                 .collect()
         }
-    };
+    }
+}
+
+/// One sRGB colour through a LUT pipeline, as its own 1×1 picture: the scanner's unsharp mask and
+/// the glare look at neighbouring pixels, so a grid rendered as one picture would blur its entries
+/// into each other.
+#[cfg(feature = "film")]
+fn lut_sample(
+    pipeline: &spektrafilm_core::pipeline::Pipeline,
+    backend: &dyn spektrafilm_gpu::ComputeBackend,
+    srgb: [f64; 3],
+    input: LutInput,
+) -> [f64; 3] {
+    let data = lut_sample_input(srgb, input);
     let input = spektrafilm_math::image::ImageBuf::from_data(1, 1, data);
     let out = pipeline.process(input, backend);
     [out.data[0], out.data[1], out.data[2]]
+}
+
+#[cfg(feature = "film-ql")]
+fn ql_profile_source(stock_id: &str, film: &ql_spektrafilm_core::profile::Profile) -> &'static str {
+    let meta = &film.metadata;
+    if stock_id.starts_with("fotufilm")
+        || meta.license.contains("Fotufilm")
+        || meta.copyright.contains("Fotufilm")
+    {
+        "Fotufilm"
+    } else if stock_id == "kodak_trix400_d76_8min"
+        || meta.copyright.contains("spektrafilm-rs contributors")
+    {
+        "Negs"
+    } else {
+        "spektrafilm"
+    }
+}
+
+/// The Qlick Lab LUT pipeline (QL-1b): mirrors [`lut_pipeline`] using `ql_spektrafilm_*` and
+/// Qlick Lab's defaults (with `prep`, `post`, and `effects` off).
+#[cfg(feature = "film-ql")]
+fn lut_pipeline_ql(
+    stock: &FilmStockInfo,
+    y_shift: f32,
+    m_shift: f32,
+    data_path: &Path,
+    input: LutInput,
+) -> Result<
+    (
+        ql_spektrafilm_core::pipeline::Pipeline,
+        String,
+        &'static str,
+    ),
+    Error,
+> {
+    let mut film = ql_spektrafilm_core::profile::load_profile_by_name(data_path, stock.id)
+        .map_err(|e| {
+            Error::Internal(format!("loading qlick-lab film profile {}: {e}", stock.id))
+        })?;
+    let source = ql_profile_source(stock.id, &film);
+    let print_stock = print_for(stock, film.info.target_print.as_deref())?;
+    let mut print = ql_spektrafilm_core::profile::load_profile_by_name(data_path, &print_stock)
+        .map_err(|e| {
+            Error::Internal(format!(
+                "loading qlick-lab print profile {print_stock}: {e}"
+            ))
+        })?;
+
+    let mut params = ql_spektrafilm_core::params::RuntimeParams::default();
+    params.io.scan_film = stock.is_slide;
+    params.io.input_color_space = "sRGB".to_string();
+    params.io.input_cctf_decoding = false;
+    params.io.output_color_space = "sRGB".to_string();
+    params.io.output_cctf_encoding = true;
+    params.film_render.grain.active = false;
+    params.film_render.halation.active = false;
+    params.film_render.dir_couplers.active = false;
+    params.camera.auto_exposure = false;
+    params.enlarger.y_filter_shift = y_shift;
+    params.enlarger.m_filter_shift = m_shift;
+    params.prep = ql_spektrafilm_core::prep::PrepParams::default();
+    params.post = ql_spektrafilm_core::post::PostParams::default();
+    params.effects.ca_enabled = false;
+    prepare_slide_ql(stock, &mut film, &mut print, &mut params);
+    if let LutInput::NeutralRendering { .. } = input {
+        params.io.input_color_space = "ProPhoto RGB".to_string();
+        params.film_render.dir_couplers.active = true;
+    }
+
+    let mut pipeline =
+        ql_spektrafilm_core::pipeline::Pipeline::new_with_spectral(film, print, params, data_path)
+            .map_err(|e| Error::Internal(format!("calibrating qlick-lab {}: {e}", stock.id)))?;
+    if let LutInput::NeutralRendering { exposure_ev } = input {
+        pipeline.params.camera.exposure_compensation_ev = exposure_ev;
+    }
+    Ok((pipeline, print_stock, source))
+}
+
+#[cfg(feature = "film-ql")]
+fn lut_sample_ql(
+    pipeline: &ql_spektrafilm_core::pipeline::Pipeline,
+    backend: &dyn ql_spektrafilm_gpu::ComputeBackend,
+    srgb: [f64; 3],
+    input: LutInput,
+) -> [f64; 3] {
+    let data = lut_sample_input(srgb, input);
+    let input = ql_spektrafilm_math::image::ImageBuf::from_data(1, 1, data);
+    let out = pipeline.process(input, backend);
+    [out.data[0], out.data[1], out.data[2]]
+}
+
+#[cfg(feature = "film-ql")]
+fn neutral_shifts_ql(
+    stock: &FilmStockInfo,
+    data_path: &Path,
+    input: LutInput,
+) -> Result<(f32, f32), Error> {
+    let backend = ql_spektrafilm_gpu::cpu_backend::CpuBackend;
+    let grey = [NEUTRAL_PROBE; 3];
+    let cast = |y: f32, m: f32| -> Result<[f64; 2], Error> {
+        let (pipeline, _, _) = lut_pipeline_ql(stock, y, m, data_path, input)?;
+        let o = lut_sample_ql(&pipeline, &backend, grey, input);
+        Ok([o[0] - o[1], o[2] - o[1]])
+    };
+    solve_neutral_shifts(stock, cast)
 }
 
 /// The enlarger filter shifts that print 18% grey neutral for `stock`, by Newton's method on
@@ -842,6 +1628,14 @@ fn neutral_shifts(
         let o = lut_sample(&pipeline, &backend, grey, input);
         Ok([o[0] - o[1], o[2] - o[1]])
     };
+    solve_neutral_shifts(stock, cast)
+}
+
+#[cfg(feature = "film")]
+fn solve_neutral_shifts(
+    stock: &FilmStockInfo,
+    cast: impl Fn(f32, f32) -> Result<[f64; 2], Error>,
+) -> Result<(f32, f32), Error> {
     const STEP: f32 = 2.0;
     const MAX_STEP: f64 = 40.0;
     let (mut y, mut m) = (0.0f32, 0.0f32);
@@ -919,41 +1713,93 @@ pub fn film_lut_with(
         .iter()
         .find(|s| s.id == stock)
         .ok_or_else(|| Error::Refused(format!("unknown film stock: '{stock}'")))?;
-    let data_path = ensure_film_data(data_dir)?;
 
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let (y_shift, m_shift) = match balance {
-            LutBalance::AsFilm => (0.0, 0.0),
-            LutBalance::NeutralGrey => neutral_shifts(info, &data_path, input)?,
-        };
-        let (pipeline, print_stock) = lut_pipeline(info, y_shift, m_shift, &data_path, input)?;
-        let backend = spektrafilm_gpu::cpu_backend::CpuBackend;
-
         let n = FILM_LUT_SIZE;
         let level = |k: usize| k as f64 / (n - 1) as f64;
-        // `.cube` order: red varies fastest, then green, then blue.
-        let rows: Vec<String> = (0..n * n * n)
-            .into_par_iter()
-            .map(|i| {
-                let o = lut_sample(
-                    &pipeline,
-                    &backend,
-                    [level(i % n), level((i / n) % n), level(i / (n * n))],
-                    input,
-                );
-                let c = |v: f64| v.clamp(0.0, 1.0);
-                format!("{:.6} {:.6} {:.6}", c(o[0]), c(o[1]), c(o[2]))
-            })
-            .collect();
+        let format_row = |o: [f64; 3]| {
+            let c = |v: f64| v.clamp(0.0, 1.0);
+            format!("{:.6} {:.6} {:.6}", c(o[0]), c(o[1]), c(o[2]))
+        };
+
+        let (y_shift, m_shift, print_stock, header_line, rows) = match info.engine {
+            FilmEngine::Rollchrome => {
+                let data_path = ensure_film_data(data_dir)?;
+                let (y_shift, m_shift) = match balance {
+                    LutBalance::AsFilm => (0.0, 0.0),
+                    LutBalance::NeutralGrey => neutral_shifts(info, &data_path, input)?,
+                };
+                let (pipeline, print_stock) =
+                    lut_pipeline(info, y_shift, m_shift, &data_path, input)?;
+                let backend = spektrafilm_gpu::cpu_backend::CpuBackend;
+                let rows: Vec<String> = (0..n * n * n)
+                    .into_par_iter()
+                    .map(|i| {
+                        let o = lut_sample(
+                            &pipeline,
+                            &backend,
+                            [level(i % n), level((i / n) % n), level(i / (n * n))],
+                            input,
+                        );
+                        format_row(o)
+                    })
+                    .collect();
+                (
+                    y_shift,
+                    m_shift,
+                    print_stock,
+                    "# Created by Rollchrome with spektrafilm (GPL-3.0); film data CC BY-SA 4.0, spektrafilm by Andrea Volpato".to_string(),
+                    rows,
+                )
+            }
+            FilmEngine::QlickLab => {
+                #[cfg(feature = "film-ql")]
+                {
+                    let data_path = ensure_film_data_ql(data_dir)?;
+                    let (y_shift, m_shift) = match balance {
+                        LutBalance::AsFilm => (0.0, 0.0),
+                        LutBalance::NeutralGrey => neutral_shifts_ql(info, &data_path, input)?,
+                    };
+                    let (pipeline, print_stock, source) =
+                        lut_pipeline_ql(info, y_shift, m_shift, &data_path, input)?;
+                    let backend = ql_spektrafilm_gpu::cpu_backend::CpuBackend;
+                    let rows: Vec<String> = (0..n * n * n)
+                        .into_par_iter()
+                        .map(|i| {
+                            let o = lut_sample_ql(
+                                &pipeline,
+                                &backend,
+                                [level(i % n), level((i / n) % n), level(i / (n * n))],
+                                input,
+                            );
+                            format_row(o)
+                        })
+                        .collect();
+                    (
+                        y_shift,
+                        m_shift,
+                        print_stock,
+                        format!("# Created by Rollchrome with Qlick Lab's engine (GPL-3.0-only); film data CC BY-SA 4.0 ({source})"),
+                        rows,
+                    )
+                }
+                #[cfg(not(feature = "film-ql"))]
+                {
+                    return Err(Error::Refused(
+                        "qlick-lab film simulation is not built into this program".to_string(),
+                    ));
+                }
+            }
+        };
 
         let (file_name, input_line, effects_line) = match input {
             LutInput::Srgb => (
-                film_lut_file_name(info.name, balance),
+                film_lut_file_name(info.name, balance, info.engine),
                 "sRGB (gamma-encoded)".to_string(),
                 "No grain, halation, DIR couplers or auto exposure.",
             ),
             LutInput::NeutralRendering { exposure_ev } => (
-                edit_film_lut_file_name(info.name, balance),
+                edit_film_lut_file_name(info.name, balance, info.engine),
                 format!(
                     "Rollchrome's neutral rendering (sRGB), its tone curve undone; exposure {exposure_ev:+.2} EV"
                 ),
@@ -967,7 +1813,7 @@ pub fn film_lut_with(
             format!("printed on {print_stock}")
         };
         let mut cube = format!(
-            "# Created by Rollchrome with spektrafilm (GPL-3.0); film data CC BY-SA 4.0, spektrafilm by Andrea Volpato\n\
+            "{header_line}\n\
              # Input: {input_line}. Output: sRGB. {id} {printed}.\n\
              # {effects_line} Enlarger Y/M shift {y_shift:.1} {m_shift:.1}.\n\
              TITLE \"{title}\"\n\
@@ -1096,7 +1942,7 @@ fn resolve_film_data_dir_ql(data_dir: &Path) -> Result<PathBuf, Error> {
     {
         data_dir.to_path_buf()
     } else {
-        ensure_film_data(data_dir)?
+        ensure_film_data_ql(data_dir)?
     };
     let ql_lut = data_path.join("luts/spectral_upsampling/hanatos2025_irradiance_xy_tc.npy");
     let rc_lut = data_path.join("luts/spectral_upsampling/irradiance_xy_tc.npy");
@@ -1172,16 +2018,7 @@ fn get_or_build_pipeline_ql(
     let mut film = ql_spektrafilm_core::profile::load_profile_by_name(&data_path, stock_info.id)
         .map_err(|e| Error::Internal(format!("loading film profile {}: {e}", stock_info.id)))?;
 
-    let print_stock = if stock_info.is_slide {
-        stock_info.id.to_string()
-    } else if let Some(ref target) = film.info.target_print {
-        target.clone()
-    } else {
-        return Err(Error::Internal(format!(
-            "film {} has no target_print and is not a slide",
-            stock_info.id
-        )));
-    };
+    let print_stock = print_for(stock_info, film.info.target_print.as_deref())?;
 
     let mut print = ql_spektrafilm_core::profile::load_profile_by_name(&data_path, &print_stock)
         .map_err(|e| Error::Internal(format!("loading print profile {print_stock}: {e}")))?;
@@ -1379,6 +2216,81 @@ fn render_film_ql_with_mode(
     })
 }
 
+/// Renders a linear ProPhoto RGB image on the stock's configured engine (QL-1b).
+#[cfg(feature = "film")]
+#[allow(clippy::too_many_arguments)]
+pub fn render_stock(
+    linear: &[[f32; 3]],
+    width: u32,
+    height: u32,
+    stock: &str,
+    grain: Grain,
+    exposure_ev: f32,
+    output: FilmOutput,
+    backend: FilmBackend,
+    data_dir: &Path,
+) -> Result<Vec<[f32; 3]>, Error> {
+    let stock_info = FILM_STOCKS
+        .iter()
+        .find(|s| s.id == stock)
+        .ok_or_else(|| Error::Refused(format!("unknown film stock: '{stock}'")))?;
+
+    match stock_info.engine {
+        FilmEngine::Rollchrome => render_film(
+            linear,
+            width,
+            height,
+            stock,
+            grain,
+            exposure_ev,
+            output,
+            backend,
+            data_dir,
+        ),
+        FilmEngine::QlickLab => {
+            #[cfg(feature = "film-ql")]
+            {
+                render_film_ql(
+                    linear,
+                    width,
+                    height,
+                    stock,
+                    grain,
+                    exposure_ev,
+                    output,
+                    backend,
+                    data_dir,
+                )
+            }
+            #[cfg(not(feature = "film-ql"))]
+            {
+                Err(Error::Refused(
+                    "qlick-lab film simulation is not built into this program".to_string(),
+                ))
+            }
+        }
+    }
+}
+
+/// Fallback stub when the film feature is disabled.
+#[cfg(not(feature = "film"))]
+#[allow(clippy::too_many_arguments)]
+pub fn render_stock(
+    _linear: &[[f32; 3]],
+    _width: u32,
+    _height: u32,
+    _stock: &str,
+    _grain: Grain,
+    _exposure_ev: f32,
+    _output: FilmOutput,
+    _backend: FilmBackend,
+    _data_dir: &Path,
+) -> Result<Vec<[f32; 3]>, Error> {
+    Err(Error::Refused(
+        "film simulation is not built into this program".to_string(),
+    ))
+}
+
 #[cfg(all(test, feature = "film-ql"))]
 mod tests {
     use super::*;
@@ -1431,6 +2343,221 @@ mod tests {
                 assert!(ch.is_finite(), "non-finite channel {ch}");
                 assert!((0.0..=1.0).contains(&ch), "out of sRGB range: {ch}");
             }
+        }
+    }
+
+    #[test]
+    fn every_stock_has_a_profile_it_can_load() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let rc_data = ensure_film_data(tmp.path()).expect("ensure_film_data");
+        let ql_data = ensure_film_data_ql(tmp.path()).expect("ensure_film_data_ql");
+
+        for stock in FILM_STOCKS {
+            match stock.engine {
+                FilmEngine::Rollchrome => {
+                    let film = spektrafilm_core::profile::load_profile_by_name(&rc_data, stock.id)
+                        .unwrap_or_else(|e| panic!("rollchrome film profile {}: {e}", stock.id));
+                    if !stock.is_slide {
+                        let print_id = film
+                            .info
+                            .target_print
+                            .as_deref()
+                            .unwrap_or_else(|| panic!("{} missing target_print", stock.id));
+                        spektrafilm_core::profile::load_profile_by_name(&rc_data, print_id)
+                            .unwrap_or_else(|e| {
+                                panic!("rollchrome print profile {print_id} for {}: {e}", stock.id)
+                            });
+                    }
+                }
+                FilmEngine::QlickLab => {
+                    let film =
+                        ql_spektrafilm_core::profile::load_profile_by_name(&ql_data, stock.id)
+                            .unwrap_or_else(|e| panic!("qlick-lab film profile {}: {e}", stock.id));
+                    if !stock.is_slide {
+                        let print_id = print_for(stock, film.info.target_print.as_deref())
+                            .unwrap_or_else(|e| panic!("{}: {e}", stock.id));
+                        ql_spektrafilm_core::profile::load_profile_by_name(&ql_data, &print_id)
+                            .unwrap_or_else(|e| {
+                                panic!("qlick-lab print profile {print_id} for {}: {e}", stock.id)
+                            });
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn motion_picture_stocks_render_on_qlick_lab_s_engine() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let (w, h) = (8u32, 8u32);
+        let pixels = vec![[0.18f32, 0.18, 0.18]; (w * h) as usize];
+        let mp: Vec<&FilmStockInfo> = FILM_STOCKS
+            .iter()
+            .filter(|s| s.group == FilmGroup::MotionPicture)
+            .collect();
+        assert_eq!(mp.len(), 9);
+        for stock in mp {
+            assert_eq!(stock.engine, FilmEngine::QlickLab);
+            let out = render_stock(
+                &pixels,
+                w,
+                h,
+                stock.id,
+                Grain::Off,
+                0.0,
+                FilmOutput::Srgb,
+                FilmBackend::Cpu,
+                tmp.path(),
+            )
+            .unwrap_or_else(|e| panic!("render_stock failed for {}: {e}", stock.id));
+            assert_eq!(out.len(), (w * h) as usize);
+            for px in &out {
+                for &ch in px {
+                    assert!(ch.is_finite(), "{} non-finite channel {ch}", stock.id);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_qlick_lab_stock_renders_a_finite_image() {
+        let t = std::time::Instant::now();
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let (w, h) = (8u32, 8u32);
+        let pixels = vec![[0.18f32, 0.18, 0.18]; (w * h) as usize];
+        let ql_stocks: Vec<&FilmStockInfo> = FILM_STOCKS
+            .iter()
+            .filter(|s| s.engine == FilmEngine::QlickLab)
+            .collect();
+        assert_eq!(ql_stocks.len(), 40);
+        for stock in ql_stocks {
+            let out = render_stock(
+                &pixels,
+                w,
+                h,
+                stock.id,
+                Grain::Off,
+                0.0,
+                FilmOutput::Srgb,
+                FilmBackend::Cpu,
+                tmp.path(),
+            )
+            .unwrap_or_else(|e| panic!("render_stock failed for {}: {e}", stock.id));
+            assert_eq!(out.len(), (w * h) as usize);
+            for px in &out {
+                for &ch in px {
+                    assert!(ch.is_finite(), "{} non-finite channel {ch}", stock.id);
+                }
+            }
+        }
+        eprintln!(
+            "every_qlick_lab_stock_renders_a_finite_image: 40 stocks in {:.2}s",
+            t.elapsed().as_secs_f64()
+        );
+    }
+
+    #[test]
+    fn a_qlick_lab_stock_s_lut_is_built_on_qlick_lab_s_engine() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let edit = edit_film_lut("kodak_vision3_250d", tmp.path()).expect("edit_film_lut");
+        assert_eq!(edit.file_name, "Kodak Vision3 250D (qlick lab v1).cube");
+        assert!(edit.cube.contains("Qlick Lab's engine (GPL-3.0-only)"));
+
+        let lut = crate::media::edit::lut::Lut::from_bytes("v3.cube", edit.cube.as_bytes())
+            .expect("parse cube");
+        let ql_mid = lut.sample([0.5, 0.5, 0.5]);
+
+        // Sample the old 0.3.2 profile through Rollchrome's `lut_pipeline`.
+        let rc_data = ensure_film_data(tmp.path()).expect("ensure_film_data");
+        let info = FILM_STOCKS
+            .iter()
+            .find(|s| s.id == "kodak_vision3_250d")
+            .unwrap();
+        let input = LutInput::NeutralRendering {
+            exposure_ev: EDIT_FILM_EXPOSURE_EV,
+        };
+        let (rc_pipe, _) = lut_pipeline(info, 0.0, 0.0, &rc_data, input).expect("rc lut_pipeline");
+        let rc_mid = lut_sample(
+            &rc_pipe,
+            &spektrafilm_gpu::cpu_backend::CpuBackend,
+            [0.5, 0.5, 0.5],
+            input,
+        );
+        let max_diff = ql_mid
+            .iter()
+            .zip(rc_mid.iter())
+            .map(|(&a, &b)| (f64::from(a) - b).abs())
+            .fold(0.0f64, f64::max);
+        assert!(
+            max_diff > 1e-3,
+            "expected Qlick Lab LUT to differ from 0.3.2 lut_pipeline; ql={ql_mid:?}, rc={rc_mid:?}"
+        );
+    }
+
+    #[test]
+    fn a_tungsten_qlick_lab_stock_s_neutral_lut_prints_grey() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let lut = film_lut("kodak_vision3_500t", LutBalance::NeutralGrey, tmp.path())
+            .expect("neutral film_lut");
+        assert_eq!(lut.file_name, "Kodak Vision3 500T neutral (qlick lab).cube");
+        let parsed = crate::media::edit::lut::Lut::from_bytes("500t.cube", lut.cube.as_bytes())
+            .expect("parse cube");
+        let mid = parsed.sample([NEUTRAL_PROBE as f32; 3]);
+        let spread = mid.iter().cloned().fold(f32::MIN, f32::max)
+            - mid.iter().cloned().fold(f32::MAX, f32::min);
+        assert!(
+            spread <= 0.005,
+            "500T neutral 18% grey spread {spread} > 0.005: {mid:?}"
+        );
+    }
+
+    #[test]
+    fn a_black_and_white_lut_is_grey() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        for stock in ["ilford_hp5_plus", "kodak_trix"] {
+            let lut = edit_film_lut(stock, tmp.path()).expect("B&W edit_film_lut");
+            let parsed = crate::media::edit::lut::Lut::from_bytes("bw.cube", lut.cube.as_bytes())
+                .expect("parse cube");
+            for (idx, &[r, g, b]) in parsed.data.iter().enumerate() {
+                let spread = r.max(g).max(b) - r.min(g).min(b);
+                assert!(
+                    spread <= 0.01,
+                    "{stock} entry {idx} not grey: [{r}, {g}, {b}] (spread {spread})"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod kept_tests {
+    use super::*;
+
+    #[test]
+    fn the_kept_stocks_stay_on_rollchrome_s_engine() {
+        let kept = [
+            "fujifilm_c200",
+            "fujifilm_pro_400h",
+            "fujifilm_provia_100f",
+            "fujifilm_velvia_100",
+            "fujifilm_xtra_400",
+            "kodak_ektachrome_100",
+            "kodak_ektar_100",
+            "kodak_gold_200",
+            "kodak_kodachrome_64",
+            "kodak_portra_160",
+            "kodak_portra_400",
+            "kodak_portra_800",
+            "kodak_ultramax_400",
+        ];
+        let rc: Vec<&str> = FILM_STOCKS
+            .iter()
+            .filter(|s| s.engine == FilmEngine::Rollchrome)
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(rc.len(), 13);
+        for id in kept {
+            assert!(rc.contains(&id), "expected {id} on FilmEngine::Rollchrome");
         }
     }
 }

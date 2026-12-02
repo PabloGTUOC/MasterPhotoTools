@@ -22,7 +22,7 @@ use crate::media::develop::{
     correct_lens, develop_linear, effective_noise_reduction, linear_to_developed_with, noise_level,
     output_sharpen, reduce_noise, render_sized, DevelopOptions, Look, OutputFormat, ToneCurve,
 };
-use crate::media::film::{render_film, FilmBackend, FilmOutput, Grain};
+use crate::media::film::{render_stock, FilmBackend, FilmOutput, Grain};
 
 /// Default noise reduction value Develop gives a new photograph (`developState.ts`).
 pub const DEFAULT_NOISE_REDUCTION: f32 = 25.0;
@@ -784,7 +784,7 @@ fn develop_one(
                     }
                     OutputFormat::Tiff => (FilmOutput::ProPhotoLinear, None),
                 };
-                let rendered = render_film(
+                let rendered = render_stock(
                     &denoised,
                     linear.width,
                     linear.height,

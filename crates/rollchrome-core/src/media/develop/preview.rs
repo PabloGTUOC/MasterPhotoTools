@@ -7,7 +7,7 @@ use std::path::Path;
 
 use crate::media::develop::render::{render, Look, OutputFormat, Rendered};
 use crate::media::develop::{develop_linear, DevelopOptions, LinearProPhoto};
-use crate::media::film::{render_film, FilmBackend, FilmOutput, Grain};
+use crate::media::film::{render_stock, FilmBackend, FilmOutput, Grain};
 use crate::media::segment::to_upright;
 use crate::tools::develop::ResolvedLook;
 
@@ -216,7 +216,7 @@ impl DevelopPreview {
                 Error::Refused("no folder for the film simulation data was given".to_string())
             })?;
 
-            let rendered_pixels = render_film(
+            let rendered_pixels = render_stock(
                 &denoised_pixels,
                 source.width,
                 source.height,

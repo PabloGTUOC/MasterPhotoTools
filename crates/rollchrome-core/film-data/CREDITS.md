@@ -18,8 +18,18 @@ The files in this directory are copied unmodified from spektrafilm-rs's `data/` 
   Volpato, licensed under **Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA
   4.0)**. The licence's text and preamble are in `SPEKTRAFILM_LICENSE.txt`, copied unmodified from
   spektrafilm at commit `3bb2c2d2801ff68b92019cf1dbcbb133d60832bc`.
+- `profiles-ql/` and `filters-ql/neutral_print_filters.json` — copied byte for byte from Qlick Lab
+  at commit `fa638a629e7e7de162b232f65f80d3ea6213dee5` (QL-1b):
+  - **spektrafilm** film, paper, and cinema print profiles by Andrea Volpato (**CC BY-SA 4.0**,
+    `SPEKTRAFILM_LICENSE.txt`).
+  - 29 profiles adapted from **Fotufilm** by MUAStudio Inc. (**CC BY-SA 4.0**,
+    `FOTUFILM_LICENSE.txt`).
+  - `kodak_trix400_d76_8min` and `ilford_mgrc_deluxe_grade2` from **Negs** / spektrafilm-rs
+    contributors (**CC BY-SA 4.0**).
 - `luts/spectral_upsampling/irradiance_xy_tc.npy` and `filters/neutral_print_filters.json` — the
-  spectral upsampling table and the neutral print filter database the engine reads.
+  spectral upsampling table and the neutral print filter database the engine reads. (Qlick Lab's
+  `hanatos2025_irradiance_xy_tc.npy` is byte-identical to `irradiance_xy_tc.npy` and unpacked
+  from the same bytes.)
 
 Film simulation powered by spektrafilm.
 

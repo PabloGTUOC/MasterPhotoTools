@@ -169,7 +169,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 0.0,
                 FilmOutput::Srgb,
                 FilmBackend::Auto,
-                &film_data_dir,
+                &unpacked_data,
             )
             .map_err(|e| format!("{stock} {} qlick: {e}", src.stem))?;
 
@@ -182,7 +182,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 0.0,
                 FilmOutput::Srgb,
                 FilmBackend::Auto,
-                &film_data_dir,
+                &unpacked_data,
             )
             .map_err(|e| format!("{stock} {} qlick_matched: {e}", src.stem))?;
 

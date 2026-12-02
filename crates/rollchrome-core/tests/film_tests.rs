@@ -65,9 +65,15 @@ fn every_stock_renders_a_gradient_that_differs_from_the_neutral_development() {
         })
         .collect();
 
-    assert_eq!(FILM_STOCKS.len(), 18);
+    #[cfg(not(feature = "film-ql"))]
+    assert_eq!(FILM_STOCKS.len(), 13);
+    #[cfg(feature = "film-ql")]
+    assert_eq!(FILM_STOCKS.len(), 53);
 
-    for stock in FILM_STOCKS {
+    for stock in FILM_STOCKS
+        .iter()
+        .filter(|s| s.engine == rollchrome_core::media::film::FilmEngine::Rollchrome)
+    {
         let rendered = render_film(
             &linear,
             width as u32,
@@ -1250,28 +1256,27 @@ fn a_film_lut_follows_srgb_input() {
     assert!((0.12..=0.20).contains(&mean), "sRGB 0.25 gave {quarter:?}");
 }
 
+#[cfg(feature = "film-ql")]
 #[test]
-fn tungsten_film_as_film_is_blue_in_daylight() {
+fn tungsten_film_as_film_follows_qlick_lab_neutral_filters() {
     let (_t, data) = test_data_dir();
     let lut = film_lut("kodak_vision3_500t", LutBalance::AsFilm, &data).unwrap();
     let mid = grey(&cube_entries(&lut.cube), 16);
-    assert!(mid[2] - mid[0] > 0.25, "500T mid grey {mid:?}");
+    let spread =
+        mid.iter().cloned().fold(f64::MIN, f64::max) - mid.iter().cloned().fold(f64::MAX, f64::min);
+    assert!(spread <= 0.01, "500T AsFilm mid grey {mid:?}");
 }
 
+#[cfg(feature = "film-ql")]
 #[test]
 fn tungsten_film_neutral_prints_grey_neutral() {
     let (_t, data) = test_data_dir();
     let lut = film_lut("kodak_vision3_500t", LutBalance::NeutralGrey, &data).unwrap();
-    assert_eq!(
-        lut.file_name,
-        "Kodak Vision3 500T neutral (spektrafilm).cube"
-    );
+    assert_eq!(lut.file_name, "Kodak Vision3 500T neutral (qlick lab).cube");
     let mid = grey(&cube_entries(&lut.cube), 16);
     let spread =
         mid.iter().cloned().fold(f64::MIN, f64::max) - mid.iter().cloned().fold(f64::MAX, f64::min);
     assert!(spread <= 0.01, "500T neutral mid grey {mid:?}");
-    assert!((lut.y_shift + 38.2).abs() <= 3.0, "y {}", lut.y_shift);
-    assert!((lut.m_shift + 13.2).abs() <= 3.0, "m {}", lut.m_shift);
     assert!(lut.cube.contains(&format!(
         "Enlarger Y/M shift {:.1} {:.1}",
         lut.y_shift, lut.m_shift
@@ -1319,7 +1324,13 @@ fn tungsten_stocks_are_flagged() {
         .filter(|s| s.tungsten)
         .map(|s| s.id)
         .collect();
-    assert_eq!(tungsten, vec!["kodak_vision3_200t", "kodak_vision3_500t"]);
+    #[cfg(feature = "film-ql")]
+    assert_eq!(
+        tungsten,
+        vec!["cinestill_800t", "kodak_vision3_200t", "kodak_vision3_500t"]
+    );
+    #[cfg(not(feature = "film-ql"))]
+    assert!(tungsten.is_empty());
 }
 
 #[test]

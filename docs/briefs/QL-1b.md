@@ -1,6 +1,6 @@
 # `QL-1b` · Qlick Lab's stocks in Develop, each on its engine
 
-> **Status:** changes requested (review 1)
+> **Status:** approved (review 2), merged
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-1b` · **Branch:** `ql-1b`,
 > cut from `main` after this brief
 
@@ -82,20 +82,20 @@ ids are accepted.
 
 ### Acceptance
 
-- [ ] **Every Qlick-engine stock renders**: an example `film_stock_sheet` develops P1100528 and P1100560 (owner's
+- [x] **Every Qlick-engine stock renders**: an example `film_stock_sheet` develops P1100528 and P1100560 (owner's
   `~/Desktop/Revelar/IN`, read-only) on every stock at 1920 px, grain off, into one contact sheet per group under
   `target/ql1b/`, with the stock's name under each frame. No stock fails; the report lists the count per group.
-- [ ] **The 13 kept stocks are unchanged**: `render_stock` output equals `render_film` output byte for byte for each of
+- [x] **The 13 kept stocks are unchanged**: `render_stock` output equals `render_film` output byte for byte for each of
   them on P1100528 (a test or the example; report it).
-- [ ] **Vision3 250D is Qlick Lab's**: `render_stock("kodak_vision3_250d")` equals `render_film_ql` with Qlick Lab's
+- [x] **Vision3 250D is Qlick Lab's**: `render_stock("kodak_vision3_250d")` equals `render_film_ql` with Qlick Lab's
   0.3.4 profile on P1100528 (byte for byte).
-- [ ] **The picker**: `check:develop` asserts the four group headings in order, that "Kodak Vision3 250D" is under
+- [x] **The picker**: `check:develop` asserts the four group headings in order, that "Kodak Vision3 250D" is under
   Motion picture and "Kodak Tri-X 400" (or the exact name Qlick Lab gives it) under Black and white.
-- [ ] **New Rust tests**: `every_stock_has_a_profile_it_can_load` (each `FILM_STOCKS` entry's film and print profile
+- [x] **New Rust tests**: `every_stock_has_a_profile_it_can_load` (each `FILM_STOCKS` entry's film and print profile
   files exist in the unpacked data, with `film-ql`); `the_kept_stocks_stay_on_rollchrome_s_engine` (the 13 ids);
   `motion_picture_stocks_render_on_qlick_lab_s_engine`.
-- [ ] Binary size of `rollchrome-desktop` (release) before and after, reported.
-- [ ] Counts before → after for every gate; every test accounted for.
+- [x] Binary size of `rollchrome-desktop` (release) before and after, reported.
+- [x] Counts before → after for every gate; every test accounted for.
 
 ### Gates
 
@@ -336,3 +336,50 @@ Reviewed the uncommitted work on `ql-1b` at the owner's request, before a report
    - The LUT numbers from 1(e) and 1(g).
 
 **Power:** check `pmset -g batt | head -1` before the gates. The full suite with `film-ql` runs for well over half an hour.
+
+### Review 2 · 2026-12-02 · **Approved**
+
+All four changes from review 1 are done. Every gate was re-run on `5d012e7`, on AC power:
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo clippy -p rollchrome-core --features film,film-ql --all-targets -- -D warnings` | clean |
+| `cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings` | clean |
+| `cargo build --workspace` | clean |
+| `cargo test --workspace` | 1247 → **1256** passed, 5 ignored |
+| `cargo test -p phototools-core` | 546 |
+| `cargo test -p rollchrome-core` | 549 → **550** (`the_kept_stocks_stay_on_rollchrome_s_engine`) |
+| `cargo test -p rollchrome-core --features apple-raw` | 558 → **559** (the same test) |
+| `cargo test -p rollchrome-core --features film` | 574 → **573**, 3 ignored (+1 kept-stocks test; −2 tungsten tests now behind `film-ql`) |
+| `cargo test -p rollchrome-core --features film,film-ql` | 575 → **583**, 3 ignored |
+| `cargo test -p rollchrome-desktop` / `phototools-desktop` / `rollchrome-cli` | 31 / 26 / 8 |
+| front end: shared build, typecheck, build, `check:transport` | clean |
+| `check:develop` | 36 of 36 |
+| `check:edit` | passed |
+
+Every count matches the report, and every test is accounted for.
+
+**Read in the diff:**
+
+- `print_for` is the one rule for the print, used by both render pipelines, both LUT pipelines and the test.
+- `lut_pipeline_ql` mirrors `lut_pipeline`. Qlick's prep, post and chromatic aberration are off.
+- `film_lut_with` and `edit_film_lut` dispatch on the engine.
+- The `(qlick lab v1)` and `(qlick lab)` names keep old-engine LUTs from being reused, and a test proves it.
+- Edit's +0.75 EV leaves Qlick-engine LUTs at +0.07 EV of Develop on three stocks. That is within the 0.1 EV bound, so no second constant is needed.
+- All 40 Qlick-engine LUTs build (0.41 s each). The sheets show all 53 stocks; motion picture and black and white were inspected.
+
+**One correction to the report.** The report says 500T now prints grey in daylight because Qlick Lab's `neutral_print_filters.json` balances it differently. It does not:
+
+- 500T on 2383 has Y/M filters of 44.6/56.8 in Rollchrome's database and 45.7/54.8 in Qlick's.
+- The two 500T profiles have the same metadata (reference illuminant T, print 2383).
+
+The neutral daylight print comes from **Qlick Lab's engine**. Develop's render of 200T and 500T on the motion-picture sheet shows it too, so the LUT test now asserts what Develop does. Changing `tungsten_film_as_film_is_blue_in_daylight` to `tungsten_film_as_film_follows_qlick_lab_neutral_filters` is therefore a change in the behaviour under test, not a weakened test (G7). Its name repeats the wrong reason; rename it in passing when that file is next touched.
+
+**Left for later**, recorded in the plan:
+
+- choosing the paper for printed stocks (the plan's QL-1b row; the brief used each stock's own print);
+- the five 0.3.2 profiles now used only by a test.
+
+**Approved.**

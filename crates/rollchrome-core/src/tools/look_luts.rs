@@ -387,14 +387,17 @@ mod tests {
         assert_eq!(parsed.sha256, lut_ref.sha256);
         assert_eq!(parsed.size, 33);
 
-        // Tungsten stock gets neutralgrey balance
-        let tungsten_ref = ensure_look_lut("film:kodak_vision3_500t", &lib_dir, &film_dir)
-            .expect("ensure tungsten film LUT");
-        assert_eq!(
-            tungsten_ref.name,
-            "Kodak Vision3 500T neutral (spektrafilm v3).cube"
-        );
-        assert!(lib_dir.join(&tungsten_ref.name).exists());
+        // Tungsten stock gets neutralgrey balance (tungsten stocks live behind `film-ql`).
+        #[cfg(feature = "film-ql")]
+        {
+            let tungsten_ref = ensure_look_lut("film:kodak_vision3_500t", &lib_dir, &film_dir)
+                .expect("ensure tungsten film LUT");
+            assert_eq!(
+                tungsten_ref.name,
+                "Kodak Vision3 500T neutral (qlick lab v1).cube"
+            );
+            assert!(lib_dir.join(&tungsten_ref.name).exists());
+        }
     }
 
     #[test]
@@ -446,7 +449,11 @@ mod tests {
         let film_dir = temp.path().join("film");
 
         let film_looks = crate::media::film::film_look_list();
-        for id in ["film:kodak_portra_400", "film:kodak_vision3_500t"] {
+        #[cfg(feature = "film-ql")]
+        let ids = ["film:kodak_portra_400", "film:kodak_vision3_500t"];
+        #[cfg(not(feature = "film-ql"))]
+        let ids = ["film:kodak_portra_400"];
+        for id in ids {
             let entry = film_looks
                 .iter()
                 .find(|l| l.id == id)
@@ -455,5 +462,25 @@ mod tests {
             assert_eq!(lut_ref.name, entry.library_file_name);
             assert!(lib_dir.join(&lut_ref.name).exists());
         }
+    }
+
+    #[cfg(feature = "film-ql")]
+    #[test]
+    fn ensure_look_lut_rebuilds_qlick_stock_when_old_spektrafilm_v3_lut_exists() {
+        let temp = tempfile::tempdir().unwrap();
+        let lib_dir = temp.path().join("luts");
+        let film_dir = temp.path().join("film");
+        std::fs::create_dir_all(&lib_dir).unwrap();
+
+        let old_name = "Kodak Vision3 250D (spektrafilm v3).cube";
+        let old_path = lib_dir.join(old_name);
+        let old_bytes = b"TITLE \"old\"\nLUT_3D_SIZE 2\n";
+        std::fs::write(&old_path, old_bytes).unwrap();
+
+        let lut_ref =
+            ensure_look_lut("film:kodak_vision3_250d", &lib_dir, &film_dir).expect("ensure V3 LUT");
+        assert_eq!(lut_ref.name, "Kodak Vision3 250D (qlick lab v1).cube");
+        assert!(lib_dir.join(&lut_ref.name).exists());
+        assert_eq!(std::fs::read(&old_path).unwrap(), old_bytes);
     }
 }

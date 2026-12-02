@@ -465,9 +465,9 @@ fn preview_develop_passes_noise_reduction() {
 }
 
 #[test]
-fn list_film_looks_impl_returns_eighteen_entries_with_film_ids() {
+fn list_film_looks_impl_returns_all_stocks_with_film_ids() {
     let looks = list_film_looks_impl();
-    assert_eq!(looks.len(), 18);
+    assert_eq!(looks.len(), 53);
     for look in &looks {
         assert!(
             look.id.starts_with("film:"),
@@ -476,6 +476,7 @@ fn list_film_looks_impl_returns_eighteen_entries_with_film_ids() {
         );
         assert!(!look.name.is_empty());
         assert!(!look.maker.is_empty());
+        assert!(look.group.is_some(), "expected group on {}", look.id);
     }
 }
 

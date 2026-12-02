@@ -107,6 +107,10 @@ name = "film_engines"
 required-features = ["film", "film-ql"]
 
 [[example]]
+name = "film_stock_sheet"
+required-features = ["film", "film-ql"]
+
+[[example]]
 name = "look_sources"
 required-features = ["apple-raw", "film"]
 

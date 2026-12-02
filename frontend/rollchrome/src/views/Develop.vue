@@ -24,6 +24,7 @@ import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } fr
 import type { BrowserEntry } from '@phototools/shared';
 import type {
   BuiltinLookInfo,
+  FilmGroup,
   DevelopItem,
   DevelopOutput,
   DevelopPlan,
@@ -396,8 +397,22 @@ watch(currentOutput, (out) => {
 }, { deep: true });
 
 // Filtered look options
-const kodakFilmLooks = computed(() => filmLooks.value.filter((l) => l.maker.toLowerCase() === 'kodak'));
-const fujifilmFilmLooks = computed(() => filmLooks.value.filter((l) => l.maker.toLowerCase() === 'fujifilm'));
+const FILM_GROUP_DEFS: Array<{ key: FilmGroup; label: string }> = [
+  { key: 'colour_negative', label: 'Colour negative' },
+  { key: 'slide', label: 'Slide' },
+  { key: 'motion_picture', label: 'Motion picture' },
+  { key: 'black_and_white', label: 'Black and white' },
+];
+const filmLookGroups = computed(() =>
+  FILM_GROUP_DEFS.map((def) => ({
+    key: def.key,
+    label: def.label,
+    looks: filmLooks.value
+      .filter((l) => l.group === def.key)
+      .slice()
+      .sort((a, b) => a.maker.localeCompare(b.maker) || a.name.localeCompare(b.name)),
+  })).filter((g) => g.looks.length > 0),
+);
 const fujifilmLooks = computed(() => builtinLooks.value.filter((l) => l.maker.toLowerCase() === 'fujifilm'));
 const ricohLooks = computed(() => builtinLooks.value.filter((l) => l.maker.toLowerCase() === 'ricoh'));
 
@@ -1306,18 +1321,13 @@ onMounted(async () => {
                 </option>
                 <option value="skip" data-testid="look-skip">Skip (don't develop)</option>
               </optgroup>
-              <optgroup v-if="kodakFilmLooks.length" label="Kodak film">
+              <optgroup
+                v-for="group in filmLookGroups"
+                :key="group.key"
+                :label="group.label"
+              >
                 <option
-                  v-for="look in kodakFilmLooks"
-                  :key="look.id"
-                  :value="look.id"
-                >
-                  {{ look.name }}
-                </option>
-              </optgroup>
-              <optgroup v-if="fujifilmFilmLooks.length" label="Fujifilm film">
-                <option
-                  v-for="look in fujifilmFilmLooks"
+                  v-for="look in group.looks"
                   :key="look.id"
                   :value="look.id"
                 >

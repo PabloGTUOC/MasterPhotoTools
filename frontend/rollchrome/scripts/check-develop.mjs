@@ -737,26 +737,47 @@ try {
   }
 
   // -------------------------------------------------------------------------
-  // 16. Kodak film (13) & Fujifilm film (5) groups present, existing groups unchanged (DV-4)
+  // 16. Film groups (Colour negative, Slide, Motion picture, Black and white), existing groups unchanged (QL-1b)
   // -------------------------------------------------------------------------
-  console.log('16. Checking look picker groups for Kodak film (13) and Fujifilm film (5)...');
-  const kodakFilmOptions = await lookSelect.locator('optgroup[label="Kodak film"] option').count();
-  const fujiFilmOptions = await lookSelect.locator('optgroup[label="Fujifilm film"] option').count();
+  console.log('16. Checking look picker film groups and existing groups...');
+  const optgroupLabels = await lookSelect.locator('optgroup').evaluateAll((els) =>
+    els.map((el) => el.getAttribute('label')),
+  );
+  const expectedFilmGroups = ['Colour negative', 'Slide', 'Motion picture', 'Black and white'];
+  const filmGroupIndices = expectedFilmGroups.map((g) => optgroupLabels.indexOf(g));
+  if (filmGroupIndices.some((idx) => idx === -1)) {
+    failures.push(`Picker missing film group(s); got optgroups=${JSON.stringify(optgroupLabels)}`);
+  } else {
+    for (let i = 1; i < filmGroupIndices.length; i++) {
+      if (filmGroupIndices[i] <= filmGroupIndices[i - 1]) {
+        failures.push(
+          `Film groups must appear in order ${JSON.stringify(expectedFilmGroups)}, got ${JSON.stringify(optgroupLabels)}`,
+        );
+        break;
+      }
+    }
+  }
+  const v3UnderMotionPicture = await lookSelect
+    .locator('optgroup[label="Motion picture"] option', { hasText: 'Kodak Vision3 250D' })
+    .count();
+  const trixUnderBw = await lookSelect
+    .locator('optgroup[label="Black and white"] option', { hasText: 'Kodak Tri-X 400 (experimental)' })
+    .count();
+  if (v3UnderMotionPicture !== 1) {
+    failures.push(`Expected Kodak Vision3 250D under Motion picture, got ${v3UnderMotionPicture}`);
+  }
+  if (trixUnderBw !== 1) {
+    failures.push(`Expected Kodak Tri-X 400 (experimental) under Black and white, got ${trixUnderBw}`);
+  }
   const neutralOptions16 = await lookSelect.locator('optgroup[label="Neutral"] option').count();
   const fujiOptions16 = await lookSelect.locator('optgroup[label="Fujifilm"] option').count();
   const ricohOptions16 = await lookSelect.locator('optgroup[label="Ricoh"] option').count();
   const lutOptions16 = await lookSelect.locator('optgroup[label="My LUTs"] option').count();
 
   console.log(
-    `  Picker counts: Kodak film=${kodakFilmOptions}, Fuji film=${fujiFilmOptions}, Neutral=${neutralOptions16}, Fuji=${fujiOptions16}, Ricoh=${ricohOptions16}, LUTs=${lutOptions16}`,
+    `  Picker optgroups=${JSON.stringify(optgroupLabels)}, Neutral=${neutralOptions16}, Fuji=${fujiOptions16}, Ricoh=${ricohOptions16}, LUTs=${lutOptions16}`,
   );
 
-  if (kodakFilmOptions !== 13) {
-    failures.push(`Picker must offer exactly 13 Kodak film looks, got ${kodakFilmOptions}`);
-  }
-  if (fujiFilmOptions !== 5) {
-    failures.push(`Picker must offer exactly 5 Fujifilm film looks, got ${fujiFilmOptions}`);
-  }
   if (neutralOptions16 < 1) {
     failures.push('Picker must offer None (neutral)');
   }

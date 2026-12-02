@@ -127,6 +127,9 @@ pub struct BuiltinLookInfo {
     /// The file name `ensure_look_lut` gives this look in the LUT library.
     #[serde(default)]
     pub library_file_name: String,
+    /// Film stock category for film looks (QL-1b); `None` for camera looks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<crate::media::film::FilmGroup>,
 }
 
 /// The file name `ensure_look_lut` gives a camera look in the LUT library.
@@ -144,6 +147,7 @@ pub fn builtin_look_list() -> Vec<BuiltinLookInfo> {
             name: l.display_name.to_string(),
             maker: l.maker.to_string(),
             library_file_name: builtin_lut_file_name(l.maker, l.display_name),
+            group: None,
         })
         .collect()
 }

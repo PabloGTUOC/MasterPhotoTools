@@ -28,6 +28,7 @@ const props = withDefaults(
     testId?: string;
     tag?: string;
     markerValue?: number;
+    title?: string;
   }>(),
   {
     modelValue: 0,
@@ -38,6 +39,7 @@ const props = withDefaults(
     testId: undefined,
     tag: undefined,
     markerValue: undefined,
+    title: undefined,
   },
 );
 
@@ -94,7 +96,11 @@ function resetToDefault() {
 </script>
 
 <template>
-  <div class="adjustment-slider" :class="{ 'adjustment-slider--disabled': props.disabled }">
+  <div
+    class="adjustment-slider"
+    :class="{ 'adjustment-slider--disabled': props.disabled }"
+    :title="props.title"
+  >
     <div class="adjustment-slider__header">
       <span
         class="adjustment-slider__label"
@@ -135,7 +141,7 @@ function resetToDefault() {
           :step="props.step"
           :disabled="props.disabled"
           :data-testid="props.testId ? `${props.testId}-slider` : undefined"
-          :title="`Double-click to reset to ${props.defaultValue}`"
+          :title="props.title ?? `Double-click to reset to ${props.defaultValue}`"
           @dblclick="resetToDefault"
           @input="onSliderInput"
           @change="onSliderChange"

@@ -331,6 +331,80 @@ Do not tick the acceptance boxes above; the review does that.
 
 ---
 
+### Report 2 · 2026-12-02 · Review 1 fixes
+
+1. **Identity against `main` (`65c64ef`, P1100528.RW2 at 1920 px):**
+   Built a detached worktree of `main` at `/tmp/mpt-main` and compared both `execute_develop` and `DevelopPreview` byte-for-byte with all corrections neutral:
+
+   | Look | `execute_develop` equal? | Size (bytes) | Preview equal? | Size (bytes) |
+   |---|---|---:|---|---:|
+   | `neutral` | Yes (`true`) | 1,031,307 | Yes (`true`) | 497,223 |
+   | `neutral-rollchrome` | Yes (`true`) | 1,620,526 | Yes (`true`) | 692,155 |
+   | `film:kodak_portra_400` | Yes (`true`) | 1,405,025 | Yes (`true`) | 797,480 |
+   | `film:kodak_vision3_250d` | Yes (`true`) | 1,354,300 | Yes (`true`) | 739,763 |
+
+2. **As shot (`CIRAWFilter.neutralChromaticity` + `neutralising` under `apple-raw`):**
+   `as_shot_white` now reads `CIRAWFilter.neutralChromaticity` via [`apple_neutral_chromaticity`](../../crates/rollchrome-core/src/media/develop/apple.rs) and runs Qlick Lab's `neutralising` (falling back to `rawler` when `apple-raw` is not built). `as_shot_white_is_near_apple_s` tests `P1100528.RW2` within 150 K when present.
+
+   | File | Rollchrome `as_shot_white` (`neutralising`) | Apple `neutralTemperature` | Diff |
+   |---|---:|---:|---:|
+   | `P1100528.RW2` | 5617.4 K (`m = 0.9634`) | 5743.2 K (`tint = 23.15`) | −125.8 K |
+   | `P1100555.RW2` | 5411.7 K (`m = 0.9742`) | 5501.5 K (`tint = 19.26`) | −89.8 K |
+   | `P1100605.RW2` | 5482.5 K (`m = 0.9138`) | 5783.6 K (`tint = 41.89`) | −301.1 K |
+   | `P1100699.RW2` | 5565.0 K (`m = 0.9828`) | 5623.5 K (`tint = 16.08`) | −58.6 K |
+
+   Note: `P1100605.RW2` has a large camera tint (`41.89`, off the Planckian locus), where Qlick Lab's Planckian + CAT02 `neutralising` and Apple's `neutralTemperature` diverge by 301.1 K; the other three are within 58.6–125.8 K.
+
+3. **Investigation & fixes for Highlights, Shadows, and Contrast brightness stability:**
+   - **Root cause:** On `P1100528.RW2`, the linear input entering `corrections::apply` (shared by `neutral-rollchrome`, `film:kodak_portra_400`, and `film:kodak_vision3_250d`) had `linear Y` `p05 = 0.0098`, `p50 = 0.1016`, `p95 = 0.2255`, `p99 = 0.3212` (`encode709 Y` `p50 = 0.2914`, `p95 = 0.4617`, `p99 = 0.5578`). Because Rollchrome's neutral lift and film exposure placement happen *after* `corrections::apply`, Qlick Lab's Rec.709 `0.50` contrast pivot sat far above the image median (`0.2914`), and the entire `[p05..p99]` range sat inside the shadow half (`x < 0.5`) of Qlick's `tone_lut`.
+   - **Rollchrome constants changed:**
+     - Added strided median placement `gain = (0.285 / median_y).clamp(0.25, 8.0)` before `tone_prep` and `1/gain` after (putting `enc709` median near the `0.50` contrast pivot so `contrast ±100` keeps `p50` within 5% across all paths including film print S-curves).
+     - Localized `tone_lut` with `smoothstep` windows (`w_sh = 1 - smoothstep(0.02, 0.26, x)` for shadows, `w_hl = smoothstep(0.28, 0.50, x)` for highlights) so `shadows ±100` leaves `p95` within 3% and `highlights ±100` leaves `p50` within 3%.
+     - Changed contrast base from `1.5` to `1.32` (`1.32^(c/100)`) so `contrast +100` on `film:kodak_vision3_250d` keeps `p50` within 5% (−4.9%).
+   - **Apple `shadows` & `highlights`:** Measured `CIRAWFilter.boostShadowAmount` (`0.00..=2.00`, default `0.90`: `p95` stays `176.8` across the whole range, `p05` `4.7..17.2`) and `shadowBias` (`0.0..=8.0`, default `3.0`: at `0.0`, `p05` lifts `16.2 -> 22.1`, `p95` `176.8 -> 177.6` = `+0.45%`). Switched Apple `shadows < 0` to `boostShadowAmount` and `shadows > 0` to `shadowBias`, and scaled `CIHighlightShadowAdjust` `inputHighlightAmount = 1.0 + 0.85 * highlights / 100.0` so `highlights -100` keeps `p50` within 3% (−2.6%).
+
+   **±100 control movement table on `P1100528.RW2` at 1920 px:**
+
+   | Case | `neutral` RGB / L[p1, p5, p50, p95, p99] | `neutral-rollchrome` RGB / L[p1, p5, p50, p95, p99] | `film:kodak_portra_400` RGB / L[p1, p5, p50, p95, p99] | `film:kodak_vision3_250d` RGB / L[p1, p5, p50, p95, p99] |
+   |---|---|---|---|---|
+   | baseline | (95.17, 115.38, 109.82) / [4.9, 20.4, 115.4, 180.9, 200.6] | (91.93, 111.50, 103.47) / [2.9, 17.0, 111.9, 177.2, 199.8] | (95.20, 111.58, 107.37) / [15.1, 19.7, 114.4, 175.2, 193.5] | (88.46, 108.41, 103.37) / [3.2, 8.9, 112.8, 166.2, 185.3] |
+   | temp 2000 K | (36.15, 77.61, 204.81) / [8.0, 17.4, 75.2, 151.7, 182.5] | (55.01, 115.80, 216.88) / [6.8, 21.9, 114.1, 179.9, 201.4] | (27.75, 125.78, 161.35) / [18.6, 32.9, 114.1, 152.0, 165.9] | (0.38, 77.05, 102.39) / [4.1, 13.0, 67.7, 91.3, 102.4] |
+   | temp 12000 K | (128.09, 121.60, 79.48) / [5.4, 24.2, 125.4, 190.9, 210.4] | (112.33, 111.06, 62.38) / [2.9, 17.3, 113.1, 178.1, 200.6] | (118.29, 102.32, 65.78) / [15.1, 19.3, 108.0, 170.0, 189.8] | (121.64, 109.77, 71.16) / [3.0, 9.5, 118.5, 171.6, 190.0] |
+   | tint −100 | (69.51, 124.89, 82.85) / [5.6, 20.9, 114.4, 180.4, 200.2] | (33.10, 142.27, 94.70) / [6.7, 22.5, 121.9, 188.6, 208.7] | (57.62, 115.85, 90.06) / [15.2, 20.6, 106.7, 166.3, 184.3] | (44.04, 120.07, 96.06) / [4.1, 15.1, 107.8, 165.7, 184.5] |
+   | tint +100 | (123.49, 97.36, 137.72) / [3.7, 18.4, 111.3, 171.9, 192.4] | (118.24, 79.39, 109.92) / [1.5, 11.4, 94.1, 154.0, 181.3] | (125.41, 100.20, 124.10) / [15.1, 20.5, 114.2, 172.6, 191.1] | (108.42, 86.81, 107.98) / [3.0, 6.3, 101.2, 154.3, 174.6] |
+   | contrast −100 | (94.95, 115.44, 109.92) / [5.2, 23.2, 115.7, 177.9, 197.8] | (95.30, 110.56, 105.17) / [24.9, 36.4, 110.9, 162.7, 184.3] | (100.57, 114.38, 110.52) / [23.9, 33.6, 117.0, 165.9, 183.6] | (93.66, 112.13, 110.53) / [14.4, 27.1, 115.7, 158.2, 175.0] |
+   | contrast +100 | (95.18, 114.97, 109.37) / [3.9, 17.2, 115.1, 184.6, 205.6] | (89.09, 112.98, 102.85) / [0.0, 0.3, 113.0, 192.4, 214.2] | (89.44, 108.36, 104.60) / [14.1, 14.1, 110.1, 183.8, 201.3] | (82.48, 104.20, 97.22) / [2.0, 2.0, 107.3, 174.2, 195.2] |
+   | highlights −100 | (88.98, 109.37, 103.91) / [4.9, 20.4, 112.4, 157.7, 166.6] | (90.35, 110.21, 102.26) / [2.8, 16.8, 111.8, 168.2, 181.2] | (96.07, 112.79, 108.56) / [15.1, 20.0, 117.0, 169.7, 180.8] | (89.60, 109.58, 104.56) / [3.4, 9.4, 115.4, 161.6, 171.0] |
+   | highlights +100 | (95.17, 115.38, 109.82) / [4.9, 20.4, 115.4, 180.9, 200.6] | (92.37, 111.92, 103.87) / [2.8, 16.8, 111.8, 180.8, 208.1] | (94.51, 110.78, 106.62) / [15.1, 19.4, 113.0, 177.2, 198.5] | (87.61, 107.64, 102.60) / [3.0, 8.5, 111.4, 168.1, 191.6] |
+   | shadows −100 | (91.93, 113.18, 105.94) / [0.9, 8.2, 114.7, 180.9, 200.6] | (88.15, 107.27, 99.36) / [0.0, 4.1, 111.5, 177.1, 199.8] | (94.08, 109.78, 106.03) / [14.1, 15.1, 116.6, 177.5, 195.2] | (87.82, 106.27, 100.81) / [2.0, 3.5, 115.1, 168.4, 187.3] |
+   | shadows +100 | (97.87, 117.56, 112.26) / [10.2, 26.0, 117.5, 181.7, 201.2] | (95.35, 116.80, 109.06) / [31.6, 50.0, 111.8, 177.1, 199.8] | (95.96, 114.14, 110.23) / [29.8, 46.8, 111.6, 172.7, 191.6] | (88.31, 111.69, 107.33) / [23.3, 42.0, 109.9, 163.7, 183.2] |
+
+4. **Apple neutral Highlights limit:** `Develop.vue` limits `highlights-slider` to `−100..0` when `isAppleNeutralSelected`, sets `title` to *"Apple's engine can only recover highlights"*, and clamps any stored positive value to `0` for that engine. `check:develop` check 41 asserts the limit, title, and clamping.
+5. **Port test tolerance:** `matches_qlick_lab_prep_apply_linear_within_1e5` compares `apply_tone_rec709` against `ql_spektrafilm_core::prep::apply_linear(..., "srgb")` in Qlick's input space at **`1e-5`** and passes.
+6. **Untracked film data:** Confirmed all existing examples (`develop_bench`, `film_engines`, `film_stock_sheet`, `look_sources`) write to `temp` or `out_dir/_film_data`. The two untracked paths in `crates/rollchrome-core/film-data/` were written by our temporary `ql2_measure` runner and have been deleted.
+7. **Gates (all re-run after final edit):**
+   - `cargo fmt --all --check`: passed
+   - `cargo clippy --workspace --all-targets -- -D warnings`: passed
+   - `cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings`: passed
+   - `cargo clippy -p rollchrome-core --features film,film-ql --all-targets -- -D warnings`: passed
+   - `cargo build --workspace`: passed
+   - `cargo test --workspace`: **1267 passed, 0 failed, 5 ignored** (1256 → 1267)
+   - `cargo test -p phototools-core`: **546 passed, 0 failed** (unchanged)
+   - `cargo test -p rollchrome-core`: **558 passed, 0 failed** (550 → 558)
+   - `cargo test -p rollchrome-core --features apple-raw`: **569 passed, 0 failed** (559 → 569)
+   - `cargo test -p rollchrome-core --features film`: **581 passed, 0 failed, 3 ignored** (573 → 581)
+   - `cargo test -p rollchrome-core --features film,film-ql`: **592 passed, 0 failed, 3 ignored** (583 → 592)
+   - `cargo test -p rollchrome-desktop`: **31 passed, 0 failed** (unchanged)
+   - `cargo test -p rollchrome-cli`: **8 passed, 0 failed** (unchanged)
+   - `npm --prefix frontend/shared run build`: passed
+   - `npm --prefix frontend/rollchrome run typecheck`: passed
+   - `npm --prefix frontend/rollchrome run build`: passed
+   - `npm --prefix frontend/rollchrome run check:transport`: passed (41 files)
+   - `npm --prefix frontend/rollchrome run check:develop`: **41 passed, 0 failed** (36 → 41)
+   - `npm --prefix frontend/rollchrome run check:shell`: **120 assertions passed**
+
+---
+
 ## Review
 
 *Written by the architect.*

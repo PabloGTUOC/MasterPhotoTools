@@ -1741,6 +1741,31 @@ try {
   if (!(await mixedTag.isVisible()) || (await mixedTag.innerText()).trim().toLowerCase() !== 'mixed') {
     failures.push(`Mixed selection must show "mixed" tag on Contrast, got visible=${await mixedTag.isVisible()}`);
   }
+
+  // -------------------------------------------------------------------------
+  // 41. Apple neutral limits Highlights to -100..0 and clamps stored positive (QL-2)
+  // -------------------------------------------------------------------------
+  console.log('41. Checking Apple neutral limits Highlights to -100..0 and clamps positive values...');
+  await page.locator('.thumbnail-card[data-filename="DSCF0001.RAF"]').click();
+  await page.waitForTimeout(100);
+  await page.locator('[data-testid="look-select"]').selectOption('neutral-rollchrome');
+  await page.waitForTimeout(100);
+  await setSlider('highlights-slider', 50);
+  await page.locator('[data-testid="look-select"]').selectOption('');
+  await page.waitForTimeout(150);
+
+  const appleHlMax = await page.locator('[data-testid="highlights-slider-slider"]').getAttribute('max');
+  const appleHlTitle = await page.locator('[data-testid="highlights-slider-slider"]').getAttribute('title');
+  const appleHlVal = await page.locator('[data-testid="highlights-slider-slider"]').inputValue();
+  if (appleHlMax !== '0') {
+    failures.push(`Apple neutral Highlights max must be "0", got "${appleHlMax}"`);
+  }
+  if (appleHlTitle !== "Apple's engine can only recover highlights") {
+    failures.push(`Apple neutral Highlights title mismatch, got "${appleHlTitle}"`);
+  }
+  if (appleHlVal !== '0') {
+    failures.push(`Apple neutral must clamp stored positive Highlights (50) to 0, got "${appleHlVal}"`);
+  }
 } catch (err) {
   failures.push(`Test execution threw: ${err instanceof Error ? err.stack : String(err)}`);
 } finally {
@@ -1755,5 +1780,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('\ncheck:develop PASSED: all 40 checks verified successfully.');
+  console.log('\ncheck:develop PASSED: all 41 checks verified successfully.');
 }

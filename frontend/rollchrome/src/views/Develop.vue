@@ -609,7 +609,10 @@ const selectedTint = computed(() => lightFieldValue('tint'));
 const isContrastMixed = computed(() => !lightFieldSame('contrast'));
 const selectedContrast = computed(() => lightFieldValue('contrast'));
 const isHighlightsMixed = computed(() => !lightFieldSame('highlights'));
-const selectedHighlights = computed(() => lightFieldValue('highlights'));
+const selectedHighlights = computed(() => {
+  const raw = lightFieldValue('highlights');
+  return isAppleNeutralSelected.value ? Math.min(0, raw) : raw;
+});
 const isShadowsMixed = computed(() => !lightFieldSame('shadows'));
 const selectedShadows = computed(() => lightFieldValue('shadows'));
 
@@ -972,6 +975,8 @@ async function triggerPreview(draft = false) {
   }
 
   const assignment = moduleAssignments.value[targetPhoto] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
+  const isApple = assignment.look === null || assignment.look === NEUTRAL_LOOK;
+  const highlights = isApple ? Math.min(0, assignment.highlights ?? 0) : (assignment.highlights ?? 0);
   const wanted: WantedPreviewState = {
     folder: currentPath,
     name: targetPhoto,
@@ -986,7 +991,7 @@ async function triggerPreview(draft = false) {
     temperature: assignment.temperature ?? null,
     tint: assignment.tint ?? 0,
     contrast: assignment.contrast ?? 0,
-    highlights: assignment.highlights ?? 0,
+    highlights,
     shadows: assignment.shadows ?? 0,
   };
 
@@ -1058,6 +1063,7 @@ function makeItems(): DevelopItem[] {
 
   return targetPhotos.map((name) => {
     const a = moduleAssignments.value[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
+    const isApple = a.look === null || a.look === NEUTRAL_LOOK;
     return {
       name,
       // An unassigned photograph is "Neutral (Apple)": developed with Apple's RAW engine. Only "Skip" leaves it out.
@@ -1072,7 +1078,7 @@ function makeItems(): DevelopItem[] {
       temperature: a.temperature ?? null,
       tint: a.tint ?? 0,
       contrast: a.contrast ?? 0,
-      highlights: a.highlights ?? 0,
+      highlights: isApple ? Math.min(0, a.highlights ?? 0) : (a.highlights ?? 0),
       shadows: a.shadows ?? 0,
     };
   });
@@ -1590,11 +1596,12 @@ onMounted(async () => {
               <AdjustmentSlider
                 label="Highlights"
                 :min="-100"
-                :max="100"
+                :max="isAppleNeutralSelected ? 0 : 100"
                 :step="1"
                 :default-value="0"
                 :model-value="selectedHighlights"
                 :tag="isHighlightsMixed ? 'mixed' : undefined"
+                :title="isAppleNeutralSelected ? 'Apple\'s engine can only recover highlights' : undefined"
                 :disabled="selection.length === 0 || isDeveloping"
                 test-id="highlights-slider"
                 @change="onLightChange('highlights', $event)"

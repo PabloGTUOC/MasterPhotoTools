@@ -104,6 +104,21 @@ pub fn apple_defaults(raw: &[u8]) -> Option<AppleDefaults> {
     })
 }
 
+/// Reads Apple's `CIRAWFilter.neutralChromaticity` `(x, y)` for `raw`, if available.
+pub fn apple_neutral_chromaticity(raw: &[u8]) -> Option<(f64, f64)> {
+    let data = NSData::with_bytes(raw);
+    // SAFETY: `data` is a valid `NSData` backed by `raw`; `filterWithImageData_identifierHint`
+    // accepts a `nil` hint and returns `None` when Core Image cannot decode the bytes.
+    let filter = unsafe { CIRAWFilter::filterWithImageData_identifierHint(&data, None) }?;
+    // SAFETY: `filter` is a valid `CIRAWFilter` instance; `neutralChromaticity()` returns `CGPoint`.
+    let pt = unsafe { filter.neutralChromaticity() };
+    if pt.x.is_finite() && pt.y.is_finite() && pt.x > 0.0 && pt.y > 0.0 {
+        Some((pt.x, pt.y))
+    } else {
+        None
+    }
+}
+
 /// Applies `AppleOptions` to an open `CIRAWFilter`.
 ///
 /// # Safety
@@ -133,23 +148,36 @@ unsafe fn apply_apple_options(filter: &CIRAWFilter, options: &AppleOptions) {
         let base_contrast = filter.contrastAmount();
         filter.setContrastAmount(base_contrast + options.contrast / 100.0);
     }
+    if options.shadows != 0.0 {
+        let has_shadow_boost: bool = objc2::msg_send![
+            filter,
+            respondsToSelector: objc2::sel!(setBoostShadowAmount:)
+        ];
+        if has_shadow_boost {
+            if options.shadows < 0.0 {
+                let base_boost = filter.boostShadowAmount();
+                filter
+                    .setBoostShadowAmount((base_boost * (1.0 + options.shadows / 100.0)).max(0.0));
+            } else {
+                let base_bias = filter.shadowBias();
+                filter.setShadowBias((base_bias * (1.0 - options.shadows / 100.0)).max(0.0));
+            }
+        }
+    }
 }
 
-/// Applies Apple's `CIHighlightShadowAdjust` filter on top of `CIRAWFilter`'s output image.
-/// Returns `image` untouched when both effective amounts are identity (`highlights >= 0.0` and
-/// `shadows == 0.0`).
+/// Applies Apple's `CIHighlightShadowAdjust` filter on top of `CIRAWFilter`'s output image for
+/// negative `highlights` (recovery). Returns `image` untouched when `highlights >= 0.0`.
 fn apply_highlight_shadow(
     image: Retained<CIImage>,
     highlights: f32,
-    shadows: f32,
 ) -> Result<Retained<CIImage>, Error> {
     let hl = if highlights < 0.0 {
-        (1.0 + highlights / 100.0).clamp(0.0, 1.0)
+        (1.0 + 0.85 * highlights / 100.0).clamp(0.0, 1.0)
     } else {
         1.0
     };
-    let sh = (shadows / 100.0).clamp(-1.0, 1.0);
-    if hl == 1.0 && sh == 0.0 {
+    if hl == 1.0 {
         return Ok(image);
     }
 
@@ -160,15 +188,12 @@ fn apply_highlight_shadow(
 
     let input_image_key = NSString::from_str("inputImage");
     let hl_key = NSString::from_str("inputHighlightAmount");
-    let sh_key = NSString::from_str("inputShadowAmount");
     let hl_val = NSNumber::new_f32(hl);
-    let sh_val = NSNumber::new_f32(sh);
-    // SAFETY: `filter` is a valid `CIFilter` accepting `inputImage`, `inputHighlightAmount`,
-    // and `inputShadowAmount`; `outputImage()` returns `Option<Retained<CIImage>>`.
+    // SAFETY: `filter` is a valid `CIFilter` accepting `inputImage` and `inputHighlightAmount`;
+    // `outputImage()` returns `Option<Retained<CIImage>>`.
     unsafe {
         filter.setValue_forKey(Some(&*image), &input_image_key);
         filter.setValue_forKey(Some(&*hl_val), &hl_key);
-        filter.setValue_forKey(Some(&*sh_val), &sh_key);
         filter.outputImage()
     }
     .ok_or_else(|| Error::Internal("CIHighlightShadowAdjust produced no output image".to_string()))
@@ -226,7 +251,7 @@ pub fn develop_apple(raw: &[u8], options: &AppleOptions) -> Result<Developed, Er
     // SAFETY: `filter` is a valid `CIRAWFilter`; `outputImage()` returns `Option<Retained<CIImage>>`.
     let image = unsafe { filter.outputImage() }
         .ok_or_else(|| Error::Internal("Core Image produced no output image".to_string()))?;
-    let image = apply_highlight_shadow(image, options.highlights, options.shadows)?;
+    let image = apply_highlight_shadow(image, options.highlights)?;
 
     // SAFETY: `image` is a valid `CIImage`.
     let extent = unsafe { image.extent() };
@@ -334,7 +359,7 @@ pub fn render_apple_preview(
     // SAFETY: `filter` is a valid `CIRAWFilter`; `outputImage()` returns `Option<Retained<CIImage>>`.
     let image = unsafe { filter.outputImage() }
         .ok_or_else(|| Error::Internal("Core Image produced no preview image".to_string()))?;
-    let image = apply_highlight_shadow(image, options.highlights, options.shadows)?;
+    let image = apply_highlight_shadow(image, options.highlights)?;
 
     // SAFETY: `image` is a valid `CIImage`.
     let extent = unsafe { image.extent() };
@@ -668,14 +693,25 @@ mod tests {
 
     #[test]
     fn as_shot_white_is_near_apple_s() {
-        let raw = make_test_dng(128, 96, None, 2000);
-        let (rc_k, _) = super::super::corrections::as_shot_white(&raw).expect("as_shot_white");
-        let apple_def = apple_defaults(&raw).expect("apple_defaults");
-        assert!(
-            (rc_k - apple_def.temperature).abs() <= 500.0,
-            "expected synthetic DNG as_shot_white ({rc_k:.1} K) near Apple ({:.1} K)",
-            apple_def.temperature
-        );
+        let real_path = std::path::Path::new("/Users/pablogtorres/Desktop/Revelar/IN/P1100528.RW2");
+        if let Ok(raw) = std::fs::read(real_path) {
+            let (rc_k, _) = super::super::corrections::as_shot_white(&raw).expect("as_shot_white");
+            let apple_def = apple_defaults(&raw).expect("apple_defaults");
+            assert!(
+                (rc_k - apple_def.temperature).abs() <= 150.0,
+                "expected P1100528.RW2 as_shot_white ({rc_k:.1} K) within 150 K of Apple ({:.1} K)",
+                apple_def.temperature
+            );
+        } else {
+            let raw = make_test_dng(256, 192, None, 4000);
+            let (rc_k, _) = super::super::corrections::as_shot_white(&raw).expect("as_shot_white");
+            let apple_def = apple_defaults(&raw).expect("apple_defaults");
+            assert!(
+                (rc_k - apple_def.temperature).abs() <= 150.0,
+                "expected synthetic DNG as_shot_white ({rc_k:.1} K) within 150 K of Apple ({:.1} K)",
+                apple_def.temperature
+            );
+        }
     }
 
     #[test]

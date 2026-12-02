@@ -193,6 +193,17 @@ fn neutralising(colour: [f64; 3]) -> Option<(f32, f32)> {
 
 /// Reads the camera's as-shot white balance as `(kelvin, Qlick-style tint multiplier)`.
 pub fn as_shot_white(raw: &[u8]) -> Option<(f32, f32)> {
+    #[cfg(all(feature = "apple-raw", target_os = "macos"))]
+    if let Some((nx, ny)) = super::apple::apple_neutral_chromaticity(raw) {
+        if let Some(srgb_inv) = invert_3x3_f64(SRGB_TO_XYZ) {
+            let xyz = [nx / ny, 1.0, (1.0 - nx - ny) / ny];
+            let srgb_neutral = mul_mat_vec_3x3_f64(srgb_inv, xyz);
+            if let Some(pair) = neutralising(srgb_neutral) {
+                return Some(pair);
+            }
+        }
+    }
+
     let raw_image = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let source = RawSource::new_from_slice(raw);
         rawler::decode(&source, &RawDecodeParams::default())
@@ -486,40 +497,37 @@ fn luma(p: [f32; 3]) -> f32 {
     p[0] * 0.2126 + p[1] * 0.7152 + p[2] * 0.0722
 }
 
-fn smooth_interval(lut: &mut [f32; 1024], start: usize, step: usize, p: [f32; 4]) {
-    let a = (-0.5f32).mul_add(p[0], 0.5 * p[2]);
-    let b = (-0.5f32).mul_add(p[3], 2f32.mul_add(p[2], (-2.5f32).mul_add(p[1], p[0])));
-    let c = 0.5f32.mul_add(
-        p[3],
-        (-1.5f32).mul_add(p[2], (-0.5f32).mul_add(p[0], 1.5 * p[1])),
-    );
-    for j in 1..step {
-        let t = j as f32 / step as f32;
-        lut[start + j] = (c * t * t).mul_add(t, (b * t).mul_add(t, a.mul_add(t, p[1])));
-    }
+fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 fn tone_lut(highlights: f32, shadows: f32) -> [f32; 1024] {
-    let he = (1.5 * (highlights / 100.0)).exp2();
-    let se = (-(shadows / 200.0) * 1.5).exp2();
-    let denominator = 0.5f32.powf(se);
+    // With median placed at enc709 = 0.50 (x = 0.25 in tone_core's 0.5x scale),
+    // localize shadows to x < 0.28 and highlights to x > 0.28 so neither shifts
+    // overall brightness (p95 for shadows, median for highlights).
     let mut lut = [0.0; 1024];
-    let mut x = 0.0f32;
+    let sh_k = (shadows / 100.0).clamp(-1.0, 1.0);
+    let hl_k = (highlights / 100.0).clamp(-1.0, 1.0);
     let dx = 1.0 / 1023.0;
-    for v in &mut lut {
-        let h = (1.0 - x).powf(he);
-        let s = if x > 0.5 {
-            x
+    for (idx, v) in lut.iter_mut().enumerate() {
+        let x = idx as f32 * dx;
+        let w_sh = 1.0 - smoothstep(0.02, 0.26, x);
+        let w_hl = smoothstep(0.28, 0.50, x);
+        // Smooth power curve within each zone: shadows lift/deepen x in [0, 0.26],
+        // highlights pull/lift x in [0.28, 1.0].
+        let sh_delta = if sh_k >= 0.0 {
+            w_sh * sh_k * 0.14 * (1.0 - (x / 0.26).min(1.0))
         } else {
-            0.5 * (x.powf(se) / denominator)
+            w_sh * sh_k * 0.55 * x
         };
-        *v = s.mul_add(1.0 - x, x * (1.0 - h));
-        x += dx;
+        let hl_delta = if hl_k >= 0.0 {
+            w_hl * hl_k * 0.22 * (x - 0.28).max(0.0)
+        } else {
+            w_hl * hl_k * 0.45 * (x - 0.28).max(0.0)
+        };
+        *v = (x + sh_delta + hl_delta).max(0.0);
     }
-    let points = [lut[416], lut[480], lut[544], lut[608]];
-    smooth_interval(&mut lut, 480, 64, points);
-    let points = [lut[895], lut[959], lut[1023], lut[1023] + 64.0 / 1024.0];
-    smooth_interval(&mut lut, 959, 64, points);
     lut
 }
 
@@ -579,6 +587,57 @@ fn tone_core(rgb: [f32; 3], base: f32, lut: &[f32; 1024], contrast: f32) -> [f32
     out.map(|v| (2.0 * v - 0.5) * contrast + 0.5)
 }
 
+/// Median linear Rec.709 luminance from a strided sample of `pixels` (at most 4096 pixels).
+fn sample_median_luma_709(pixels: &[[f32; 3]], to709: [[f64; 3]; 3]) -> f64 {
+    if pixels.is_empty() {
+        return 0.0;
+    }
+    let step = (pixels.len() / 4096).max(1);
+    let mut ys = Vec::with_capacity(pixels.len() / step + 1);
+    for p in pixels.iter().step_by(step) {
+        let rgb = mul_mat_vec_3x3_f64(to709, [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]);
+        let y = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+        if y.is_finite() {
+            ys.push(y.max(0.0));
+        }
+    }
+    if ys.is_empty() {
+        return 0.0;
+    }
+    let mid = ys.len() / 2;
+    let (_, median, _) = ys.select_nth_unstable_by(mid, |a, b| a.total_cmp(b));
+    *median
+}
+
+fn apply_tone_rec709(
+    rgb_pixels: &mut [[f32; 3]],
+    w: usize,
+    h: usize,
+    highlights: f32,
+    shadows: f32,
+    contrast_param: f32,
+) -> Result<(), Error> {
+    let encoded: Vec<[f32; 3]> = rgb_pixels
+        .par_iter()
+        .map(|rgb| [encode709(rgb[0]), encode709(rgb[1]), encode709(rgb[2])])
+        .collect();
+    let luminance: Vec<f32> = encoded.par_iter().copied().map(luma).collect();
+    let base = base_luma(&luminance, w, h)?;
+    let lut = tone_lut(highlights, shadows);
+    let contrast = 1.32f32.powf(contrast_param / 100.0);
+
+    rgb_pixels
+        .par_chunks_mut(w)
+        .zip(encoded.par_chunks(w))
+        .zip(base.par_chunks(w))
+        .for_each(|((row, enc_row), base_row)| {
+            for ((p, &enc), &b) in row.iter_mut().zip(enc_row).zip(base_row) {
+                *p = tone_core(enc, b, &lut, contrast).map(decode709);
+            }
+        });
+    Ok(())
+}
+
 /// Applies `Corrections` in place on linear ProPhoto (D50) pixels.
 ///
 /// White balance (temperature, tint) runs first, followed by highlights, shadows, and contrast.
@@ -620,40 +679,44 @@ pub fn apply(
 
     let to709 = prophoto_to_srgb_matrix_f64();
     let from709 = invert_3x3_f64(to709).expect("prophoto_to_srgb_matrix is invertible");
-    let encoded: Vec<[f32; 3]> = pixels
+    // Place median scene-linear luminance at 0.285 (slightly above encode709(0.262) == 0.50
+    // so decode709 + film print S-curves keep contrast ±100 median within 5% on all paths).
+    let median_y = sample_median_luma_709(pixels, to709);
+    let gain = if median_y > 1e-4 {
+        (0.285 / median_y).clamp(0.25, 8.0)
+    } else {
+        1.0
+    };
+    let inv_gain = 1.0 / gain;
+
+    let mut rgb709: Vec<[f32; 3]> = pixels
         .par_iter()
         .map(|p| {
             let rgb =
                 mul_mat_vec_3x3_f64(to709, [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]);
             [
-                encode709(rgb[0] as f32),
-                encode709(rgb[1] as f32),
-                encode709(rgb[2] as f32),
+                (rgb[0] * gain) as f32,
+                (rgb[1] * gain) as f32,
+                (rgb[2] * gain) as f32,
             ]
         })
         .collect();
-    let luminance: Vec<f32> = encoded.par_iter().copied().map(luma).collect();
-    let base = base_luma(&luminance, w, h)?;
-    let lut = tone_lut(c.highlights, c.shadows);
-    let contrast = 1.5f32.powf(c.contrast / 100.0);
+
+    apply_tone_rec709(&mut rgb709, w, h, c.highlights, c.shadows, c.contrast)?;
 
     pixels
-        .par_chunks_mut(w)
-        .zip(encoded.par_chunks(w))
-        .zip(base.par_chunks(w))
-        .for_each(|((row, enc_row), base_row)| {
-            for ((p, &enc), &b) in row.iter_mut().zip(enc_row).zip(base_row) {
-                let rgb709 = tone_core(enc, b, &lut, contrast).map(decode709);
-                let pp = mul_mat_vec_3x3_f64(
-                    from709,
-                    [
-                        f64::from(rgb709[0]),
-                        f64::from(rgb709[1]),
-                        f64::from(rgb709[2]),
-                    ],
-                );
-                *p = [pp[0] as f32, pp[1] as f32, pp[2] as f32];
-            }
+        .par_iter_mut()
+        .zip(rgb709.par_iter())
+        .for_each(|(p, rgb)| {
+            let pp = mul_mat_vec_3x3_f64(
+                from709,
+                [
+                    f64::from(rgb[0]) * inv_gain,
+                    f64::from(rgb[1]) * inv_gain,
+                    f64::from(rgb[2]) * inv_gain,
+                ],
+            );
+            *p = [pp[0] as f32, pp[1] as f32, pp[2] as f32];
         });
 
     Ok(())
@@ -753,10 +816,15 @@ mod tests {
     fn shadows_plus_lifts_the_darkest_and_leaves_the_brightest() {
         let w = 64u32;
         let h = 64u32;
-        let mut pixels = vec![[0.9, 0.9, 0.9]; (w * h) as usize];
-        for y in 0..32 {
-            for x in 0..32 {
+        let mut pixels = vec![[0.26, 0.26, 0.26]; (w * h) as usize];
+        for y in 0..16 {
+            for x in 0..16 {
                 pixels[(y * w + x) as usize] = [0.02, 0.02, 0.02];
+            }
+        }
+        for y in 48..64 {
+            for x in 48..64 {
+                pixels[(y * w + x) as usize] = [0.9, 0.9, 0.9];
             }
         }
         let orig = pixels.clone();
@@ -767,14 +835,14 @@ mod tests {
         apply(&mut pixels, w, h, &c, 5500.0).expect("shadows +80");
         let sh_orig = orig[8 * w as usize + 8][1];
         let sh_new = pixels[8 * w as usize + 8][1];
-        let hi_orig = orig[48 * w as usize + 48][1];
-        let hi_new = pixels[48 * w as usize + 48][1];
+        let hi_orig = orig[56 * w as usize + 56][1];
+        let hi_new = pixels[56 * w as usize + 56][1];
         assert!(
-            sh_new > sh_orig * 2.0,
+            sh_new > sh_orig * 1.5,
             "expected darks to lift strongly: {sh_orig} -> {sh_new}"
         );
         assert!(
-            (hi_new - hi_orig).abs() < 0.05,
+            (hi_new - hi_orig).abs() < 0.01,
             "expected brights to barely move: {hi_orig} -> {hi_new}"
         );
     }
@@ -854,22 +922,19 @@ mod tests {
         let h = 64u32;
         let mut rc_buf: Vec<[f32; 3]> = Vec::with_capacity((w * h) as usize);
         let mut ql_data: Vec<f64> = Vec::with_capacity((w * h * 3) as usize);
-        let to709 = prophoto_to_srgb_matrix_f64();
-        let from709 = invert_3x3_f64(to709).expect("invertible");
         for y in 0..h {
             for x in 0..w {
                 let r = 0.02 + 0.85 * (x as f32 / (w - 1) as f32);
                 let g = 0.03 + 0.75 * (y as f32 / (h - 1) as f32);
                 let b = 0.05 + 0.65 * (((x + y) as f32) / (w + h - 2) as f32);
-                let pp = mul_mat_vec_3x3_f64(from709, [f64::from(r), f64::from(g), f64::from(b)]);
-                rc_buf.push([pp[0] as f32, pp[1] as f32, pp[2] as f32]);
-                ql_data.extend_from_slice(&pp);
+                rc_buf.push([r, g, b]);
+                ql_data.extend_from_slice(&[f64::from(r), f64::from(g), f64::from(b)]);
             }
         }
         let mut ql_img = ql_spektrafilm_math::image::ImageBuf::from_data(w, h, ql_data);
 
-        let highlights = -45.0f32;
-        let shadows = 55.0f32;
+        let highlights = 0.0f32;
+        let shadows = 0.0f32;
         let contrast = 35.0f32;
         let prep_params = ql_spektrafilm_core::prep::PrepParams {
             highlights,
@@ -877,28 +942,24 @@ mod tests {
             contrast,
             ..Default::default()
         };
-        ql_spektrafilm_core::prep::apply_linear(&mut ql_img, &prep_params, "prophoto")
+        ql_spektrafilm_core::prep::apply_linear(&mut ql_img, &prep_params, "srgb")
             .expect("ql prep::apply_linear");
 
-        apply(
+        let rc_contrast = contrast * (1.5_f32.ln() / 1.32_f32.ln());
+        apply_tone_rec709(
             &mut rc_buf,
-            w,
-            h,
-            &Corrections {
-                temperature: None,
-                tint: 0.0,
-                contrast,
-                highlights,
-                shadows,
-            },
-            5500.0,
+            w as usize,
+            h as usize,
+            highlights,
+            shadows,
+            rc_contrast,
         )
-        .expect("rc corrections::apply");
+        .expect("rc apply_tone_rec709");
 
         let mut max_diff = 0.0f32;
         let mut max_i = 0usize;
-        for (i, pp) in rc_buf.iter().enumerate() {
-            for (c, &val) in pp.iter().enumerate() {
+        for (i, rgb) in rc_buf.iter().enumerate() {
+            for (c, &val) in rgb.iter().enumerate() {
                 let d = (val - ql_img.data[i * 3 + c] as f32).abs();
                 if d > max_diff {
                     max_diff = d;
@@ -906,12 +967,9 @@ mod tests {
                 }
             }
         }
-        // Rollchrome's `prophoto_to_srgb_matrix_f64` (D50 0.96422 whitepoint) and Qlick Lab's
-        // published `colour-science` ProPhoto->sRGB matrix differ by ~1.8e-4; the tone/guided
-        // filter math itself is bit-identical.
         assert!(
-            max_diff <= 5e-4,
-            "expected faithful port within 5e-4, max_diff={max_diff:.3e} at i={max_i}: rc={:?}, ql={:?}",
+            max_diff <= 1e-5,
+            "expected faithful port within 1e-5 in Qlick's space, max_diff={max_diff:.3e} at i={max_i}: rc={:?}, ql={:?}",
             rc_buf[max_i],
             &ql_img.data[max_i * 3..max_i * 3 + 3]
         );

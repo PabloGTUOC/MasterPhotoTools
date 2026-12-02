@@ -380,6 +380,11 @@ export class RollchromeClient {
     lensCorrection?: boolean,
     appleNoiseReduction?: number | null,
     appleSharpness?: number | null,
+    temperature?: number | null,
+    tint?: number,
+    contrast?: number,
+    highlights?: number,
+    shadows?: number,
   ): Promise<Uint8Array> {
     const res = await invoke<ArrayBuffer | Uint8Array>('preview_develop', {
       folder,
@@ -392,6 +397,11 @@ export class RollchromeClient {
       lensCorrection,
       appleNoiseReduction: appleNoiseReduction ?? null,
       appleSharpness: appleSharpness ?? null,
+      temperature: temperature ?? null,
+      tint: tint ?? 0,
+      contrast: contrast ?? 0,
+      highlights: highlights ?? 0,
+      shadows: shadows ?? 0,
     });
     return res instanceof Uint8Array ? res : new Uint8Array(res);
   }
@@ -966,10 +976,14 @@ export type LutBalance = 'asfilm' | 'neutralgrey';
 /** Grain setting for film simulations (DV-4). */
 export type Grain = 'off' | 'fine' | 'standard';
 
-/** Apple's default slider values (0–100) for a RAW photograph (AR-2). */
+/** Default slider values for a RAW photograph (AR-2, QL-2). */
 export interface NeutralDefaults {
-  noise_reduction: number;
-  sharpness: number;
+  noise_reduction?: number | null;
+  sharpness?: number | null;
+  temperature?: number | null;
+  tint?: number | null;
+  apple_temperature?: number | null;
+  apple_tint?: number | null;
 }
 
 /** One item in a develop plan. */
@@ -987,6 +1001,16 @@ export interface DevelopItem {
   apple_noise_reduction?: number | null;
   /** Capture sharpness 0–100 for Apple's neutral (AR-2). */
   apple_sharpness?: number | null;
+  /** White-balance temperature in kelvin (2000–12000) (QL-2). */
+  temperature?: number | null;
+  /** Tint adjustment (-100..100) (QL-2). */
+  tint?: number;
+  /** Contrast adjustment (-100..100) (QL-2). */
+  contrast?: number;
+  /** Highlights adjustment (-100..100) (QL-2). */
+  highlights?: number;
+  /** Shadows adjustment (-100..100) (QL-2). */
+  shadows?: number;
 }
 
 /**

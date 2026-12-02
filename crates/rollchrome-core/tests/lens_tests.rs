@@ -419,6 +419,7 @@ fn item(lens: bool) -> DevelopItem {
         capture_sharpening: 0.0,
         apple_noise_reduction: None,
         apple_sharpness: None,
+        ..Default::default()
     }
 }
 

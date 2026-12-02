@@ -95,6 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             capture_sharpening: sharpen,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         })
         .collect();
 

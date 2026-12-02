@@ -139,6 +139,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             capture_sharpening: DEFAULT_CAPTURE_SHARPENING,
             apple_noise_reduction: apple_nr,
             apple_sharpness,
+            ..Default::default()
         });
     }
 

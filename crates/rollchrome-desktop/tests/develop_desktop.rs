@@ -61,6 +61,7 @@ fn plan_develop_refuses_a_folder_outside_the_roots() {
         capture_sharpening: 0.0,
         apple_noise_reduction: None,
         apple_sharpness: None,
+        ..Default::default()
     }];
 
     let err = plan_develop_impl(
@@ -102,6 +103,7 @@ fn plan_develop_plans_a_folder_inside_the_roots() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         },
         DevelopItem {
             name: "DSCF0002.dng".to_string(),
@@ -113,6 +115,7 @@ fn plan_develop_plans_a_folder_inside_the_roots() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         },
         DevelopItem {
             name: "notes.txt".to_string(),
@@ -124,6 +127,7 @@ fn plan_develop_plans_a_folder_inside_the_roots() {
             capture_sharpening: 0.0,
             apple_noise_reduction: None,
             apple_sharpness: None,
+            ..Default::default()
         },
     ];
 
@@ -166,6 +170,11 @@ fn preview_refuses_a_name_that_leaves_the_folder() {
         false,
         None,
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .unwrap_err();
     assert!(err1.contains("path separators or '..'"));
@@ -182,6 +191,11 @@ fn preview_refuses_a_name_that_leaves_the_folder() {
         false,
         None,
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .unwrap_err();
     assert!(err2.contains("path separators or '..'"));
@@ -196,6 +210,11 @@ fn preview_refuses_a_name_that_leaves_the_folder() {
         None,
         None,
         false,
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
     )
@@ -220,6 +239,11 @@ fn preview_refuses_a_folder_outside_the_roots() {
         None,
         None,
         false,
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
     )
@@ -247,6 +271,11 @@ fn preview_develop_returns_a_jpeg_for_a_synthetic_raw() {
         None,
         None,
         false,
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
     )
@@ -282,6 +311,11 @@ fn a_second_look_on_the_same_photo_does_not_develop_it_again() {
         false,
         None,
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .expect("first look");
 
@@ -298,6 +332,11 @@ fn a_second_look_on_the_same_photo_does_not_develop_it_again() {
         None,
         None,
         false,
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
     )
@@ -329,6 +368,11 @@ fn changing_exposure_does_not_develop_the_photo_again() {
         false,
         None,
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .expect("first render");
 
@@ -344,6 +388,11 @@ fn changing_exposure_does_not_develop_the_photo_again() {
         None,
         None,
         false,
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
     )
@@ -378,6 +427,11 @@ fn going_back_to_a_recent_photo_does_not_develop_it_again() {
         false,
         None,
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .expect("photo 1");
     assert_eq!(state.develop_preview_runs(), 1);
@@ -395,6 +449,11 @@ fn going_back_to_a_recent_photo_does_not_develop_it_again() {
         false,
         None,
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .expect("photo 2");
     assert_eq!(state.develop_preview_runs(), 2);
@@ -410,6 +469,11 @@ fn going_back_to_a_recent_photo_does_not_develop_it_again() {
         None,
         None,
         false,
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
     )
@@ -443,6 +507,11 @@ fn preview_develop_passes_noise_reduction() {
         false,
         None,
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .expect("preview without noise reduction");
 
@@ -456,6 +525,11 @@ fn preview_develop_passes_noise_reduction() {
         None,
         Some(50.0),
         false,
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
     )
@@ -502,6 +576,7 @@ fn plan_develop_refuses_an_output_folder_outside_the_roots() {
         capture_sharpening: 0.0,
         apple_noise_reduction: None,
         apple_sharpness: None,
+        ..Default::default()
     }];
     let err = plan_develop_impl(
         &state,
@@ -590,6 +665,11 @@ fn a_preview_of_apple_s_neutral_uses_apple_s_engine() {
         true,
         None,
         None,
+        None,
+        None,
+        None,
+        None,
+        None,
     )
     .expect("apple neutral preview");
     assert!(!apple_bytes.is_empty());
@@ -609,6 +689,11 @@ fn a_preview_of_apple_s_neutral_uses_apple_s_engine() {
         None,
         None,
         true,
+        None,
+        None,
+        None,
+        None,
+        None,
         None,
         None,
     )

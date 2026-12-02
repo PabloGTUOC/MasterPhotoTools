@@ -31,6 +31,11 @@ export interface StubDevelopState {
     lens_correction?: boolean;
     apple_noise_reduction?: number | null;
     apple_sharpness?: number | null;
+    temperature?: number | null;
+    tint?: number;
+    contrast?: number;
+    highlights?: number;
+    shadows?: number;
   }>;
   previewDelayMs: Record<number, number>;
   previewCallCount: number;
@@ -217,6 +222,11 @@ export class StubDesktopApiClient {
     lens_correction?: boolean,
     apple_noise_reduction?: number | null,
     apple_sharpness?: number | null,
+    temperature?: number | null,
+    tint?: number,
+    contrast?: number,
+    highlights?: number,
+    shadows?: number,
   ): Promise<Uint8Array> {
     stubState.activePreviewRequests++;
     if (stubState.activePreviewRequests > stubState.maxConcurrentPreviewRequests) {
@@ -234,6 +244,11 @@ export class StubDesktopApiClient {
       lens_correction,
       apple_noise_reduction: apple_noise_reduction ?? null,
       apple_sharpness: apple_sharpness ?? null,
+      temperature: temperature ?? null,
+      tint: tint ?? 0,
+      contrast: contrast ?? 0,
+      highlights: highlights ?? 0,
+      shadows: shadows ?? 0,
     });
 
     const delay = stubState.previewDelayMs[callIdx] ?? 10;
@@ -250,7 +265,14 @@ export class StubDesktopApiClient {
   }
 
   async developNeutralDefaults(_folder: string, _name: string): Promise<NeutralDefaults | null> {
-    return { noise_reduction: 50, sharpness: 40 };
+    return {
+      noise_reduction: 50,
+      sharpness: 40,
+      temperature: 5600,
+      tint: 0,
+      apple_temperature: 5700,
+      apple_tint: 20,
+    };
   }
 
   async planDevelop(

@@ -98,11 +98,15 @@ pub fn bradford_d50_to_d65() -> [[f64; 3]; 3] {
     mul_3x3_f64(inv_b, mul_3x3_f64(diag, BRADFORD))
 }
 
+/// ProPhoto -> XYZ(D50) matrix in f64 computed from published primaries.
+pub fn prophoto_to_xyz_d50_f64() -> [[f64; 3]; 3] {
+    let (rx, ry, gx, gy, bx, by, wx, wy) = PROPHOTO_PRIMARIES;
+    rgb_to_xyz_matrix(rx, ry, gx, gy, bx, by, wx, wy)
+}
+
 /// ProPhoto -> XYZ(D50) matrix computed from published primaries.
 pub fn prophoto_to_xyz_d50() -> [[f32; 3]; 3] {
-    let (rx, ry, gx, gy, bx, by, wx, wy) = PROPHOTO_PRIMARIES;
-    let m = rgb_to_xyz_matrix(rx, ry, gx, gy, bx, by, wx, wy);
-    to_f32_matrix(m)
+    to_f32_matrix(prophoto_to_xyz_d50_f64())
 }
 
 /// ProPhoto -> XYZ(D65) matrix (ProPhoto -> XYZ(D50) followed by Bradford D50 -> D65).
@@ -114,19 +118,22 @@ pub fn prophoto_to_xyz_d65() -> [[f32; 3]; 3] {
     to_f32_matrix(m_d65)
 }
 
-/// Linear ProPhoto -> Linear sRGB 3x3 matrix.
-pub fn prophoto_to_srgb_matrix() -> [[f32; 3]; 3] {
+/// Linear ProPhoto -> Linear sRGB 3x3 matrix in f64.
+pub fn prophoto_to_srgb_matrix_f64() -> [[f64; 3]; 3] {
     let (s_rx, s_ry, s_gx, s_gy, s_bx, s_by, s_wx, s_wy) = SRGB_PRIMARIES;
     let srgb_to_xyz = rgb_to_xyz_matrix(s_rx, s_ry, s_gx, s_gy, s_bx, s_by, s_wx, s_wy);
     let xyz_to_srgb = invert_3x3_f64(srgb_to_xyz).unwrap_or([[0.0; 3]; 3]);
 
-    let (p_rx, p_ry, p_gx, p_gy, p_bx, p_by, p_wx, p_wy) = PROPHOTO_PRIMARIES;
-    let prophoto_d50 = rgb_to_xyz_matrix(p_rx, p_ry, p_gx, p_gy, p_bx, p_by, p_wx, p_wy);
+    let prophoto_d50 = prophoto_to_xyz_d50_f64();
     let cat = bradford_d50_to_d65();
     let prophoto_d65 = mul_3x3_f64(cat, prophoto_d50);
 
-    let m = mul_3x3_f64(xyz_to_srgb, prophoto_d65);
-    to_f32_matrix(m)
+    mul_3x3_f64(xyz_to_srgb, prophoto_d65)
+}
+
+/// Linear ProPhoto -> Linear sRGB 3x3 matrix.
+pub fn prophoto_to_srgb_matrix() -> [[f32; 3]; 3] {
+    to_f32_matrix(prophoto_to_srgb_matrix_f64())
 }
 
 /// Inverts `prophoto_to_srgb_matrix` to convert linear sRGB back to linear ProPhoto.
@@ -185,7 +192,7 @@ fn to_f32_matrix(m: [[f64; 3]; 3]) -> [[f32; 3]; 3] {
     ]
 }
 
-fn mul_3x3_f64(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+pub fn mul_3x3_f64(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
     let mut out = [[0.0; 3]; 3];
     for r in 0..3 {
         for c in 0..3 {
@@ -205,7 +212,7 @@ pub fn mul_3x3_f32(a: [[f32; 3]; 3], b: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
     out
 }
 
-fn mul_mat_vec_3x3_f64(m: [[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
+pub fn mul_mat_vec_3x3_f64(m: [[f64; 3]; 3], v: [f64; 3]) -> [f64; 3] {
     [
         m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2],
         m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2],

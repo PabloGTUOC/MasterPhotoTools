@@ -20,6 +20,16 @@ export interface PhotoAssignment {
   apple_noise_reduction?: number | null;
   /** Capture sharpness 0–100 for Apple's neutral (AR-2); null/absent means Apple's default. */
   apple_sharpness?: number | null;
+  /** White-balance temperature in kelvin (2000–12000) (QL-2); null/absent means as shot. */
+  temperature?: number | null;
+  /** Tint adjustment (-100..100) (QL-2); absent means 0. */
+  tint?: number;
+  /** Contrast adjustment (-100..100) (QL-2); absent means 0. */
+  contrast?: number;
+  /** Highlights adjustment (-100..100) (QL-2); absent means 0. */
+  highlights?: number;
+  /** Shadows adjustment (-100..100) (QL-2); absent means 0. */
+  shadows?: number;
 }
 
 export const moduleFolder = ref('');

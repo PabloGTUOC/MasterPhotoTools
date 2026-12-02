@@ -27,6 +27,8 @@ const props = withDefaults(
     disabled?: boolean;
     testId?: string;
     tag?: string;
+    markerValue?: number;
+    title?: string;
   }>(),
   {
     modelValue: 0,
@@ -36,8 +38,17 @@ const props = withDefaults(
     disabled: false,
     testId: undefined,
     tag: undefined,
+    markerValue: undefined,
+    title: undefined,
   },
 );
+
+const markerLeft = computed(() => {
+  if (props.markerValue == null || props.max <= props.min) return null;
+  const clamped = Math.min(props.max, Math.max(props.min, props.markerValue));
+  const pct = ((clamped - props.min) / (props.max - props.min)) * 100;
+  return `${pct.toFixed(2)}%`;
+});
 
 const emit = defineEmits<{
   'update:modelValue': [value: number];
@@ -85,7 +96,11 @@ function resetToDefault() {
 </script>
 
 <template>
-  <div class="adjustment-slider" :class="{ 'adjustment-slider--disabled': props.disabled }">
+  <div
+    class="adjustment-slider"
+    :class="{ 'adjustment-slider--disabled': props.disabled }"
+    :title="props.title"
+  >
     <div class="adjustment-slider__header">
       <span
         class="adjustment-slider__label"
@@ -109,20 +124,29 @@ function resetToDefault() {
     </div>
 
     <div class="adjustment-slider__controls">
-      <input
-        type="range"
-        class="adjustment-slider__range"
-        :value="props.modelValue"
-        :min="props.min"
-        :max="props.max"
-        :step="props.step"
-        :disabled="props.disabled"
-        :data-testid="props.testId ? `${props.testId}-slider` : undefined"
-        :title="`Double-click to reset to ${props.defaultValue}`"
-        @dblclick="resetToDefault"
-        @input="onSliderInput"
-        @change="onSliderChange"
-      />
+      <div class="adjustment-slider__range-wrap">
+        <span
+          v-if="markerLeft !== null"
+          class="adjustment-slider__marker"
+          :style="{ left: markerLeft }"
+          :data-testid="props.testId ? `${props.testId}-marker` : undefined"
+          aria-hidden="true"
+        />
+        <input
+          type="range"
+          class="adjustment-slider__range"
+          :value="props.modelValue"
+          :min="props.min"
+          :max="props.max"
+          :step="props.step"
+          :disabled="props.disabled"
+          :data-testid="props.testId ? `${props.testId}-slider` : undefined"
+          :title="props.title ?? `Double-click to reset to ${props.defaultValue}`"
+          @dblclick="resetToDefault"
+          @input="onSliderInput"
+          @change="onSliderChange"
+        />
+      </div>
 
       <input
         type="number"
@@ -197,7 +221,28 @@ function resetToDefault() {
   align-items: center;
 }
 
+.adjustment-slider__range-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.adjustment-slider__marker {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  background: var(--text-muted);
+  border-radius: var(--radius-none);
+  pointer-events: none;
+  z-index: 0;
+}
+
 .adjustment-slider__range {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 44px;
   min-height: 44px;

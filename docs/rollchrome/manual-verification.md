@@ -495,3 +495,12 @@ the automated check drives the screen against a stub.
       **Pass:** 50 looks crisper than 0 with no halos at high-contrast edges and no grit in sky or skin; 100 is stronger and still clean. Note which strength you prefer as the default.
       **Result:**
 
+## MV-46 — Live corrections in Develop (QL-2)
+
+[`qlick-lab-plan.md`](qlick-lab-plan.md), [`QL-2.md`](../briefs/QL-2.md). Needs a Mac running Rollchrome and a real RAW file.
+
+- [ ] **MV-46.1 — Temperature, tint, contrast, highlights and shadows on Apple neutral and on a film look.**
+      **Run:** open a RAW file in Develop, inspect the initial Temperature (matches camera as-shot, marked on the track), scrub each of the five Light sliders on Apple's Neutral and on `film:kodak_portra_400`, then double-click to reset and develop at full size.
+      **Pass:** dragging previews smoothly without stutter and settles crisply on release; Temperature warms above as-shot and cools below; Tint + shifts magenta and - shifts green; Highlights - pulls down bright highlights without crushing midtones; Shadows + lifts deep shadows without washing out brights; Contrast spreads tones; exported JPEG matches the settled preview.
+      **Result:**
+

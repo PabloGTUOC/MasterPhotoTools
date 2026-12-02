@@ -57,6 +57,7 @@ pub struct DevelopPreview {
     source_long_edge: u32,
     calibration: super::neutral::NeutralCalibration,
     noise_level: f32,
+    as_shot_kelvin: f32,
 }
 
 impl DevelopPreview {
@@ -79,6 +80,9 @@ impl DevelopPreview {
             .map(|info| crate::media::develop::neutral::calibration_for(&info.make, &info.model))
             .unwrap_or_default();
         preview.calibration = cal;
+        preview.as_shot_kelvin = super::corrections::as_shot_white(raw)
+            .map(|(k, _)| k)
+            .unwrap_or(5500.0);
         Ok(preview)
     }
 
@@ -148,6 +152,7 @@ impl DevelopPreview {
             source_long_edge,
             calibration: super::neutral::NeutralCalibration::default(),
             noise_level,
+            as_shot_kelvin: 5500.0,
         })
     }
 
@@ -185,6 +190,29 @@ impl DevelopPreview {
         draft: bool,
         data_dir: Option<&Path>,
     ) -> Result<Rendered, Error> {
+        self.render_with_corrections(
+            look,
+            exposure_ev,
+            grain,
+            noise_reduction,
+            &super::corrections::Corrections::default(),
+            draft,
+            data_dir,
+        )
+    }
+
+    /// Upright preview rendering with live corrections (QL-2) and optional custom film data directory.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_with_corrections<'a>(
+        &self,
+        look: Option<PreviewLook<'a>>,
+        exposure_ev: f32,
+        grain: Grain,
+        noise_reduction: f32,
+        corrections: &super::corrections::Corrections,
+        draft: bool,
+        data_dir: Option<&Path>,
+    ) -> Result<Rendered, Error> {
         if !exposure_ev.is_finite() || exposure_ev < -4.0 || exposure_ev > 4.0 {
             return Err(Error::Refused(format!(
                 "exposure_ev {exposure_ev} is outside supported range -4.0..=4.0 or not finite"
@@ -195,6 +223,7 @@ impl DevelopPreview {
                 "noise_reduction {noise_reduction} is outside supported range 0.0..=100.0 or not finite"
             )));
         }
+        corrections.validate()?;
 
         let source = if draft { &self.draft } else { &self.full };
         let scale = self.noise_scale(draft);
@@ -210,6 +239,29 @@ impl DevelopPreview {
 
         let preview_look = look;
 
+        // Film takes exposure inside the simulation; Neutral/Look take exposure on the linear
+        // data before live corrections, matching `develop_one` (QL-2).
+        let is_film = matches!(preview_look, Some(PreviewLook::Film(_)));
+        let exp_scale = 2.0f32.powf(exposure_ev);
+        let mut working_pixels: Vec<[f32; 3]> = if is_film || (exp_scale - 1.0).abs() <= 1e-6 {
+            denoised_pixels
+        } else {
+            denoised_pixels
+                .par_iter()
+                .map(|p| [p[0] * exp_scale, p[1] * exp_scale, p[2] * exp_scale])
+                .collect()
+        };
+
+        if !corrections.is_identity() {
+            super::corrections::apply(
+                &mut working_pixels,
+                source.width,
+                source.height,
+                corrections,
+                self.as_shot_kelvin,
+            )?;
+        }
+
         if let Some(PreviewLook::Film(stock)) = preview_look {
             // No silent default folder for the film data (G10): the caller names it.
             let effective_dir = data_dir.ok_or_else(|| {
@@ -217,7 +269,7 @@ impl DevelopPreview {
             })?;
 
             let rendered_pixels = render_stock(
-                &denoised_pixels,
+                &working_pixels,
                 source.width,
                 source.height,
                 stock,
@@ -254,25 +306,14 @@ impl DevelopPreview {
             _ => (None, super::ToneCurve::Standard),
         };
 
-        let exp_scale = 2.0f32.powf(exposure_ev);
-
-        let mut scaled_pixels: Vec<[f32; 3]> = if (exp_scale - 1.0).abs() <= 1e-6 {
-            denoised_pixels
-        } else {
-            denoised_pixels
-                .par_iter()
-                .map(|p| [p[0] * exp_scale, p[1] * exp_scale, p[2] * exp_scale])
-                .collect()
-        };
-
         if tone_curve == super::ToneCurve::Standard {
-            super::neutral::apply_neutral(&mut scaled_pixels, &self.calibration);
+            super::neutral::apply_neutral(&mut working_pixels, &self.calibration);
         }
 
         let developed = super::linear_to_developed_with(
             source.width,
             source.height,
-            &scaled_pixels,
+            &working_pixels,
             1,
             source.demosaic,
             tone_curve,

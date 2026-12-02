@@ -25,6 +25,7 @@ use rayon::prelude::*;
 #[cfg(all(feature = "apple-raw", target_os = "macos"))]
 pub mod apple;
 pub mod colour;
+pub mod corrections;
 pub mod frame;
 pub mod neutral;
 pub mod noise;

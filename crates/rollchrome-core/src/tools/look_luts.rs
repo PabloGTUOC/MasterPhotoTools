@@ -394,7 +394,7 @@ mod tests {
                 .expect("ensure tungsten film LUT");
             assert_eq!(
                 tungsten_ref.name,
-                "Kodak Vision3 500T neutral (qlick lab v1).cube"
+                "Kodak Vision3 500T neutral (qlick lab v2).cube"
             );
             assert!(lib_dir.join(&tungsten_ref.name).exists());
         }

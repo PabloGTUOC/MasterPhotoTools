@@ -605,9 +605,17 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
 /// The file name `ensure_look_lut` and `film_lut` give a film simulation in the LUT library.
 /// Bumping the Qlick Lab or spektrafilm tag forces `ensure_look_lut` to rebuild LUTs when an
 /// engine's output changes, leaving older files in the library untouched for existing edits.
-pub fn film_lut_file_name(name: &str, balance: LutBalance, engine: FilmEngine) -> String {
+/// Qlick-engine tungsten stocks use `(qlick lab v2)` because v1 was built without the daylight
+/// tungsten shift (`daylight_on_tungsten`, QL-1c) and must not be reused.
+pub fn film_lut_file_name(
+    name: &str,
+    balance: LutBalance,
+    engine: FilmEngine,
+    tungsten: bool,
+) -> String {
     let engine_tag = match engine {
         FilmEngine::Rollchrome => "spektrafilm",
+        FilmEngine::QlickLab if tungsten => "qlick lab v2",
         FilmEngine::QlickLab => "qlick lab",
     };
     let tag = match balance {
@@ -635,7 +643,12 @@ pub fn film_look_list() -> Vec<BuiltinLookInfo> {
             name: s.name.to_string(),
             maker: s.maker.to_string(),
             tungsten: s.tungsten,
-            library_file_name: edit_film_lut_file_name(s.name, edit_balance(s.tungsten), s.engine),
+            library_file_name: edit_film_lut_file_name(
+                s.name,
+                edit_balance(s.tungsten),
+                s.engine,
+                s.tungsten,
+            ),
             group: Some(s.group),
         })
         .collect()
@@ -1371,10 +1384,17 @@ pub const EDIT_FILM_EXPOSURE_EV: f32 = 0.75;
 /// and from earlier Edit LUTs, so photographs already edited with those keep them: v2 built them for
 /// the neutral, v3 changed how slides are scanned (`prepare_slide`). Qlick-engine stocks use
 /// `(qlick lab v1)` so old `(spektrafilm v3)` LUTs are rebuilt on Qlick Lab's engine rather than
-/// reused; the next change to either engine's output bumps its version.
-pub fn edit_film_lut_file_name(name: &str, balance: LutBalance, engine: FilmEngine) -> String {
+/// reused; Qlick-engine tungsten stocks bump to `(qlick lab v2)` because v1 was built without the
+/// daylight tungsten shift (`daylight_on_tungsten`, QL-1c) and must not be reused.
+pub fn edit_film_lut_file_name(
+    name: &str,
+    balance: LutBalance,
+    engine: FilmEngine,
+    tungsten: bool,
+) -> String {
     let engine_tag = match engine {
         FilmEngine::Rollchrome => "spektrafilm v3",
+        FilmEngine::QlickLab if tungsten => "qlick lab v2",
         FilmEngine::QlickLab => "qlick lab v1",
     };
     let tag = match balance {
@@ -1464,15 +1484,65 @@ fn lut_pipeline(
     Ok((pipeline, print_stock))
 }
 
+/// Adapts daylight-balanced linear ProPhoto RGB to arrive as daylight light on a tungsten
+/// (3200 K) film emulsion: shifts white by −131 mired (the inverse of a Wratten 85B filter,
+/// which converts 5500 K daylight to 3200 K by +131 mired).
+///
+/// Qlick Lab's engine relights the input white with the film's reference illuminant (`T` for
+/// tungsten stocks), which would otherwise print daylight photographs neutral as if an 85B were
+/// always on the lens. Applying this adaptation in XYZ before the film makes tungsten stocks
+/// render blue in daylight unless the photographer switches the 85B filter on (QL-1c).
 #[cfg(feature = "film")]
-fn lut_sample_input(srgb: [f64; 3], input: LutInput) -> Vec<f64> {
+fn daylight_on_tungsten(pixels: &mut [[f32; 3]]) {
+    use crate::media::develop::colour::{
+        invert_3x3_f64, mul_3x3_f64, mul_mat_vec_3x3_f64, prophoto_to_xyz_d50_f64,
+    };
+    use crate::media::develop::corrections::{adaptation, whitepoint};
+    use rayon::prelude::*;
+
+    static MATRIX: std::sync::OnceLock<[[f64; 3]; 3]> = std::sync::OnceLock::new();
+    let m = *MATRIX.get_or_init(|| {
+        let xyz_op = adaptation(whitepoint(3200.0), whitepoint(5500.0));
+        let pp_to_xyz = prophoto_to_xyz_d50_f64();
+        let xyz_to_pp = invert_3x3_f64(pp_to_xyz).expect("prophoto_to_xyz_d50 is invertible");
+        mul_3x3_f64(xyz_to_pp, mul_3x3_f64(xyz_op, pp_to_xyz))
+    });
+
+    let apply_one = |p: &mut [f32; 3]| {
+        let out = mul_mat_vec_3x3_f64(m, [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]);
+        *p = [out[0] as f32, out[1] as f32, out[2] as f32];
+    };
+
+    if pixels.len() > 1024 {
+        pixels.par_iter_mut().for_each(apply_one);
+    } else {
+        pixels.iter_mut().for_each(apply_one);
+    }
+}
+
+#[cfg(feature = "film")]
+fn lut_sample_input(srgb: [f64; 3], input: LutInput, tungsten: bool) -> Vec<f64> {
     let linear = [
         srgb_decode(srgb[0]),
         srgb_decode(srgb[1]),
         srgb_decode(srgb[2]),
     ];
     match input {
-        LutInput::Srgb => linear.to_vec(),
+        LutInput::Srgb => {
+            if tungsten {
+                let m_to_pp = crate::media::develop::colour::srgb_to_prophoto_matrix();
+                let m_to_srgb = crate::media::develop::colour::prophoto_to_srgb_matrix();
+                let mut pp = [crate::media::develop::colour::mul_3x3_vec(
+                    m_to_pp,
+                    [linear[0] as f32, linear[1] as f32, linear[2] as f32],
+                )];
+                daylight_on_tungsten(&mut pp);
+                let out = crate::media::develop::colour::mul_3x3_vec(m_to_srgb, pp[0]);
+                vec![f64::from(out[0]), f64::from(out[1]), f64::from(out[2])]
+            } else {
+                linear.to_vec()
+            }
+        }
         LutInput::NeutralRendering { .. } => {
             // Back through the neutral's last steps: sRGB to linear ProPhoto, then its tone curve.
             let m = crate::media::develop::colour::srgb_to_prophoto_matrix();
@@ -1480,13 +1550,19 @@ fn lut_sample_input(srgb: [f64; 3], input: LutInput) -> Vec<f64> {
                 m,
                 [linear[0] as f32, linear[1] as f32, linear[2] as f32],
             );
-            pp.iter()
-                .map(|&v| {
-                    f64::from(crate::media::develop::tone::standard_tone_inverse(
-                        v.clamp(0.0, 1.0),
-                    ))
-                })
-                .collect()
+            let mut lin_pp = [[
+                crate::media::develop::tone::standard_tone_inverse(pp[0].clamp(0.0, 1.0)),
+                crate::media::develop::tone::standard_tone_inverse(pp[1].clamp(0.0, 1.0)),
+                crate::media::develop::tone::standard_tone_inverse(pp[2].clamp(0.0, 1.0)),
+            ]];
+            if tungsten {
+                daylight_on_tungsten(&mut lin_pp);
+            }
+            vec![
+                f64::from(lin_pp[0][0]),
+                f64::from(lin_pp[0][1]),
+                f64::from(lin_pp[0][2]),
+            ]
         }
     }
 }
@@ -1500,8 +1576,9 @@ fn lut_sample(
     backend: &dyn spektrafilm_gpu::ComputeBackend,
     srgb: [f64; 3],
     input: LutInput,
+    tungsten: bool,
 ) -> [f64; 3] {
-    let data = lut_sample_input(srgb, input);
+    let data = lut_sample_input(srgb, input, tungsten);
     let input = spektrafilm_math::image::ImageBuf::from_data(1, 1, data);
     let out = pipeline.process(input, backend);
     [out.data[0], out.data[1], out.data[2]]
@@ -1590,8 +1667,9 @@ fn lut_sample_ql(
     backend: &dyn ql_spektrafilm_gpu::ComputeBackend,
     srgb: [f64; 3],
     input: LutInput,
+    tungsten: bool,
 ) -> [f64; 3] {
-    let data = lut_sample_input(srgb, input);
+    let data = lut_sample_input(srgb, input, tungsten);
     let input = ql_spektrafilm_math::image::ImageBuf::from_data(1, 1, data);
     let out = pipeline.process(input, backend);
     [out.data[0], out.data[1], out.data[2]]
@@ -1607,7 +1685,7 @@ fn neutral_shifts_ql(
     let grey = [NEUTRAL_PROBE; 3];
     let cast = |y: f32, m: f32| -> Result<[f64; 2], Error> {
         let (pipeline, _, _) = lut_pipeline_ql(stock, y, m, data_path, input)?;
-        let o = lut_sample_ql(&pipeline, &backend, grey, input);
+        let o = lut_sample_ql(&pipeline, &backend, grey, input, stock.tungsten);
         Ok([o[0] - o[1], o[2] - o[1]])
     };
     solve_neutral_shifts(stock, cast)
@@ -1625,7 +1703,7 @@ fn neutral_shifts(
     let grey = [NEUTRAL_PROBE; 3];
     let cast = |y: f32, m: f32| -> Result<[f64; 2], Error> {
         let (pipeline, _) = lut_pipeline(stock, y, m, data_path, input)?;
-        let o = lut_sample(&pipeline, &backend, grey, input);
+        let o = lut_sample(&pipeline, &backend, grey, input, stock.tungsten);
         Ok([o[0] - o[1], o[2] - o[1]])
     };
     solve_neutral_shifts(stock, cast)
@@ -1740,6 +1818,7 @@ pub fn film_lut_with(
                             &backend,
                             [level(i % n), level((i / n) % n), level(i / (n * n))],
                             input,
+                            info.tungsten,
                         );
                         format_row(o)
                     })
@@ -1771,6 +1850,7 @@ pub fn film_lut_with(
                                 &backend,
                                 [level(i % n), level((i / n) % n), level(i / (n * n))],
                                 input,
+                                info.tungsten,
                             );
                             format_row(o)
                         })
@@ -1794,12 +1874,12 @@ pub fn film_lut_with(
 
         let (file_name, input_line, effects_line) = match input {
             LutInput::Srgb => (
-                film_lut_file_name(info.name, balance, info.engine),
+                film_lut_file_name(info.name, balance, info.engine, info.tungsten),
                 "sRGB (gamma-encoded)".to_string(),
                 "No grain, halation, DIR couplers or auto exposure.",
             ),
             LutInput::NeutralRendering { exposure_ev } => (
-                edit_film_lut_file_name(info.name, balance, info.engine),
+                edit_film_lut_file_name(info.name, balance, info.engine, info.tungsten),
                 format!(
                     "Rollchrome's neutral rendering (sRGB), its tone curve undone; exposure {exposure_ev:+.2} EV"
                 ),
@@ -2216,7 +2296,11 @@ fn render_film_ql_with_mode(
     })
 }
 
-/// Renders a linear ProPhoto RGB image on the stock's configured engine (QL-1b).
+/// Renders a linear ProPhoto RGB image on the stock's configured engine (QL-1b, QL-1c).
+///
+/// For tungsten-balanced stocks without an 85B daylight filter (`daylight_filter == false`),
+/// adapts the input with [`daylight_on_tungsten`] before dispatch so daylight photographs render
+/// blue, as real tungsten film does.
 #[cfg(feature = "film")]
 #[allow(clippy::too_many_arguments)]
 pub fn render_stock(
@@ -2226,6 +2310,7 @@ pub fn render_stock(
     stock: &str,
     grain: Grain,
     exposure_ev: f32,
+    daylight_filter: bool,
     output: FilmOutput,
     backend: FilmBackend,
     data_dir: &Path,
@@ -2235,9 +2320,21 @@ pub fn render_stock(
         .find(|s| s.id == stock)
         .ok_or_else(|| Error::Refused(format!("unknown film stock: '{stock}'")))?;
 
+    let adapted;
+    let input = if stock_info.tungsten && !daylight_filter {
+        adapted = {
+            let mut buf = linear.to_vec();
+            daylight_on_tungsten(&mut buf);
+            buf
+        };
+        adapted.as_slice()
+    } else {
+        linear
+    };
+
     match stock_info.engine {
         FilmEngine::Rollchrome => render_film(
-            linear,
+            input,
             width,
             height,
             stock,
@@ -2251,7 +2348,7 @@ pub fn render_stock(
             #[cfg(feature = "film-ql")]
             {
                 render_film_ql(
-                    linear,
+                    input,
                     width,
                     height,
                     stock,
@@ -2282,6 +2379,7 @@ pub fn render_stock(
     _stock: &str,
     _grain: Grain,
     _exposure_ev: f32,
+    _daylight_filter: bool,
     _output: FilmOutput,
     _backend: FilmBackend,
     _data_dir: &Path,
@@ -2405,6 +2503,7 @@ mod tests {
                 stock.id,
                 Grain::Off,
                 0.0,
+                false,
                 FilmOutput::Srgb,
                 FilmBackend::Cpu,
                 tmp.path(),
@@ -2438,6 +2537,7 @@ mod tests {
                 stock.id,
                 Grain::Off,
                 0.0,
+                false,
                 FilmOutput::Srgb,
                 FilmBackend::Cpu,
                 tmp.path(),
@@ -2482,6 +2582,7 @@ mod tests {
             &spektrafilm_gpu::cpu_backend::CpuBackend,
             [0.5, 0.5, 0.5],
             input,
+            false,
         );
         let max_diff = ql_mid
             .iter()
@@ -2499,7 +2600,10 @@ mod tests {
         let tmp = tempfile::tempdir().expect("tempdir");
         let lut = film_lut("kodak_vision3_500t", LutBalance::NeutralGrey, tmp.path())
             .expect("neutral film_lut");
-        assert_eq!(lut.file_name, "Kodak Vision3 500T neutral (qlick lab).cube");
+        assert_eq!(
+            lut.file_name,
+            "Kodak Vision3 500T neutral (qlick lab v2).cube"
+        );
         let parsed = crate::media::edit::lut::Lut::from_bytes("500t.cube", lut.cube.as_bytes())
             .expect("parse cube");
         let mid = parsed.sample([NEUTRAL_PROBE as f32; 3]);
@@ -2509,6 +2613,77 @@ mod tests {
             spread <= 0.005,
             "500T neutral 18% grey spread {spread} > 0.005: {mid:?}"
         );
+    }
+
+    #[test]
+    fn tungsten_film_is_blue_in_daylight_without_an_85b() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let (w, h) = (8u32, 8u32);
+        let pixels = vec![[0.18f32, 0.18, 0.18]; (w * h) as usize];
+        for stock in ["kodak_vision3_500t", "kodak_vision3_200t", "cinestill_800t"] {
+            let out = render_stock(
+                &pixels,
+                w,
+                h,
+                stock,
+                Grain::Off,
+                0.0,
+                false,
+                FilmOutput::Srgb,
+                FilmBackend::Cpu,
+                tmp.path(),
+            )
+            .unwrap_or_else(|e| panic!("render_stock({stock}) failed: {e}"));
+            let center = out[(h / 2 * w + w / 2) as usize];
+            let b_minus_r = center[2] - center[0];
+            assert!(
+                b_minus_r > 0.20,
+                "{stock} without 85B should be blue in daylight (b - r > 0.20), got {center:?} (b - r = {b_minus_r:.4})"
+            );
+        }
+    }
+
+    #[test]
+    fn an_85b_gives_the_neutral_rendering() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let (w, h) = (8u32, 8u32);
+        let pixels = vec![[0.18f32, 0.18, 0.18]; (w * h) as usize];
+        for stock in ["kodak_vision3_500t", "kodak_vision3_200t", "cinestill_800t"] {
+            let filtered = render_stock(
+                &pixels,
+                w,
+                h,
+                stock,
+                Grain::Off,
+                0.0,
+                true,
+                FilmOutput::Srgb,
+                FilmBackend::Cpu,
+                tmp.path(),
+            )
+            .unwrap_or_else(|e| panic!("render_stock({stock}, 85B) failed: {e}"));
+            let direct = render_film_ql(
+                &pixels,
+                w,
+                h,
+                stock,
+                Grain::Off,
+                0.0,
+                FilmOutput::Srgb,
+                FilmBackend::Cpu,
+                tmp.path(),
+            )
+            .unwrap_or_else(|e| panic!("render_film_ql({stock}) failed: {e}"));
+            assert_eq!(
+                filtered, direct,
+                "{stock} with 85B filter must match render_film_ql byte-for-byte"
+            );
+            let center = filtered[(h / 2 * w + w / 2) as usize];
+            assert!(
+                (center[2] - center[0]).abs() < 0.05,
+                "{stock} with 85B should be near neutral, got {center:?}"
+            );
+        }
     }
 
     #[test]
@@ -2558,6 +2733,51 @@ mod kept_tests {
         assert_eq!(rc.len(), 13);
         for id in kept {
             assert!(rc.contains(&id), "expected {id} on FilmEngine::Rollchrome");
+        }
+    }
+
+    #[cfg(feature = "film")]
+    #[test]
+    fn daylight_stocks_ignore_the_85b() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let (w, h) = (8u32, 8u32);
+        let pixels = vec![[0.18f32, 0.18, 0.18]; (w * h) as usize];
+
+        let mut stocks = vec!["kodak_portra_400"];
+        #[cfg(feature = "film-ql")]
+        stocks.push("kodak_vision3_250d");
+
+        for stock in stocks {
+            let off = render_stock(
+                &pixels,
+                w,
+                h,
+                stock,
+                Grain::Off,
+                0.0,
+                false,
+                FilmOutput::Srgb,
+                FilmBackend::Cpu,
+                tmp.path(),
+            )
+            .unwrap_or_else(|e| panic!("render_stock({stock}, false) failed: {e}"));
+            let on = render_stock(
+                &pixels,
+                w,
+                h,
+                stock,
+                Grain::Off,
+                0.0,
+                true,
+                FilmOutput::Srgb,
+                FilmBackend::Cpu,
+                tmp.path(),
+            )
+            .unwrap_or_else(|e| panic!("render_stock({stock}, true) failed: {e}"));
+            assert_eq!(
+                off, on,
+                "daylight stock {stock} must ignore daylight_filter and produce identical output"
+            );
         }
     }
 }

@@ -504,3 +504,13 @@ the automated check drives the screen against a stub.
       **Pass:** dragging previews smoothly without stutter and settles crisply on release; Temperature warms above as-shot and cools below; Tint + shifts magenta and - shifts green; Highlights - pulls down bright highlights without crushing midtones; Shadows + lifts deep shadows without washing out brights; Contrast spreads tones; exported JPEG matches the settled preview.
       **Result:**
 
+## MV-47 — Tungsten film in daylight and 85B filter (QL-1c)
+
+[`qlick-lab-plan.md`](qlick-lab-plan.md), [`QL-1c.md`](../briefs/QL-1c.md). Needs a Mac running Rollchrome and a daylight RAW file.
+
+- [ ] **MV-47.1 — Kodak Vision3 500T without and with the 85B filter.**
+      **Run:** open a daylight RAW photograph in Develop, assign `Kodak Vision3 500T`, observe the preview, then tick *85B filter (daylight)* and observe again; compare against `Kodak Portra 400`.
+      **Pass:** the *85B filter (daylight)* checkbox is absent on Portra 400 and present (unchecked) on Vision3 500T; without the filter Vision3 500T renders distinctly blue in daylight; with the filter ticked it renders neutral, matching the prior Qlick Lab rendering.
+      **Result:**
+
+

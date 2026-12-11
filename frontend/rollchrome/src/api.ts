@@ -385,6 +385,7 @@ export class RollchromeClient {
     contrast?: number,
     highlights?: number,
     shadows?: number,
+    daylightFilter?: boolean,
   ): Promise<Uint8Array> {
     const res = await invoke<ArrayBuffer | Uint8Array>('preview_develop', {
       folder,
@@ -402,6 +403,7 @@ export class RollchromeClient {
       contrast: contrast ?? 0,
       highlights: highlights ?? 0,
       shadows: shadows ?? 0,
+      daylightFilter: daylightFilter ?? false,
     });
     return res instanceof Uint8Array ? res : new Uint8Array(res);
   }
@@ -1011,6 +1013,8 @@ export interface DevelopItem {
   highlights?: number;
   /** Shadows adjustment (-100..100) (QL-2). */
   shadows?: number;
+  /** Wratten 85B daylight filter for tungsten film stocks (QL-1c). */
+  daylight_filter?: boolean;
 }
 
 /**

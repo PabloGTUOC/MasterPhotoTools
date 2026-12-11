@@ -36,6 +36,7 @@ export interface StubDevelopState {
     contrast?: number;
     highlights?: number;
     shadows?: number;
+    daylight_filter?: boolean;
   }>;
   previewDelayMs: Record<number, number>;
   previewCallCount: number;
@@ -139,9 +140,9 @@ const FILM_LOOKS: BuiltinLookInfo[] = [
   { id: 'film:fujifilm_velvia_100', name: 'Fujifilm Velvia 100', maker: 'Fujifilm', group: 'slide', library_file_name: 'Fujifilm Velvia 100 (spektrafilm v3).cube' },
   // Motion picture
   { id: 'film:kodak_vision3_50d', name: 'Kodak Vision3 50D', maker: 'Kodak', group: 'motion_picture', library_file_name: 'Kodak Vision3 50D (qlick lab v1).cube' },
-  { id: 'film:kodak_vision3_200t', name: 'Kodak Vision3 200T', maker: 'Kodak', group: 'motion_picture', tungsten: true, library_file_name: 'Kodak Vision3 200T neutral (qlick lab v1).cube' },
+  { id: 'film:kodak_vision3_200t', name: 'Kodak Vision3 200T', maker: 'Kodak', group: 'motion_picture', tungsten: true, library_file_name: 'Kodak Vision3 200T neutral (qlick lab v2).cube' },
   { id: 'film:kodak_vision3_250d', name: 'Kodak Vision3 250D', maker: 'Kodak', group: 'motion_picture', library_file_name: 'Kodak Vision3 250D (qlick lab v1).cube' },
-  { id: 'film:kodak_vision3_500t', name: 'Kodak Vision3 500T', maker: 'Kodak', group: 'motion_picture', tungsten: true, library_file_name: 'Kodak Vision3 500T neutral (qlick lab v1).cube' },
+  { id: 'film:kodak_vision3_500t', name: 'Kodak Vision3 500T', maker: 'Kodak', group: 'motion_picture', tungsten: true, library_file_name: 'Kodak Vision3 500T neutral (qlick lab v2).cube' },
   { id: 'film:kodak_verita_200d', name: 'Kodak Verita 200D', maker: 'Kodak', group: 'motion_picture', library_file_name: 'Kodak Verita 200D (qlick lab v1).cube' },
   // Black and white
   { id: 'film:kodak_trix400_d76_8min', name: 'Kodak Tri-X 400 (experimental)', maker: 'Kodak', group: 'black_and_white', library_file_name: 'Kodak Tri-X 400 (experimental) (qlick lab v1).cube' },
@@ -227,6 +228,7 @@ export class StubDesktopApiClient {
     contrast?: number,
     highlights?: number,
     shadows?: number,
+    daylight_filter?: boolean,
   ): Promise<Uint8Array> {
     stubState.activePreviewRequests++;
     if (stubState.activePreviewRequests > stubState.maxConcurrentPreviewRequests) {
@@ -249,6 +251,7 @@ export class StubDesktopApiClient {
       contrast: contrast ?? 0,
       highlights: highlights ?? 0,
       shadows: shadows ?? 0,
+      daylight_filter: daylight_filter ?? false,
     });
 
     const delay = stubState.previewDelayMs[callIdx] ?? 10;

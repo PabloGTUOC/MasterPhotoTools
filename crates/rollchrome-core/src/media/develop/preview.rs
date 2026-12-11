@@ -196,12 +196,14 @@ impl DevelopPreview {
             grain,
             noise_reduction,
             &super::corrections::Corrections::default(),
+            false,
             draft,
             data_dir,
         )
     }
 
-    /// Upright preview rendering with live corrections (QL-2) and optional custom film data directory.
+    /// Upright preview rendering with live corrections (QL-2), optional 85B daylight filter (QL-1c),
+    /// and optional custom film data directory.
     #[allow(clippy::too_many_arguments)]
     pub fn render_with_corrections<'a>(
         &self,
@@ -210,6 +212,7 @@ impl DevelopPreview {
         grain: Grain,
         noise_reduction: f32,
         corrections: &super::corrections::Corrections,
+        daylight_filter: bool,
         draft: bool,
         data_dir: Option<&Path>,
     ) -> Result<Rendered, Error> {
@@ -275,6 +278,7 @@ impl DevelopPreview {
                 stock,
                 grain,
                 exposure_ev,
+                daylight_filter,
                 FilmOutput::Srgb,
                 FilmBackend::Auto,
                 effective_dir,

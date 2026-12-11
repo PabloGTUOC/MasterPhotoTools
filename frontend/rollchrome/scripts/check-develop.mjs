@@ -1766,6 +1766,63 @@ try {
   if (appleHlVal !== '0') {
     failures.push(`Apple neutral must clamp stored positive Highlights (50) to 0, got "${appleHlVal}"`);
   }
+
+  // -------------------------------------------------------------------------
+  // 42. 85B daylight filter checkbox absent on Portra 400, present on Vision3 500T (QL-1c)
+  // -------------------------------------------------------------------------
+  console.log('42. Checking 85B filter checkbox visibility on Portra 400 vs Vision3 500T...');
+  const daylightFilter = page.locator('[data-testid="daylight-filter"]');
+  await page.locator('.thumbnail-card[data-filename="DSCF0001.RAF"]').click();
+  await page.waitForTimeout(100);
+  await page.locator('[data-testid="look-select"]').selectOption('film:kodak_portra_400');
+  await page.waitForTimeout(100);
+  if (await daylightFilter.count() !== 0) {
+    failures.push('85B filter checkbox must be absent on Portra 400');
+  }
+  await page.locator('[data-testid="look-select"]').selectOption('film:kodak_vision3_500t');
+  await page.waitForTimeout(100);
+  if (!(await daylightFilter.isVisible())) {
+    failures.push('85B filter checkbox must be visible on Vision3 500T');
+  }
+  if (await daylightFilter.isChecked()) {
+    failures.push('85B filter checkbox must default to unchecked on Vision3 500T');
+  }
+  const dfTitle = await daylightFilter.getAttribute('title');
+  if (dfTitle !== 'Tungsten film is blue in daylight. An 85B on the lens balances it.') {
+    failures.push(`85B filter title mismatch: got "${dfTitle}"`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 43. Ticking 85B filter sends daylight_filter: true in preview request and dry run (QL-1c)
+  // -------------------------------------------------------------------------
+  console.log('43. Checking ticking 85B filter sends daylight_filter: true in preview request...');
+  await page.evaluate(() => {
+    window.__DEVELOP_STUB__.previewRequests = [];
+  });
+  await daylightFilter.check();
+  await page.waitForTimeout(150);
+  const dfPreviewReqs = await page.evaluate(() => window.__DEVELOP_STUB__.previewRequests);
+  const lastDfReq = dfPreviewReqs[dfPreviewReqs.length - 1];
+  if (!lastDfReq || lastDfReq.daylight_filter !== true) {
+    failures.push(`Ticking 85B filter must send daylight_filter: true in preview request, got: ${JSON.stringify(lastDfReq)}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 44. Mixed selection on tungsten photos shows mixed state on 85B filter (QL-1c)
+  // -------------------------------------------------------------------------
+  console.log('44. Checking mixed selection shows mixed on 85B filter...');
+  await page.locator('.thumbnail-card[data-filename="DSCF0002.RAF"]').click();
+  await page.waitForTimeout(100);
+  await page.locator('[data-testid="look-select"]').selectOption('film:kodak_vision3_500t');
+  await page.waitForTimeout(100);
+  // DSCF0001 has daylight_filter=true, DSCF0002 has daylight_filter=false
+  await page.locator('.thumbnail-card[data-filename="DSCF0001.RAF"]').click({ modifiers: ['Meta'] });
+  await page.waitForTimeout(150);
+  const dfIndeterminate = await daylightFilter.evaluate((el) => el.indeterminate);
+  const dfMixedVisible = await page.locator('[data-testid="daylight-filter-mixed"]').isVisible();
+  if (!dfIndeterminate || !dfMixedVisible) {
+    failures.push(`Mixed 85B filter selection must show indeterminate and mixed indicator (indeterminate=${dfIndeterminate}, mixedVisible=${dfMixedVisible})`);
+  }
 } catch (err) {
   failures.push(`Test execution threw: ${err instanceof Error ? err.stack : String(err)}`);
 } finally {
@@ -1780,5 +1837,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('\ncheck:develop PASSED: all 41 checks verified successfully.');
+  console.log('\ncheck:develop PASSED: all 44 checks verified successfully.');
 }

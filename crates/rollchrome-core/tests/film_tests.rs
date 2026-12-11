@@ -1263,13 +1263,15 @@ fn a_film_lut_follows_srgb_input() {
 
 #[cfg(feature = "film-ql")]
 #[test]
-fn tungsten_film_as_film_follows_qlick_lab_neutral_filters() {
+fn tungsten_film_as_film_is_blue_in_daylight() {
     let (_t, data) = test_data_dir();
     let lut = film_lut("kodak_vision3_500t", LutBalance::AsFilm, &data).unwrap();
+    assert_eq!(lut.file_name, "Kodak Vision3 500T (qlick lab v2).cube");
     let mid = grey(&cube_entries(&lut.cube), 16);
-    let spread =
-        mid.iter().cloned().fold(f64::MIN, f64::max) - mid.iter().cloned().fold(f64::MAX, f64::min);
-    assert!(spread <= 0.01, "500T AsFilm mid grey {mid:?}");
+    assert!(
+        mid[2] - mid[0] > 0.25,
+        "500T AsFilm mid grey should be blue (b - r > 0.25), got {mid:?}"
+    );
 }
 
 #[cfg(feature = "film-ql")]
@@ -1277,7 +1279,10 @@ fn tungsten_film_as_film_follows_qlick_lab_neutral_filters() {
 fn tungsten_film_neutral_prints_grey_neutral() {
     let (_t, data) = test_data_dir();
     let lut = film_lut("kodak_vision3_500t", LutBalance::NeutralGrey, &data).unwrap();
-    assert_eq!(lut.file_name, "Kodak Vision3 500T neutral (qlick lab).cube");
+    assert_eq!(
+        lut.file_name,
+        "Kodak Vision3 500T neutral (qlick lab v2).cube"
+    );
     let mid = grey(&cube_entries(&lut.cube), 16);
     let spread =
         mid.iter().cloned().fold(f64::MIN, f64::max) - mid.iter().cloned().fold(f64::MAX, f64::min);

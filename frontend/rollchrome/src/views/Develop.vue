@@ -245,6 +245,7 @@ interface WantedPreviewState {
   contrast: number;
   highlights: number;
   shadows: number;
+  daylight_filter: boolean;
 }
 let previewInFlight = false;
 let pendingPreviewState: WantedPreviewState | null = null;
@@ -457,6 +458,23 @@ const selectedGrain = computed<Grain | '__mixed__'>(() => {
   );
   if (!allSame) return '__mixed__';
   return first;
+});
+
+// Active 85B daylight filter for tungsten film stocks (QL-1c)
+const allSelectedHaveTungstenFilmLook = computed(() => {
+  if (selection.value.length === 0) return false;
+  return selection.value.every((name) => {
+    const look = moduleAssignments.value[name]?.look;
+    if (!look || !look.startsWith('film:')) return false;
+    return !!filmLooks.value.find((f) => f.id === look)?.tungsten;
+  });
+});
+
+const daylightFilterOf = (name: string) => moduleAssignments.value[name]?.daylight_filter ?? false;
+const selectedDaylightFilter = computed<boolean | 'mixed'>(() => {
+  if (selection.value.length === 0) return false;
+  const first = daylightFilterOf(selection.value[0]);
+  return selection.value.every((name) => daylightFilterOf(name) === first) ? first : 'mixed';
 });
 
 // DV-6: the film stock of the photograph on screen, which "Save as LUT" saves.
@@ -913,6 +931,16 @@ function onGrainChange(event: Event) {
   triggerPreview(false);
 }
 
+function onDaylightFilterChange(daylight_filter: boolean) {
+  const updated = { ...moduleAssignments.value };
+  for (const name of selection.value) {
+    const existing = updated[name] ?? { look: null, exposure_ev: 0.0, grain: 'fine', noise_reduction: 25 };
+    updated[name] = { ...existing, daylight_filter };
+  }
+  moduleAssignments.value = updated;
+  triggerPreview(false);
+}
+
 function onExposureInput(exposure_ev: number) {
   const updated = { ...moduleAssignments.value };
   for (const name of selection.value) {
@@ -993,6 +1021,7 @@ async function triggerPreview(draft = false) {
     contrast: assignment.contrast ?? 0,
     highlights,
     shadows: assignment.shadows ?? 0,
+    daylight_filter: assignment.daylight_filter ?? false,
   };
 
   if (previewInFlight) {
@@ -1027,6 +1056,7 @@ async function executePreview(wanted: WantedPreviewState) {
       wanted.contrast,
       wanted.highlights,
       wanted.shadows,
+      wanted.daylight_filter,
     );
     if (seq === previewSeq) {
       if (previewUrl.value) {
@@ -1080,6 +1110,7 @@ function makeItems(): DevelopItem[] {
       contrast: a.contrast ?? 0,
       highlights: isApple ? Math.min(0, a.highlights ?? 0) : (a.highlights ?? 0),
       shadows: a.shadows ?? 0,
+      daylight_filter: a.daylight_filter ?? false,
     };
   });
 }
@@ -1497,6 +1528,26 @@ onMounted(async () => {
               <option value="fine">Fine</option>
               <option value="standard">35 mm</option>
             </select>
+          </div>
+
+          <!-- Wratten 85B daylight filter for tungsten film stocks (QL-1c) -->
+          <div v-if="allSelectedHaveTungstenFilmLook" class="control-row">
+            <label
+              class="checkbox"
+              title="Tungsten film is blue in daylight. An 85B on the lens balances it."
+            >
+              <input
+                type="checkbox"
+                data-testid="daylight-filter"
+                title="Tungsten film is blue in daylight. An 85B on the lens balances it."
+                :checked="selectedDaylightFilter === true"
+                :indeterminate="selectedDaylightFilter === 'mixed'"
+                :disabled="selection.length === 0 || isDeveloping"
+                @change="onDaylightFilterChange(($event.target as HTMLInputElement).checked)"
+              />
+              85B filter (daylight)
+              <span v-if="selectedDaylightFilter === 'mixed'" class="muted mono" data-testid="daylight-filter-mixed">(mixed)</span>
+            </label>
           </div>
 
           <!-- Save the film stock as a LUT for other editors (DV-6) -->

@@ -130,7 +130,7 @@ pub fn whitepoint(t: f64) -> [f64; 3] {
 }
 
 /// CAT02 chromatic adaptation matrix from `source` XYZ white to `target` XYZ white.
-fn adaptation(source: [f64; 3], target: [f64; 3]) -> [[f64; 3]; 3] {
+pub(crate) fn adaptation(source: [f64; 3], target: [f64; 3]) -> [[f64; 3]; 3] {
     let s = mul_mat_vec_3x3_f64(CAT02, source);
     let t = mul_mat_vec_3x3_f64(CAT02, target);
     let diag = [

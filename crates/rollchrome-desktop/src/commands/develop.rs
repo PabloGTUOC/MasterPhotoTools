@@ -213,6 +213,7 @@ pub async fn preview_develop(
     contrast: Option<f32>,
     highlights: Option<f32>,
     shadows: Option<f32>,
+    daylight_filter: Option<bool>,
     app: tauri::AppHandle,
 ) -> Result<tauri::ipc::Response, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -234,6 +235,7 @@ pub async fn preview_develop(
             contrast,
             highlights,
             shadows,
+            daylight_filter.unwrap_or(false),
         )
     })
     .await
@@ -260,6 +262,7 @@ pub fn preview_develop_impl(
     contrast: Option<f32>,
     highlights: Option<f32>,
     shadows: Option<f32>,
+    daylight_filter: bool,
 ) -> Result<Vec<u8>, String> {
     validate_filename(&name).map_err(describe)?;
     let config = state.config();
@@ -319,6 +322,7 @@ pub fn preview_develop_impl(
             grain_setting,
             nr,
             &corrections,
+            daylight_filter,
             draft,
             Some(&film_data_dir),
         )

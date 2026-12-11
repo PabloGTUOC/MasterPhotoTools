@@ -30,6 +30,8 @@ export interface PhotoAssignment {
   highlights?: number;
   /** Shadows adjustment (-100..100) (QL-2); absent means 0. */
   shadows?: number;
+  /** Wratten 85B daylight filter for tungsten film stocks (QL-1c); absent means false. */
+  daylight_filter?: boolean;
 }
 
 export const moduleFolder = ref('');

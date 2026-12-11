@@ -185,6 +185,9 @@ pub struct DevelopItem {
     /// Shadows lift/deepen (-100.0..=100.0, default 0.0) (QL-2).
     #[serde(default)]
     pub shadows: f32,
+    /// Wratten 85B daylight filter for tungsten film stocks (QL-1c).
+    #[serde(default)]
+    pub daylight_filter: bool,
 }
 
 /// The reserved look id that develops a photograph with no look applied (DV-7).
@@ -273,6 +276,9 @@ pub struct DevelopAction {
     /// Shadows adjustment (QL-2). Skipped when 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub shadows: f32,
+    /// Wratten 85B daylight filter for tungsten film stocks (QL-1c). Skipped when false so old plans serialise unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub daylight_filter: bool,
 }
 
 fn is_zero(v: &f32) -> bool {
@@ -530,6 +536,7 @@ pub fn plan_develop_with(
             contrast: item.contrast,
             highlights: item.highlights,
             shadows: item.shadows,
+            daylight_filter: item.daylight_filter,
         });
     }
 
@@ -883,6 +890,7 @@ fn develop_one(
                     stock,
                     action.grain,
                     action.exposure_ev,
+                    action.daylight_filter,
                     film_output,
                     FilmBackend::Auto,
                     data_dir,
@@ -2152,5 +2160,50 @@ mod tests {
         let bad_plan = plan_develop(&[bad], OutputFormat::Tiff, &BTreeSet::new());
         assert!(bad_plan.actions.is_empty());
         assert_eq!(bad_plan.skipped.len(), 1);
+    }
+
+    #[test]
+    fn an_old_plan_without_the_filter_serialises_unchanged() {
+        let item = DevelopItem {
+            name: "photo.dng".to_string(),
+            look: Some("film:kodak_vision3_500t".to_string()),
+            exposure_ev: 0.0,
+            grain: Grain::Fine,
+            noise_reduction: 25.0,
+            ..Default::default()
+        };
+        let plan = plan_develop(
+            &[item],
+            OutputFormat::Jpeg { quality: 95 },
+            &BTreeSet::new(),
+        );
+        assert_eq!(plan.actions.len(), 1);
+        assert!(!plan.actions[0].daylight_filter);
+        let json = serde_json::to_value(&plan).expect("serialize plan");
+        let action_obj = json["actions"][0].as_object().expect("action object");
+        assert!(
+            !action_obj.contains_key("daylight_filter"),
+            "plan without daylight_filter must omit the key, got {action_obj:?}"
+        );
+
+        // Deserialising an old plan JSON without `daylight_filter` defaults it to false.
+        let round_trip: DevelopPlan = serde_json::from_value(json).expect("deserialize old plan");
+        assert!(!round_trip.actions[0].daylight_filter);
+
+        // Setting `daylight_filter: true` serialises and round-trips as true.
+        let filtered_item = DevelopItem {
+            name: "photo.dng".to_string(),
+            look: Some("film:kodak_vision3_500t".to_string()),
+            daylight_filter: true,
+            ..Default::default()
+        };
+        let filtered_plan = plan_develop(
+            &[filtered_item],
+            OutputFormat::Jpeg { quality: 95 },
+            &BTreeSet::new(),
+        );
+        assert!(filtered_plan.actions[0].daylight_filter);
+        let filtered_json = serde_json::to_value(&filtered_plan).expect("serialize filtered plan");
+        assert_eq!(filtered_json["actions"][0]["daylight_filter"], true);
     }
 }

@@ -1268,9 +1268,12 @@ fn tungsten_film_as_film_is_blue_in_daylight() {
     let lut = film_lut("kodak_vision3_500t", LutBalance::AsFilm, &data).unwrap();
     assert_eq!(lut.file_name, "Kodak Vision3 500T (qlick lab v2).cube");
     let mid = grey(&cube_entries(&lut.cube), 16);
+    // 0.15, not DV-6's 0.25: that figure was the old engine's, whose unadapted D65 input was a
+    // 159-mired shift. QL-1c applies the 85B's exact 131 mired, which gives 0.198 here and +86 on
+    // 0–255 sRGB across P1100528 (QL-1c review); 0.15 still fails a LUT that has lost the blue.
     assert!(
-        mid[2] - mid[0] > 0.25,
-        "500T AsFilm mid grey should be blue (b - r > 0.25), got {mid:?}"
+        mid[2] - mid[0] > 0.15,
+        "500T AsFilm mid grey should be blue (b - r > 0.15), got {mid:?}"
     );
 }
 

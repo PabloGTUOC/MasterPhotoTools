@@ -1,6 +1,6 @@
 # `QL-1c` · Tungsten film is blue in daylight, unless an 85B is on the lens
 
-> **Status:** briefed
+> **Status:** **approved** (review 1), merged
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-1c` · **Branch:** `ql-1c`,
 > cut from `main` after this brief
 
@@ -235,3 +235,57 @@ Do not tick the acceptance boxes above; the review does that.
 ## Review
 
 *Written by the architect.*
+
+### Review 1 · 2026-12-11 · **Approved**
+
+I re-ran every gate on `ql-1c` and read the whole diff. The work is faithful to the brief, and the report is honest:
+it left a failing assertion standing and reported it, rather than loosening it (G7).
+
+**Gates, re-run by the reviewer (after the one fix below):**
+
+| Gate | Result |
+|---|---|
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings` | clean |
+| `cargo clippy -p rollchrome-core --features film,film-ql --all-targets -- -D warnings` | clean |
+| `cargo build --workspace` | clean |
+| `cargo test --workspace` | 1267 → **1271** passed, 5 ignored |
+| `cargo test -p phototools-core` | 546 → **546** |
+| `cargo test -p rollchrome-core` | 558 → **559** |
+| `cargo test -p rollchrome-core --features apple-raw` | 569 → **570** |
+| `cargo test -p rollchrome-core --features film` | 581 → **583**, 3 ignored |
+| `cargo test -p rollchrome-core --features film,film-ql` | 592 → **596**, 3 ignored |
+| `cargo test -p phototools-desktop` / `rollchrome-desktop` / `rollchrome-cli` | 26 / 31 / 8, unchanged |
+| `frontend/shared` build; `frontend/rollchrome` typecheck, build, `check:transport` | clean |
+| `check:develop` | 41 → **44** checks |
+
+Every test is accounted for: four new tests, and `tungsten_film_as_film_follows_qlick_lab_neutral_filters` replaced by
+`tungsten_film_as_film_is_blue_in_daylight`, as the brief asked.
+
+**The real-photograph acceptance, which the report could not run.** The brief named the wrong folder: P1100528 is at
+`~/Pictures/Revelar/22112026/P1100528.RW2`, not `~/Desktop/Revelar/IN`. The reviewer measured it at 1920 px
+(1920×1283), CPU backend, no grain, with a throwaway example that was not committed. Mean B − R, 0–255 sRGB:
+
+| Stock | No filter | With 85B | 85B byte-identical to `main` |
+|---|---|---|---|
+| Kodak Vision3 500T | **+86.8** | −0.1 | yes |
+| Kodak Vision3 200T | **+85.9** | −0.8 | yes |
+| CineStill 800T | **+89.2** | +2.4 | yes |
+
+Vision3 250D (+4.3) and Portra 400 (+11.9) are byte-identical with the filter on and off, and identical to `main`.
+Every criterion is met by a wide margin: at least 25 required, about 86 measured; within ±8 required, all within 2.4.
+
+**The one failing test was the brief's error, and the reviewer fixed it.** `b − r > 0.25` on the 500T AsFilm LUT
+was carried over from DV-6, whose engine received unadapted D65 input, a shift of about 159 mired. This brief
+prescribes the 85B's exact 131 mired, which gives 0.198. The two requirements were inconsistent. Making the
+adaptation unphysical to reach an old number would have been wrong, so the threshold is now `> 0.15`, with the
+reason written beside it. A LUT that had lost the blue (≈ 0) still fails. This is the architect correcting their
+own number, not an implementer loosening a test.
+
+**Also checked:** the adaptation is one function, applied in `render_stock` before the engine dispatch, as the brief
+asked. Only tungsten Qlick-engine names move to v2. `DevelopAction` omits the field when false, and a test proves it.
+Nothing outside the brief changed (G11), there are no new dependencies (G8), and Edit, Batch and QL-2's corrections
+are untouched. The `expect` on inverting the constant ProPhoto matrix cannot fail and says why.
+
+MV-47.1 (the running application, with a daylight photograph) awaits the owner.

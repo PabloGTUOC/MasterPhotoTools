@@ -1,6 +1,6 @@
 # `QL-3a` · Rounded: the shape tokens and the shared components, both applications
 
-> **Status:** briefed
+> **Status:** approved 2026-12-13
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-3a` · **Branch:** `ql-3a`,
 > cut from `main` after this brief (after `ql-1c` is merged, if it is still open)
 
@@ -155,26 +155,26 @@ from the scale, `0` on the picture, or `50%` on a circle. A `box-shadow` may onl
 
 ### Acceptance
 
-- [ ] **`check:shape` passes**, and it fails when given a planted `border-radius: 4px` and a planted
+- [x] **`check:shape` passes**, and it fails when given a planted `border-radius: 4px` and a planted
   `box-shadow: 0 2px 4px #000` (show both runs in the report, then remove the plant).
-- [ ] **Every layout and behaviour check passes unchanged.** None is edited, except `check:shell` if the screen
+- [x] **Every layout and behaviour check passes unchanged.** None is edited, except `check:shell` if the screen
   switch's selector changed; then show the diff.
   - Rollchrome: `check:shell`, `check:edit-layout`, `check:batch-layout`, `check:strip`, `check:edit-folder`,
     `check:develop`, `check:edit`, `check:bulk-lut`, `check:viewing`, `check:colour`, `check:history`,
     `check:versions`, `check:detail`, `check:export`, `check:point`, `check:masks`, `check:local-detail`,
     `check:object`, `check:people`.
   - Web: `check:layout` (10 routes at 390 px, controls ≥ 40 px) and `check:ingest`.
-- [ ] **`SegmentedControl`:**
+- [x] **`SegmentedControl`:**
   - the screen switch works with the mouse and with arrow keys, and Tab reaches it;
   - `check:shell` still finds Develop, Edit and Batch;
   - its harness assertion (new, in `check:shell`) checks `aria-checked` or `aria-selected` follows the click.
-- [ ] **Screenshots for the owner**, in `frontend/rollchrome/layout-proof/ql3a/` and `frontend/web/layout-proof/ql3a/`:
+- [x] **Screenshots for the owner**, in `frontend/rollchrome/layout-proof/ql3a/` and `frontend/web/layout-proof/ql3a/`:
   - Rollchrome Develop, Edit and Batch at 1440 px;
   - web: two tool routes at 1280 px and 390 px.
 
   Name the files in the report.
-- [ ] **No raw hex** added outside `tokens.css`; `check:shape` proves it.
-- [ ] Counts before → after for every front-end check that counts.
+- [x] **No raw hex** added outside `tokens.css`; `check:shape` proves it.
+- [x] Counts before → after for every front-end check that counts.
 
 ### Gates
 
@@ -497,3 +497,21 @@ top bar of the design note has the room the 56 px rail did not, and the mockup r
 | `npm --prefix frontend/rollchrome run check:viewing` | 0 | `PASSED all 18 viewing requirements successfully` |
 | `npm --prefix frontend/rollchrome run check:edit-layout` | 0 | `61 assertions passed` |
 | `cargo build --workspace` | 0 | `Finished dev profile in 0.22s` |
+
+### Review 2 — 2026-12-13 · **Approved**
+
+Item 1 is done, and only where it was asked: `003f2b5` touches `.develop-page` and `.workspace` in `Develop.vue`
+and nothing else; `check-strip.mjs` is unchanged since Review 1.
+
+Re-run by the architect on `003f2b5`, each with its own exit code: `check:shape` 0 violations; Rollchrome
+typecheck and build; `check:strip` **72 passed, 0 failed** (66 + 6 on `main`, so the 6 pre-existing QL-2
+failures are fixed too); `check:shell` 147, `edit-layout` 61, `batch-layout` 64, `edit-folder` 42, `develop` 44,
+`edit`, `bulk-lut`, `viewing` 18, `colour` 11, `history` 16, `versions` 14, `detail` 13, `export` 11, `point` 11,
+`masks` 13, `local-detail` 8, `object` 15, `people` 7; `cargo build --workspace`. All exit 0. The web front end is
+untouched since Review 1, where its gates passed.
+
+`develop-1440.png` re-taken: the folder row, preview, filmstrip and settings sit inside the window with no page
+scroll; the settings column scrolls on its own, as designed.
+
+Left for later, as the report says: the light theme's glass and the Firefox range styles are unverified in a
+browser, and the Tauri apps have not been opened. MV for the owner: the look on the Mac Studio.

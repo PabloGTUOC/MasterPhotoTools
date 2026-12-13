@@ -430,3 +430,42 @@ All gates run with per-check log files and real command exit codes (on battery a
 ## Review
 
 *Written by the architect.*
+
+### Review 1 — 2026-12-13 · **Changes requested**
+
+**What was checked.** Every gate re-run on `ql-3a` (`0c3c34f`) from a script that records each command's own exit
+code (logs kept by the architect), on AC power:
+
+- `shared build`, `check:shape` (0 violations, 55 files), the three front ends' typecheck, build and
+  `check:transport` (25 / 27 / 41 files): all exit 0.
+- `check:layout` (10 routes at 390, 31 assertions at 1440), `check:ingest` (400 shots): exit 0.
+- Rollchrome: `check:shell` 147, `edit-layout` 61, `batch-layout` 64, `edit-folder` 42, `develop` 44, `edit`,
+  `bulk-lut`, `viewing` 18, `colour` 11, `history` 16, `versions` 14, `detail` 13, `export` 11, `point` 11,
+  `masks` 13, `local-detail` 8, `object` 15, `people` 7: all exit 0, every count equal to the report's.
+- `cargo build --workspace`: exit 0.
+- `check:shape` planted independently (a `border-radius: 4px` and a `box-shadow: 0 2px 4px var(--void)` appended
+  to `SegmentedControl.vue`): each fails with exit 1, and the file was restored clean.
+- The diff, file by file: tokens and `components.css` as briefed; `SegmentedControl` transport-free, roving
+  tabindex, `aria-checked`/`aria-selected` by role; the `check:shell` diff replaces the rail's assertions with the
+  top bar's and adds the click, Tab and arrow-key ones (120 → 147); `check:strip`'s three selector lines are the
+  only change there, and no assertion moved (deviation 1, accepted); the inset row-marker allowance in
+  `check:shape` (deviation 3, accepted: `check:ingest` asserts it). No Rust, no lockfile, no new dependency.
+- The screenshots, Develop at 1440 and Rename at 390.
+
+**Accepted as is.** The wordmark changed from `RC` to `ROLLCHROME`. That is copy, which the brief froze, but the
+top bar of the design note has the room the 56 px rail did not, and the mockup reads that way.
+
+**Changes requested.**
+
+1. **`check:strip` must pass: 72 assertions, 0 failures.** The 6 Develop `.content scrollTop` failures were already
+   on `main` (62 / 26 px, from QL-2), but QL-3a makes them worse (111 / 75 px): the new top bar takes height that
+   `Develop.vue`'s `.workspace { height: calc(100vh - 96px); min-height: 640px }` never accounted for. It is visible
+   in `develop-1440.png`, where the top row of Develop is scrolled under the top bar. The brief's acceptance is
+   that every layout check passes, and the step that moved the navigation owns the height it took.
+   Fix: make `.workspace` fill its container instead of guessing the chrome's height (`height: 100%`, with
+   `.content`'s child chain giving it a definite height, or `min-height: 0` in a grid/flex column). Remove the
+   640 px minimum if it is what forces the overflow at 1024×700. Touch only that rule and, if needed, the wrapper
+   element directly around `.workspace` in `Develop.vue`. Do not change `check-strip.mjs`.
+   Show `check:strip` (72 passed, 0 failed) and re-run `check:develop` (44), `check:shell` (147),
+   `check:viewing` (18) and `check:edit-layout` (61) after the change, with exit codes. Re-take
+   `develop-1440.png`.

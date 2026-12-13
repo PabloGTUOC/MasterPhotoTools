@@ -1981,8 +1981,9 @@ onMounted(async () => {
 <style scoped>
 .develop-page {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-3);
+  flex: 1 1 0;
   height: 100%;
   min-height: 0;
   width: 100%;
@@ -2029,8 +2030,12 @@ onMounted(async () => {
   column-gap: 0;
   row-gap: var(--space-3);
   align-items: stretch;
-  min-height: 640px;
+  /* Inside App.vue, row 2 of .develop-page has definite height so max-height: 100%
+   * clamps .workspace cleanly with no .content overflow; standalone in a harness
+   * with indefinite root height, max-height: 100% is none and calc(100vh - 96px) holds. */
+  min-height: 0;
   height: calc(100vh - 96px);
+  max-height: 100%;
   width: 100%;
   box-sizing: border-box;
 }

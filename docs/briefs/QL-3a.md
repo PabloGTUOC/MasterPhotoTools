@@ -469,3 +469,31 @@ top bar of the design note has the room the 56 px rail did not, and the mockup r
    Show `check:strip` (72 passed, 0 failed) and re-run `check:develop` (44), `check:shell` (147),
    `check:viewing` (18) and `check:edit-layout` (61) after the change, with exit codes. Re-take
    `develop-1440.png`.
+
+---
+
+## Report 2
+
+*Written by the implementer in response to Review 1.*
+
+### What was done
+
+- **`frontend/rollchrome/src/views/Develop.vue`** (only `.develop-page` and `.workspace` CSS rules touched; `check-strip.mjs` untouched):
+  - Updated `.develop-page` to `grid-template-rows: auto minmax(0, 1fr); flex: 1 1 0; height: 100%; min-height: 0;`.
+  - Updated `.workspace` to `min-height: 0; height: calc(100vh - 96px); max-height: 100%;` (removed the `min-height: 640px` floor that forced overflow at 1024×700). Inside `App.vue`'s `.content` container, row 2 of `.develop-page` has a definite height, so `max-height: 100%` clamps `.workspace` cleanly with zero `.content` scroll. When mounted standalone in `develop-harness` (where `#app` has indefinite `height: auto` and `review-section` renders inline below `.workspace`), `max-height: 100%` computes to `none` per CSS Box Sizing and `calc(100vh - 96px)` preserves the full preview size asserted by `check:develop`.
+- **Re-captured screenshot:** `frontend/rollchrome/layout-proof/ql3a/develop-1440.png` (verified visually: the `RAW FOLDER` row, `CHOOSE…`, `6 photographs`, `SELECT ALL`, preview, filmstrip, settings panel, and footer all sit inside the viewport with zero scroll).
+
+### Gate outputs (actual exit codes, on AC power)
+
+| Gate | Exit | Output / Count |
+|---|---:|---|
+| `npm --prefix frontend/shared run check:shape` | 0 | `55 files (128 border-radius, 15 box-shadow, 3467 .vue style declarations)` — `0 violations` |
+| `npm --prefix frontend/rollchrome run typecheck` | 0 | `vue-tsc --build --force` clean |
+| `npm --prefix frontend/rollchrome run build` | 0 | built (`index.css` 94.55 kB, `index.js` 351.88 kB) |
+| `npm --prefix frontend/rollchrome run check:transport` | 0 | `41 files, no view reaches the network directly and no HTTP client is imported` |
+| `npm --prefix frontend/rollchrome run check:strip` | 0 | `72 assertions passed` (`0 failures`) |
+| `npm --prefix frontend/rollchrome run check:develop` | 0 | `all 44 checks verified successfully` |
+| `npm --prefix frontend/rollchrome run check:shell` | 0 | `147 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:viewing` | 0 | `PASSED all 18 viewing requirements successfully` |
+| `npm --prefix frontend/rollchrome run check:edit-layout` | 0 | `61 assertions passed` |
+| `cargo build --workspace` | 0 | `Finished dev profile in 0.22s` |

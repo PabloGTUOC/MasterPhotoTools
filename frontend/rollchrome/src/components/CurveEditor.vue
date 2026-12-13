@@ -506,6 +506,7 @@ function onGraphKeyDown(event: KeyboardEvent) {
   flex-direction: column;
   gap: var(--space-sm, 8px);
   width: 100%;
+  border-radius: var(--radius-md);
   user-select: none;
 }
 
@@ -533,7 +534,7 @@ function onGraphKeyDown(event: KeyboardEvent) {
   color: var(--text-muted);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -559,27 +560,27 @@ function onGraphKeyDown(event: KeyboardEvent) {
 }
 
 .curve-editor__channel-pill--active.curve-editor__channel-pill--red {
-  border-color: #ef4444;
-  color: #ef4444;
+  border-color: var(--channel-red);
+  color: var(--channel-red);
 }
 
 .curve-editor__channel-pill--active.curve-editor__channel-pill--green {
-  border-color: #22c55e;
-  color: #22c55e;
+  border-color: var(--channel-green);
+  color: var(--channel-green);
 }
 
 .curve-editor__channel-pill--active.curve-editor__channel-pill--blue {
-  border-color: #3b82f6;
-  color: #3b82f6;
+  border-color: var(--channel-blue);
+  color: var(--channel-blue);
 }
 
-/* SVG Graph area */
+/* SVG Graph area: the plot itself stays square (QL-3a). */
 .curve-editor__graph-container {
   width: 100%;
   aspect-ratio: 1 / 1;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-none);
   overflow: hidden;
   position: relative;
 }
@@ -621,15 +622,15 @@ function onGraphKeyDown(event: KeyboardEvent) {
 }
 
 .curve-editor__curve--red {
-  stroke: #ef4444;
+  stroke: var(--channel-red);
 }
 
 .curve-editor__curve--green {
-  stroke: #22c55e;
+  stroke: var(--channel-green);
 }
 
 .curve-editor__curve--blue {
-  stroke: #3b82f6;
+  stroke: var(--channel-blue);
 }
 
 /* Control points */
@@ -663,15 +664,15 @@ function onGraphKeyDown(event: KeyboardEvent) {
 }
 
 .curve-editor__point--red {
-  stroke: #ef4444;
+  stroke: var(--channel-red);
 }
 
 .curve-editor__point--green {
-  stroke: #22c55e;
+  stroke: var(--channel-green);
 }
 
 .curve-editor__point--blue {
-  stroke: #3b82f6;
+  stroke: var(--channel-blue);
 }
 
 .curve-editor__point-group:hover .curve-editor__point {
@@ -709,7 +710,7 @@ function onGraphKeyDown(event: KeyboardEvent) {
   padding: 2px 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .curve-editor__coord-hint {
@@ -725,7 +726,7 @@ function onGraphKeyDown(event: KeyboardEvent) {
   color: var(--text-muted);
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease;
 }

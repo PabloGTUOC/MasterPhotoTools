@@ -127,6 +127,7 @@ const {
         :min="-100"
         :max="100"
         :step="1"
+        track="temperature"
         test-id="temperature"
         @update:model-value="onRecipeValueInput"
         @change="onRecipeValueChange"
@@ -153,6 +154,7 @@ const {
       :min="-100"
       :max="100"
       :step="1"
+      track="tint"
       test-id="tint"
       @update:model-value="onRecipeValueInput"
       @change="onRecipeValueChange"
@@ -216,7 +218,7 @@ const {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
   color: var(--text-muted);
   cursor: pointer;
@@ -230,7 +232,7 @@ const {
 
 .eyedropper-btn.active {
   background: var(--accent);
-  color: #000;
+  color: var(--void);
   border-color: var(--accent);
 }
 
@@ -251,7 +253,7 @@ const {
   letter-spacing: 0.05em;
   color: var(--text-muted);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);

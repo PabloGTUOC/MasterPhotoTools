@@ -152,7 +152,7 @@ const leaf = (p: string) => p.split('/').pop() ?? p;
   font-size: 18px;
   letter-spacing: 0.1em;
 }
-.table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-none); }
+.table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
 table { border-collapse: collapse; width: 100%; font-family: var(--font-body); font-size: 13px; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th {

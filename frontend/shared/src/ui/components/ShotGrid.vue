@@ -216,7 +216,7 @@ defineExpose({ visibleCount: () => visible.value.length });
 <style scoped>
 .grid {
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--bg-elevated);
 }
@@ -336,7 +336,7 @@ defineExpose({ visibleCount: () => visible.value.length });
   letter-spacing: 0.06em;
   text-transform: uppercase;
   padding: 2px var(--space-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--bg-panel);
   color: var(--text-muted);

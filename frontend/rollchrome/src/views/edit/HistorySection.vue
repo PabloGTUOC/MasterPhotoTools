@@ -76,7 +76,7 @@ const {
   color: var(--text);
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   user-select: none;
   transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);

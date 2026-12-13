@@ -17,7 +17,8 @@
   ],
   "scripts": {
     "build": "tsc",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:shape": "node scripts/check-shape.mjs"
   },
   "peerDependencies": {
     "vue": "^3.5.13",

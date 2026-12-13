@@ -445,6 +445,7 @@ const handles = computed(() => {
   position: absolute;
   top: 0;
   left: 0;
+  border-radius: var(--radius-none);
   overflow: hidden;
   touch-action: none;
 }

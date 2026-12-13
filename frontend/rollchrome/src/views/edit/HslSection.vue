@@ -320,7 +320,7 @@ const {
   height: 40px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
@@ -337,7 +337,7 @@ const {
 .hsl-swatch-dot {
   width: 6px;
   height: 6px;
-  border-radius: var(--radius-none);
+  border-radius: 50%;
   background-color: var(--text);
   border: 1px solid var(--bg);
 }
@@ -372,7 +372,7 @@ const {
   cursor: pointer;
   padding: var(--space-1) var(--space-2);
   min-height: 32px;
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   transition: color var(--dur-fast) var(--ease);
 }
 
@@ -456,7 +456,7 @@ const {
   min-height: 40px;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
@@ -521,7 +521,7 @@ const {
   letter-spacing: 0.05em;
   color: var(--text-muted);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
@@ -534,7 +534,7 @@ const {
 
 .bw-toggle-btn.active {
   background: var(--accent);
-  color: #000;
+  color: var(--void);
   border-color: var(--accent);
 }
 
@@ -571,7 +571,7 @@ const {
   padding: var(--space-1) var(--space-2);
   min-height: 40px;
   min-width: 40px;
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   transition: color var(--dur-fast) var(--ease);
 }
 

@@ -297,6 +297,7 @@ onUnmounted(() => {
   display: grid;
   gap: var(--space-2);
   border: 1px solid var(--accent-warm);
+  border-radius: var(--radius-md);
   color: var(--text);
   padding: var(--space-3);
   margin-bottom: var(--space-5);

@@ -221,6 +221,210 @@ Do not tick the acceptance boxes above; the review does that.
 
 *Written by the implementer.*
 
+### What was done, file by file
+
+- **`frontend/shared/src/ui/styles/tokens.css`**:
+  - Replaced the radius scale with `--radius-none: 0px`, `--radius-sm: 6px`, `--radius-md: 10px`, `--radius-lg: 14px`, `--radius-pill: 999px`.
+  - Added glass and lift tokens (`--glass`, `--glass-blur`, `--glass-edge`, `--glass-highlight`, `--lift` commented for floating panels only), light-theme overrides for `--glass`, `--glass-edge`, and `--lift`, photographic slider track tokens (`--track-temperature`, `--track-tint`) beside `--channel-*`, and `--changed: var(--amber)`.
+  - Replaced the header and section comments that prohibited radii above 2 px and all shadows with the QL-3a shape rules and rationale.
+- **`frontend/shared/src/ui/styles/components.css`**:
+  - Restyled `button` (`--radius-sm`), `.primary` (`--radius-pill`, filled `--accent`, `--bg` text, `--glow-phosphor`), `.secondary` (`--radius-pill`), `.ghost` (`--radius-sm`, transparent), and `.danger` (`--radius-pill`, outlined `--danger`), with `button:disabled` resetting background/glow/filter.
+  - Updated text/number/date inputs, selects, and textareas to `--radius-sm` (keeping 16 px font and 44 px min-height).
+  - Styled `input[type='checkbox']` (`--radius-sm` box) and `input[type='radio']` (`50%` circle) with `1px solid var(--border-strong)` unchecked border on `--bg` and `--accent` checked states.
+  - Updated `.panel` to `--radius-md`, kept `.badge` at `--radius-pill`, added `.panel--floating` (`--radius-lg`, `--glass`, `--glass-blur`, `--glass-edge`, `box-shadow: var(--lift), var(--glass-highlight)`), and added `.section`, `.section__head` (Share Tech Mono, 11 px, 2 px tracking, `--text-muted`), and `.section__dot` (6 px round `--changed` dot with `--glow-amber`).
+  - Added `--radius-sm` on `.entries`, `.entry` (hover and selected states), and `.crumb` (hover and active states).
+- **`frontend/shared/src/ui/components/SegmentedControl.vue`** *(new)*:
+  - Transport-free pill switch taking `options`, `modelValue`, `label`, optional `role: 'radio' | 'tabs'` (default `'radio'`), and optional `size: 'md' | 'sm'` (default `'md'`, 40 px min-height for web / 32 px for Rollchrome `'sm'`).
+  - Uses real `<button>` elements with roving `tabindex`, `ArrowLeft`/`ArrowRight`/`ArrowUp`/`ArrowDown`/`Home`/`End` keyboard movement, `--bg` pill well, and `--accent` fill with `--bg` text on the selected option.
+- **`frontend/rollchrome/src/App.vue`** and **`frontend/rollchrome/tsconfig.app.json`**:
+  - Replaced Rollchrome's left sidebar rail navigation (`Develop` / `Edit` / `Batch`) with a centred `<SegmentedControl size="sm" label="Screens" />` inside `<header class="topbar">`, synced to `vue-router`.
+  - Added `../shared/src/ui/components/SegmentedControl.vue` to `frontend/rollchrome/tsconfig.app.json` (which lists shared components explicitly).
+- **`frontend/rollchrome/src/components/AdjustmentSlider.vue`**:
+  - Styled native `<input type="range">` with separate WebKit/Blink and Firefox rules: 4 px `--radius-pill` track, `--accent` filled progress, 16 px round `--white` thumb with 2 px `--bg` ring.
+  - Added optional `track?: 'fill' | 'temperature' | 'tint'` prop painting `--track-temperature` or `--track-tint`.
+  - Highlighted values differing from `defaultValue` in `--changed` with underline on `.adjustment-slider__number`.
+  - Updated `.adjustment-slider__tag` and `.adjustment-slider__number` to `--radius-sm`, `.adjustment-slider__marker` to `--radius-pill`.
+- **`frontend/rollchrome/src/components/CollapsibleSection.vue`**:
+  - Adopted `.section` on the root container and `.section__head` on the title, added optional `changed?: boolean` prop rendering `.section__dot` (unwired, reserved for QL-3b), and changed header toggle and reset button radii from `--radius-pill` to `--radius-sm`.
+- **`frontend/rollchrome/src/components/Filmstrip.vue`**:
+  - Updated `.filmstrip` and `.thumbnail-card` to `--radius-md` (selection outline follows it), keeping `.thumb-container` and `.thumb-img` explicitly at `--radius-none`.
+- **`frontend/rollchrome/src/components/LutPicker.vue`** and **`frontend/rollchrome/src/components/PresetBar.vue`**:
+  - Removed local `border-radius: var(--radius-none)` overrides on selects so they inherit shared styles; rounded cards/panels/menus to `--radius-md`, sub-boxes/errors to `--radius-sm`, and `.preset-dialog__body` modal to `--radius-lg`.
+- **`frontend/rollchrome/src/components/Histogram.vue`**, **`CurveEditor.vue`**, **`CropOverlay.vue`**, **`MaskOverlay.vue`**, **`ColorWheel.vue`**:
+  - Kept plot/picture/overlay elements explicitly `--radius-none` (and wheel round); rounded surrounding containers to `--radius-md` and internal buttons/readouts to `--radius-sm`.
+  - Replaced raw hex channel colours (`#ef4444`, `#22c55e`, `#3b82f6`) in `CurveEditor.vue` with `var(--channel-red)`, `var(--channel-green)`, `var(--channel-blue)`.
+- **Temperature & Tint `track` wiring**:
+  - `frontend/rollchrome/src/views/Develop.vue`: wired `track="temperature"` and `track="tint"` on Develop's Temperature and Tint sliders.
+  - `frontend/rollchrome/src/views/edit/BasicSection.vue`: wired `track="temperature"` and `track="tint"` on Edit's Basic Temperature and Tint sliders.
+  - `frontend/rollchrome/src/views/Edit.vue`: wired `track: 'temperature'` and `track: 'tint'` on `MASK_SLIDERS`.
+- **Remaining radius / shadow / raw-hex sites across all four front ends**:
+  - Updated `FolderPicker.vue`, `PathField.vue`, `ToolPage.vue`, `ShotGrid.vue`, `MapView.vue`, `JobProgress.vue`, `TrackLibrary.vue`, `Rename.vue`, `ImageTool.vue`, `Dashboard.vue`, `Transform.vue`, `ContactSheet.vue`, `frontend/web/src/App.vue`, `frontend/desktop/src/views/Ingest.vue`, `BulkLut.vue`, `Develop.vue`, `Edit.vue`, `edit/shared.css`, `BasicSection.vue`, `ColourGradingSection.vue`, `DetailSection.vue`, `GeometrySection.vue`, `HistorySection.vue`, `HslSection.vue`, `LookSection.vue`, `SnapshotsSection.vue`, `VersionsSection.vue`.
+  - Replaced raw `#000` active button text in `BasicSection.vue`, `DetailSection.vue`, and `HslSection.vue` with `var(--void)`.
+  - Removed disallowed drop shadow on `.canvas-viewport__split-handle` in `Edit.vue` (replaced with `1px solid var(--border-strong)`).
+- **`frontend/shared/scripts/check-shape.mjs`** *(new)* and **`frontend/shared/package.json`**:
+  - Added `npm --prefix frontend/shared run check:shape` scanning `frontend/{shared,web,desktop,rollchrome}/src/**/*.{css,vue}` for `border-radius`, `box-shadow`, and raw hex colours in `.vue` `<style>` blocks.
+- **`frontend/shared/src/ui/README.md`**:
+  - Documented the QL-3a shape rules, `check:shape`, `.panel--floating`, `.section`, and `SegmentedControl.vue` (and added `SegmentedControl` to the list of shared components Rollchrome compiles).
+- **`frontend/rollchrome/scripts/check-shell.mjs`** and **`frontend/rollchrome/scripts/check-strip.mjs`**:
+  - Updated `check-shell.mjs` for the top bar + `SegmentedControl` screen switch, adding assertions that `aria-checked` follows clicks, Tab reaches the switch, and ArrowRight/ArrowLeft move between screens.
+  - Updated the three screen-switch click selectors in `check-strip.mjs` (deviation documented below).
+
+### Every `--radius-pill` use and what it became
+
+1. `frontend/shared/src/ui/styles/components.css` (`.badge`): kept `var(--radius-pill)` (now `999px` pill).
+2. `frontend/shared/src/ui/components/ShotGrid.vue` (`.chip`): changed to `var(--radius-sm)` (`6px` — verdict chips per token table).
+3. `frontend/rollchrome/src/components/CollapsibleSection.vue` (`.collapsible-section__toggle`): changed to `var(--radius-sm)` (`6px`).
+4. `frontend/rollchrome/src/components/CollapsibleSection.vue` (`.collapsible-section__reset-btn`): changed to `var(--radius-sm)` (`6px`, ghost button).
+5. `frontend/rollchrome/src/views/edit/LookSection.vue` (`.tone-btn`): kept `var(--radius-pill)` (secondary toggle button).
+6. `frontend/rollchrome/src/views/Edit.vue` (`.edit-screen__open-warning`): changed to `var(--radius-md)` (`10px`, warning banner card).
+7. `frontend/rollchrome/src/views/Edit.vue` (`.adjustment-panel__export-select, .adjustment-panel__export-input`): changed to `var(--radius-sm)` (`6px`, inputs/selects).
+
+### Every changed `border-radius` and `box-shadow` site
+
+- `frontend/shared/src/ui/styles/components.css`:
+  - `input[type='text'|'search'|'number'|'date'|'time'|'datetime-local'], textarea, select`: `var(--radius-none)` → `var(--radius-sm)`.
+  - `input[type='checkbox']`: added `border-radius: var(--radius-sm)`.
+  - `input[type='radio']` and `input[type='radio']::before`: added `border-radius: 50%`.
+  - `button`: `var(--radius-none)` → `var(--radius-sm)`.
+  - `.primary`: added `border-radius: var(--radius-pill)` and `box-shadow: var(--glow-phosphor)`.
+  - `.secondary`, `.danger`: added `border-radius: var(--radius-pill)`.
+  - `.ghost`: added `border-radius: var(--radius-sm)`.
+  - `.panel`: `var(--radius-none)` → `var(--radius-md)`.
+  - `.panel--floating`: added `border-radius: var(--radius-lg)` and `box-shadow: var(--lift), var(--glass-highlight)`.
+  - `.section`: added `border-radius: var(--radius-md)`.
+  - `.section__dot`: added `border-radius: 50%` and `box-shadow: var(--glow-amber)`.
+  - `.entries`, `.entry`, `.entry:hover/.entry[aria-selected='true']`, `.crumb`, `.crumb:hover/.crumb[aria-current='page']`: added `border-radius: var(--radius-sm)`.
+- `frontend/shared/src/ui/components/SegmentedControl.vue` *(new)*: `.segmented` and `.segmented__option` use `border-radius: var(--radius-pill)`.
+- `frontend/shared/src/ui/components/FolderPicker.vue`: `.picker`: `var(--radius-none)` → `var(--radius-md)`.
+- `frontend/shared/src/ui/components/PathField.vue`: `.path-field__popover`: added `border-radius: var(--radius-lg)`.
+- `frontend/shared/src/ui/components/ToolPage.vue`: `.tool > .tool__results`: added `border-radius: var(--radius-md)`.
+- `frontend/shared/src/ui/components/TrackLibrary.vue`: `.library`, `.conflicts`: added `border-radius: var(--radius-md)`; `.rows`: added `border-radius: var(--radius-sm)`.
+- `frontend/shared/src/ui/components/ShotGrid.vue`: `.grid`: `var(--radius-none)` → `var(--radius-md)`; `.chip`: `var(--radius-pill)` → `var(--radius-sm)`. (`.row` inset 2 px left marker kept; asserted by `check:ingest`.)
+- `frontend/shared/src/ui/components/MapView.vue`: `.leaflet-touch .leaflet-bar a, .leaflet-bar a` and `.leaflet-touch .leaflet-bar`: `0` → `var(--radius-sm)`.
+- `frontend/shared/src/ui/components/JobProgress.vue`: `.job`: `var(--radius-none)` → `var(--radius-md)`.
+- `frontend/shared/src/ui/views/Rename.vue`: `.table-scroll`: `var(--radius-none)` → `var(--radius-md)`.
+- `frontend/shared/src/ui/views/ImageTool.vue`: `.confirmed`: `0 8px 8px 0` → `var(--radius-sm)`.
+- `frontend/shared/src/ui/views/Dashboard.vue`: `.card`: `var(--radius-none)` → `var(--radius-md)`.
+- `frontend/shared/src/ui/views/Transform.vue`: `.confirmed`: `0 8px 8px 0` → `var(--radius-sm)`.
+- `frontend/shared/src/ui/views/ContactSheet.vue`: `.confirmed`: `0 8px 8px 0` → `var(--radius-sm)`.
+- `frontend/web/src/App.vue`: `.notice`: added `border-radius: var(--radius-md)`.
+- `frontend/desktop/src/views/Ingest.vue`: `.summary`, `.notice`: `var(--radius-none)` → `var(--radius-md)`; `.pill`: `var(--radius-none)` → `var(--radius-pill)`.
+- `frontend/rollchrome/src/components/AdjustmentSlider.vue`: `.adjustment-slider__tag`, `.adjustment-slider__number`: `var(--radius-none)` → `var(--radius-sm)`; `.adjustment-slider__marker`: `var(--radius-none)` → `var(--radius-pill)`; range track/progress: `var(--radius-pill)`; range thumb: `50%`; range input reset: `0`.
+- `frontend/rollchrome/src/components/CollapsibleSection.vue`: `.collapsible-section__toggle`, `.collapsible-section__reset-btn`: `var(--radius-pill)` → `var(--radius-sm)` (root takes `.section`'s `var(--radius-md)`).
+- `frontend/rollchrome/src/components/Filmstrip.vue`: `.filmstrip`, `.thumbnail-card`: `2px` → `var(--radius-md)`; `.thumb-container`, `.thumb-img`: explicitly `var(--radius-none)`.
+- `frontend/rollchrome/src/components/LutPicker.vue`: `.lut-picker`: added `var(--radius-md)`; `.lut-picker__import-panel`, `.lut-picker__errors`: added `var(--radius-sm)`; `.lut-picker__select`: removed `var(--radius-none)` override.
+- `frontend/rollchrome/src/components/PresetBar.vue`: `.preset-bar__select`: removed `var(--radius-none)` override; `.preset-bar__menu`: `var(--radius-none)` → `var(--radius-md)`; `.preset-dialog__body`: `var(--radius-none)` → `var(--radius-lg)`.
+- `frontend/rollchrome/src/components/Histogram.vue`: `.histogram`: added `var(--radius-md)`; `.histogram__plot`: explicitly `var(--radius-none)`; `.histogram__toggle`, `.histogram__mode`: `var(--radius-none)` → `var(--radius-sm)`.
+- `frontend/rollchrome/src/components/CurveEditor.vue`: `.curve-editor`: added `var(--radius-md)`; `.curve-editor__graph-container`: `2px` → `var(--radius-none)`; `.curve-editor__channel-pill`, `.curve-editor__coord`, `.curve-editor__reset-btn`: `2px` → `var(--radius-sm)`.
+- `frontend/rollchrome/src/components/CropOverlay.vue`: `.crop-overlay`: explicitly `var(--radius-none)`.
+- `frontend/rollchrome/src/components/MaskOverlay.vue`: `.mask-overlay`: explicitly `var(--radius-none)`.
+- `frontend/rollchrome/src/components/ColorWheel.vue`: `.color-wheel-wrapper`: added `var(--radius-md)`.
+- `frontend/rollchrome/src/views/BulkLut.vue`: `.source-toggle__btn`: `var(--radius-none)` → `var(--radius-sm)`; `.gate-explanation`, `.review-section`, `.rule-box`: `var(--radius-none)` → `var(--radius-md)`; `.sample-card`: added `var(--radius-md)`.
+- `frontend/rollchrome/src/views/Develop.vue`: removed `border-radius: 2px` overrides on `.select-all-btn`, `.preview-enlarge-btn`, `.preview-overlay-close`, `.dry-run-btn`, `.run-btn` (inheriting pill from `.primary`/`.secondary`); `.look-select, .grain-select`, `.scale-input`: `2px` → `var(--radius-sm)`; `.badge`: `2px` → `var(--radius-pill)`; `.preview-box`, `.adjustments-box`, `.output-box`, `.actions-box`, `.gate-explanation`, `.review-section`, `.rule-box`: added `var(--radius-md)`; `.preview-display`, `.preview-img`: explicitly `var(--radius-none)`.
+- `frontend/rollchrome/src/views/Edit.vue`: `.edit-notice`: `var(--radius-none)` → `var(--radius-lg)`; `.edit-screen__open-warning`: `var(--radius-pill)` → `var(--radius-md)`; `.canvas-viewport__split-handle`: removed `box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5)`; `.canvas-viewport__clip-swatch`: `var(--radius-none)` → `50%`; `.adjustment-panel__export-select, .adjustment-panel__export-input`: `var(--radius-pill)` → `var(--radius-sm)`; `.adjustment-panel__export-all-btn`: `var(--radius-none)` → `var(--radius-sm)`; `.adjustment-panel`, `.adjustment-panel__group`, `.adjustment-panel__export`, `.mask-editing`, `.range-controls`: added `var(--radius-md)`.
+- `frontend/rollchrome/src/views/edit/shared.css`: `.effects-group`: added `var(--radius-md)`.
+- `frontend/rollchrome/src/views/edit/BasicSection.vue`: `.eyedropper-btn`, `.auto-tone-btn`: `var(--radius-none)` → `var(--radius-sm)`.
+- `frontend/rollchrome/src/views/edit/ColourGradingSection.vue`: `.grading-tab`, `.grading-reset-wheel-btn`: `var(--radius-none)` → `var(--radius-sm)`; `.grading-tab-dot`: `var(--radius-none)` → `50%`.
+- `frontend/rollchrome/src/views/edit/DetailSection.vue`: `.hot-pixels-toggle-btn`: `var(--radius-none)` → `var(--radius-sm)`.
+- `frontend/rollchrome/src/views/edit/GeometrySection.vue`: `.geometry-crop-btn`, `.geometry-select`, `.geometry-btn`: `2px` → `var(--radius-sm)`.
+- `frontend/rollchrome/src/views/edit/HistorySection.vue`: `.history-item`: `var(--radius-none)` → `var(--radius-sm)`.
+- `frontend/rollchrome/src/views/edit/HslSection.vue`: `.hsl-swatch`, `.hsl-reset-band-btn`, `.point-colour-swatch`, `.bw-toggle-btn`, `.bw-mix-reset-btn`: `var(--radius-none)` → `var(--radius-sm)`; `.hsl-swatch-dot`: `var(--radius-none)` → `50%`.
+- `frontend/rollchrome/src/views/edit/LookSection.vue`: `.look-group`: added `var(--radius-md)`.
+- `frontend/rollchrome/src/views/edit/SnapshotsSection.vue`: `.snapshots-input`, `.snapshots-save-btn`, `.snapshot-item`, `.snapshot-action-btn`: `var(--radius-none)` → `var(--radius-sm)`.
+- `frontend/rollchrome/src/views/edit/VersionsSection.vue`: `.version-input`, `.version-btn`, `.version-item`: `var(--radius-none)` → `var(--radius-sm)`.
+
+### Planted `check:shape` failures
+
+1. Planted `border-radius: 4px;` in `frontend/shared/src/ui/components/SegmentedControl.vue:158`:
+
+   ```text
+   check:shape scanned 55 files (125 border-radius, 15 box-shadow, 3462 .vue style declarations).
+
+   check:shape FAILED with 1 violation(s):
+     frontend/shared/src/ui/components/SegmentedControl.vue:158 — border-radius: 4px (must be var(--radius-*), 0, or 50%)
+   EXIT=1
+   ```
+
+2. Planted `box-shadow: 0 2px 4px #000;` in `frontend/shared/src/ui/components/SegmentedControl.vue:159`:
+
+   ```text
+   check:shape scanned 55 files (125 border-radius, 16 box-shadow, 3463 .vue style declarations).
+
+   check:shape FAILED with 2 violation(s):
+     frontend/shared/src/ui/components/SegmentedControl.vue:159 — box-shadow: 0 2px 4px #000 (disallowed box-shadow "0 2px 4px #000")
+     frontend/shared/src/ui/components/SegmentedControl.vue:159 — raw hex colour "#000" in box-shadow: 0 2px 4px #000 (use a token from tokens.css)
+   EXIT=1
+   ```
+
+Both plants were removed; final `check:shape` run exited `0` with `0 violations`.
+
+### Screenshots for the owner
+
+- Rollchrome (1440×900, 2×):
+  - `frontend/rollchrome/layout-proof/ql3a/develop-1440.png`
+  - `frontend/rollchrome/layout-proof/ql3a/edit-1440.png`
+  - `frontend/rollchrome/layout-proof/ql3a/batch-1440.png`
+- PhotoTools web (1280×800 and 390×844, 2×, full page):
+  - `frontend/web/layout-proof/ql3a/rename-1280.png`
+  - `frontend/web/layout-proof/ql3a/rename-390.png`
+  - `frontend/web/layout-proof/ql3a/geotag-1280.png`
+  - `frontend/web/layout-proof/ql3a/geotag-390.png`
+
+### Deviations and why
+
+1. **`frontend/rollchrome/scripts/check-strip.mjs` (3 selector lines updated):** Replacing Rollchrome's sidebar `<RouterLink class="nav-item">` with `<SegmentedControl>` (`<button role="radio">`) broke the three tab-click lines in `check-strip.mjs` (`lines 282, 290, 308`). Updated only those three click selectors from `nav a.nav-item[aria-label="..."]` to `nav [role="radiogroup"] button[role="radio"]` matching text `'Edit'`, `'Develop'`, `'Batch'`. Zero assertions were changed or weakened.
+2. **`check:strip` pre-existing Develop scroll failures:** On unmodified `main` (`a3e0ab2`), `check:strip` already exited `1` with 66 passed and 6 failed (`[Develop loaded/after dry run/during run 1024×700]` `.content scrollTop` 62/62/71 and `[1920×1080]` 26/26/35) because `Develop.vue`'s `.workspace` has `min-height: 640px; height: calc(100vh - 96px)` (introduced by QL-2 `046e82b`). With `App.vue`'s 48 px top bar, the same 6 assertions still fail (111/111/120 and 75/75/84) and the same 66 assertions pass. Per *Do not touch*, Develop's layout was left untouched for QL-3b.
+3. **`check:shape` inset edge bar allowance:** `frontend/shared/src/ui/components/ShotGrid.vue` uses `box-shadow: inset 2px 0 0 var(--danger)` (0 blur, 0 spread left edge marker) which `frontend/web/scripts/check-ingest.mjs` explicitly asserts (`failRowShadow` / `passRowShadow`). `check-shape.mjs` allows this exact 0-blur `inset Npx 0 0 var(--...)|transparent` form so `check:ingest` passes unchanged while still rejecting every drop shadow.
+4. **`frontend/rollchrome/tsconfig.app.json`:** Added `../shared/src/ui/components/SegmentedControl.vue` to `include` because Rollchrome's composite tsconfig lists shared UI files explicitly.
+5. **Diff of `frontend/rollchrome/scripts/check-shell.mjs`:** Replaced `.sidebar` (56 px width, full height) and `nav a.nav-item` checks with `.topbar` (top 0, full width, height ≥ 40 px) and `nav [role="radiogroup"] button[role="radio"]` (count 3, inside viewport, height ≥ 32 px, labels `Develop`/`Edit`/`Batch`, inactive contrast ≥ 4.5 against well), and added assertions that `aria-checked` follows each click, Tab reaches the switch, and ArrowRight/ArrowLeft move between screens (120 → 147 assertions).
+
+### Gate outputs (before on `a3e0ab2` → after)
+
+All gates run with per-check log files and real command exit codes (on battery at 60%, above the 30% threshold; note AC was unavailable).
+
+| Gate | Exit | Before (`a3e0ab2`) | After (`ql-3a`) |
+|---|---:|---|---|
+| `npm --prefix frontend/shared run build` | 0 | `tsc` clean | `tsc` clean |
+| `npm --prefix frontend/shared run check:shape` | 0 | *(new)* | `55 files (128 border-radius, 15 box-shadow, 3465 .vue style declarations)` — `0 violations` |
+| `npm --prefix frontend/web run typecheck` | 0 | clean | clean |
+| `npm --prefix frontend/web run build` | 0 | built (`index.css` 49.90 kB, `index.js` 490.59 kB) | built (`index.css` 52.98 kB, `index.js` 490.59 kB) |
+| `npm --prefix frontend/web run check:transport` | 0 | — | `25 files, no view reaches the network directly` |
+| `npm --prefix frontend/web run check:layout` | 0 | `10 routes clean at 390x844`; Laptop 1440×900: `10 routes, 31 assertions` | `10 routes clean at 390x844`; Laptop 1440×900: `10 routes, 31 assertions` |
+| `npm --prefix frontend/web run check:ingest` | 0 | `400 shots render responsively` (`8.1 ms/frame`) | `400 shots render responsively` (`8.0 ms/frame`, filter `7.9 ms, 29 rows`) |
+| `npm --prefix frontend/desktop run typecheck` | 0 | — | clean |
+| `npm --prefix frontend/desktop run build` | 0 | — | built (`index.css` 54.92 kB, `index.js` 337.05 kB) |
+| `npm --prefix frontend/desktop run check:transport` | 0 | — | `27 files, no view reaches the network directly` |
+| `npm --prefix frontend/rollchrome run typecheck` | 0 | — | clean |
+| `npm --prefix frontend/rollchrome run build` | 0 | — | built (`index.css` 94.52 kB, `index.js` 351.88 kB) |
+| `npm --prefix frontend/rollchrome run check:transport` | 0 | — | `41 files, no view reaches the network directly and no HTTP client is imported` |
+| `npm --prefix frontend/rollchrome run check:shell` | 0 | `120 assertions passed` | `147 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:edit-layout` | 0 | `61 assertions passed` | `61 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:batch-layout` | 0 | `64 assertions passed` | `64 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:strip` | 1 | `66 passed, 6 failed` (Develop `.content scrollTop` 62/71 & 26/35) | `66 passed, 6 failed` (same 6 pre-existing Develop `.content scrollTop`: 111/120 & 75/84) |
+| `npm --prefix frontend/rollchrome run check:edit-folder` | 0 | `42 assertions passed` | `42 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:develop` | 0 | `all 44 checks verified` | `all 44 checks verified` |
+| `npm --prefix frontend/rollchrome run check:edit` | 0 | `PASSED all checks` | `PASSED all checks` |
+| `npm --prefix frontend/rollchrome run check:bulk-lut` | 0 | `PASSED cleanly` | `PASSED cleanly` |
+| `npm --prefix frontend/rollchrome run check:viewing` | 0 | `18 viewing requirements passed` | `18 viewing requirements passed` |
+| `npm --prefix frontend/rollchrome run check:colour` | 0 | `11 colour tool checks passed` | `11 colour tool checks passed` |
+| `npm --prefix frontend/rollchrome run check:history` | 0 | `16 / 16 assertions passed` | `16 / 16 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:versions` | 0 | `14 / 14 assertions passed` | `14 / 14 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:detail` | 0 | `13 / 13 assertions passed` | `13 / 13 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:export` | 0 | `11 browser assertions, 0 failures` | `11 browser assertions, 0 failures` |
+| `npm --prefix frontend/rollchrome run check:point` | 0 | `11 / 11 assertions passed` | `11 / 11 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:masks` | 0 | `13 / 13 assertions passed` | `13 / 13 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:local-detail` | 0 | `8 assertions passed` | `8 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:object` | 0 | `15 assertions, 0 failures` | `15 assertions, 0 failures` |
+| `npm --prefix frontend/rollchrome run check:people` | 0 | `7 / 7 assertions passed` | `7 / 7 assertions passed` |
+| `cargo build --workspace` | 0 | — | `Finished dev profile in 2m 51s` (no Rust files changed) |
+
+### Left unverified
+
+- Light theme (`[data-theme="light"]`) visual rendering of `--glass`, `--glass-edge`, and `--lift` in a browser (no harness toggles light mode).
+- Firefox-specific `::-moz-range-track` / `::-moz-range-progress` / `::-moz-range-thumb` rendering on `AdjustmentSlider.vue` (Playwright checks run Chromium; Tauri runs WebKit).
+- Launching the native macOS Tauri desktop binaries (`phototools-desktop` and `rollchrome-desktop`) interactively.
+- `check:strip` Develop `.content scrollTop` remains failing (6 assertions) as on `a3e0ab2`; resolving it requires changing `Develop.vue`'s `.workspace` height/min-height, which is out of scope for QL-3a (Develop re-layout is QL-3b).
+
 ---
 
 ## Review

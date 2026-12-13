@@ -3011,6 +3011,7 @@ const MASK_SLIDERS: {
   max: number;
   step: number;
   unit?: string;
+  track?: 'fill' | 'temperature' | 'tint';
 }[] = [
   { key: 'exposure', label: 'Exposure', min: -5, max: 5, step: 0.1, unit: 'EV' },
   { key: 'contrast', label: 'Contrast', min: -100, max: 100, step: 1 },
@@ -3018,8 +3019,8 @@ const MASK_SLIDERS: {
   { key: 'shadows', label: 'Shadows', min: -100, max: 100, step: 1 },
   { key: 'whites', label: 'Whites', min: -100, max: 100, step: 1 },
   { key: 'blacks', label: 'Blacks', min: -100, max: 100, step: 1 },
-  { key: 'temperature', label: 'Temperature', min: -100, max: 100, step: 1 },
-  { key: 'tint', label: 'Tint', min: -100, max: 100, step: 1 },
+  { key: 'temperature', label: 'Temperature', min: -100, max: 100, step: 1, track: 'temperature' },
+  { key: 'tint', label: 'Tint', min: -100, max: 100, step: 1, track: 'tint' },
   { key: 'saturation', label: 'Saturation', min: -100, max: 100, step: 1 },
   { key: 'vibrance', label: 'Vibrance', min: -100, max: 100, step: 1 },
 ];
@@ -5179,6 +5180,7 @@ provide(EDIT_CONTEXT, {
             :step="s.step"
             :unit="s.unit"
             :default-value="0"
+            :track="s.track"
             :disabled="isReadOnly"
             :test-id="`mask-${s.key}`"
             @update:model-value="(v) => setMaskLocal(s.key, v, false)"
@@ -5583,7 +5585,7 @@ provide(EDIT_CONTEXT, {
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
   background: var(--bg-elevated);
   border: 1px solid var(--accent);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-lg);
   font-family: var(--font-label);
   font-size: 13px;
   color: var(--text);
@@ -5627,7 +5629,7 @@ provide(EDIT_CONTEXT, {
   padding: var(--space-2);
   border: 1px solid var(--accent-warm);
   color: var(--accent-warm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-md);
 }
 
 .edit-screen__open-warning-line {
@@ -5813,12 +5815,11 @@ provide(EDIT_CONTEXT, {
   height: 40px;
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
-  border: var(--border-hair);
+  border: 1px solid var(--border-strong);
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--text);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
   cursor: ew-resize;
 }
 
@@ -5919,7 +5920,7 @@ provide(EDIT_CONTEXT, {
   width: 10px;
   height: 10px;
   border: 1px solid var(--text-muted);
-  border-radius: var(--radius-none);
+  border-radius: 50%;
 }
 
 .canvas-viewport__clip-btn--shadow .canvas-viewport__clip-swatch.lit {
@@ -5941,6 +5942,7 @@ provide(EDIT_CONTEXT, {
   padding: var(--space-3);
   background: var(--bg-elevated);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   overflow-y: auto;
   min-height: 0;
   height: 100%;
@@ -6004,6 +6006,7 @@ provide(EDIT_CONTEXT, {
   gap: var(--space-3);
   padding: var(--space-3);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 
@@ -6027,6 +6030,7 @@ provide(EDIT_CONTEXT, {
   gap: var(--space-3);
   padding: var(--space-3);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 
@@ -6053,7 +6057,7 @@ provide(EDIT_CONTEXT, {
   background: var(--bg-panel);
   color: var(--text);
   border: var(--border-hair);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   font-size: 13px;
   box-sizing: border-box;
   width: 100%;
@@ -6121,6 +6125,7 @@ provide(EDIT_CONTEXT, {
   gap: var(--space-2);
   padding: var(--space-3);
   border: var(--border-active);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 
@@ -6263,6 +6268,7 @@ provide(EDIT_CONTEXT, {
   padding: var(--space-2);
   background: var(--bg-panel);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
 }
 
 .range-controls button {
@@ -6294,7 +6300,7 @@ provide(EDIT_CONTEXT, {
   color: var(--text-heading);
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
   box-sizing: border-box;

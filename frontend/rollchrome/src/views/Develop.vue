@@ -1608,6 +1608,7 @@ onMounted(async () => {
                 :model-value="selectedTemperature"
                 :tag="isTemperatureMixed ? 'mixed' : undefined"
                 :disabled="selection.length === 0 || isDeveloping"
+                track="temperature"
                 test-id="temperature-slider"
                 @change="onTemperatureChange"
                 @update:model-value="onTemperatureInput"
@@ -1623,6 +1624,7 @@ onMounted(async () => {
                 :model-value="selectedTint"
                 :tag="isTintMixed ? 'mixed' : undefined"
                 :disabled="selection.length === 0 || isDeveloping"
+                track="tint"
                 test-id="tint-slider"
                 @change="onLightChange('tint', $event)"
                 @update:model-value="onLightInput('tint', $event)"
@@ -2017,7 +2019,6 @@ onMounted(async () => {
   height: 40px;
   padding: 0 var(--space-3);
   font-family: var(--font-label);
-  border-radius: 2px;
   box-sizing: border-box;
 }
 
@@ -2046,6 +2047,7 @@ onMounted(async () => {
 
 .preview-box {
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   padding: var(--space-3);
   background: var(--bg-panel);
   display: grid;
@@ -2076,7 +2078,6 @@ onMounted(async () => {
   height: 40px;
   padding: 0 var(--space-3);
   font-family: var(--font-label);
-  border-radius: 2px;
   font-size: 13px;
 }
 
@@ -2100,6 +2101,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   border: var(--border-hair);
+  border-radius: var(--radius-none);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -2110,6 +2112,7 @@ onMounted(async () => {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  border-radius: var(--radius-none);
 }
 
 .develop-settings-divider {
@@ -2194,6 +2197,7 @@ onMounted(async () => {
 .output-box,
 .actions-box {
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   padding: var(--space-3);
   background: var(--bg-panel);
   display: grid;
@@ -2250,7 +2254,7 @@ onMounted(async () => {
   background: var(--bg);
   color: var(--text);
   border: var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: 12px;
 }
@@ -2348,7 +2352,7 @@ onMounted(async () => {
   background: var(--bg);
   color: var(--text);
   border: var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
   width: 100px;
   box-sizing: border-box;
@@ -2431,7 +2435,6 @@ onMounted(async () => {
   height: 40px;
   padding: 0 var(--space-3);
   font-family: var(--font-label);
-  border-radius: 2px;
   font-size: 13px;
   z-index: 1;
 }
@@ -2447,7 +2450,6 @@ onMounted(async () => {
   min-height: 40px;
   height: 40px;
   font-family: var(--font-label);
-  border-radius: 2px;
   font-size: 13px;
 }
 
@@ -2457,6 +2459,7 @@ onMounted(async () => {
   padding: var(--space-2);
   background: var(--bg);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
 }
 
 .gate-explanation p {
@@ -2468,6 +2471,7 @@ onMounted(async () => {
   gap: var(--space-3);
   padding: var(--space-3);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 
@@ -2490,7 +2494,7 @@ onMounted(async () => {
   padding: 2px var(--space-2);
   background: var(--accent);
   color: var(--bg);
-  border-radius: 2px;
+  border-radius: var(--radius-pill);
   font-family: var(--font-label);
 }
 
@@ -2500,6 +2504,7 @@ onMounted(async () => {
   padding: var(--space-2);
   background: var(--bg);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   font-size: 12px;
 }
 

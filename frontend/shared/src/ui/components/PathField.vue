@@ -183,6 +183,7 @@ function choose(path: string) {
   z-index: var(--z-modal);
   background: var(--bg-elevated);
   border: var(--border-hair);
+  border-radius: var(--radius-lg);
   box-sizing: border-box;
 }
 .row {

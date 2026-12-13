@@ -1,4 +1,4 @@
-/* Shared primitives (§5). Border-driven, monospaced, no rounding.
+/* Shared primitives (§5, QL-3a). Border-driven, monospaced, rounded from the token scale.
  *
  * These class names predate the design system and are used across every view,
  * so they are restyled in place rather than renamed — a rename would touch
@@ -66,7 +66,7 @@ select {
   padding: var(--space-3);
   min-height: 44px;
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
   color: var(--text);
 }
@@ -120,6 +120,68 @@ input[type='radio'] {
   accent-color: var(--accent);
   width: 16px;
   height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+input[type='checkbox'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+
+input[type='checkbox']::before {
+  content: '';
+  width: 9px;
+  height: 5px;
+  border-left: 2px solid var(--bg);
+  border-bottom: 2px solid var(--bg);
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:checked::before {
+  transform: translateY(-1px) rotate(-45deg) scale(1);
+}
+
+input[type='radio'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+input[type='radio']::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: scale(0);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+input[type='radio']:checked {
+  border-color: var(--accent);
+}
+
+input[type='radio']:checked::before {
+  transform: scale(1);
 }
 
 /* --- buttons (§5.10) ----------------------------------------------------- */
@@ -132,7 +194,7 @@ button {
   min-height: 44px;
   padding: var(--space-3) var(--space-5);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   cursor: pointer;
@@ -142,34 +204,38 @@ button {
 
 .primary {
   border-color: var(--accent);
-  color: var(--accent);
-  background: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--bg);
+  box-shadow: var(--glow-phosphor);
 }
 .primary:hover:not(:disabled) {
-  background: rgba(0, 255, 148, 0.08);
+  filter: brightness(1.08);
   box-shadow: var(--glow-phosphor);
 }
 .primary:active:not(:disabled) {
-  background: var(--accent);
-  color: var(--void);
+  filter: brightness(0.95);
 }
 
-.secondary,
+.secondary {
+  border-color: var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+}
 .ghost {
   border-color: var(--border);
-  color: var(--text);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
 }
 .secondary:hover:not(:disabled),
 .ghost:hover:not(:disabled) {
   border-color: var(--border-strong);
 }
 
-.ghost {
-  color: var(--text-muted);
-}
-
 .danger {
   border-color: var(--danger);
+  border-radius: var(--radius-pill);
   color: var(--danger);
 }
 .danger:hover:not(:disabled) {
@@ -184,6 +250,7 @@ button:disabled {
   cursor: not-allowed;
   box-shadow: none;
   background: transparent;
+  filter: none;
 }
 
 /* :focus-visible, not :focus, so the ring never shows on a mouse click. */
@@ -227,13 +294,48 @@ button:disabled {
   color: var(--danger);
 }
 
-/* --- panels -------------------------------------------------------------- */
+/* --- panels & sections (QL-3a) ------------------------------------------- */
 
 .panel {
   background: var(--bg-elevated);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   padding: var(--space-4);
+}
+
+/* The one class permitted to use --lift: glass over a dark photograph needs
+ * elevation to separate from the frame behind it. */
+.panel--floating {
+  border-radius: var(--radius-lg);
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--glass-edge);
+  box-shadow: var(--lift), var(--glass-highlight);
+}
+
+.section {
+  background: var(--bg-panel);
+  border: var(--border-hair);
+  border-radius: var(--radius-md);
+}
+
+.section__head {
+  font-family: var(--font-label);
+  font-size: 11px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.section__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--changed);
+  box-shadow: var(--glow-amber);
+  flex-shrink: 0;
 }
 
 /* --- directory listings: Library and the folder picker share these -------- */
@@ -243,7 +345,9 @@ button:disabled {
   margin: 0;
   padding: 0;
   border: var(--border-hair);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
+  overflow: hidden;
 }
 
 .entries > li + li {
@@ -259,6 +363,7 @@ button:disabled {
   padding: var(--space-2) var(--space-3);
   background: none;
   border: 0;
+  border-radius: var(--radius-sm);
   font-family: var(--font-body);
   font-size: 14px;
   letter-spacing: 0;
@@ -268,8 +373,10 @@ button:disabled {
   cursor: pointer;
 }
 
-.entry:hover {
+.entry:hover,
+.entry[aria-selected='true'] {
   background: var(--bg-panel);
+  border-radius: var(--radius-sm);
   color: var(--text-heading);
 }
 
@@ -312,6 +419,7 @@ button:disabled {
 .crumb {
   background: none;
   border: 0;
+  border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-2);
   min-height: 40px;
   font-family: var(--font-label);
@@ -322,7 +430,10 @@ button:disabled {
   cursor: pointer;
 }
 
-.crumb:hover {
+.crumb:hover,
+.crumb[aria-current='page'] {
+  background: var(--bg-panel);
+  border-radius: var(--radius-sm);
   color: var(--accent);
 }
 

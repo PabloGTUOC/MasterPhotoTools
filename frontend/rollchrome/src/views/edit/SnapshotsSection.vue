@@ -110,7 +110,7 @@ const {
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   box-sizing: border-box;
 }
 
@@ -129,7 +129,7 @@ const {
   color: var(--text-heading);
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
   transition: border-color var(--dur-fast) var(--ease);
@@ -173,7 +173,7 @@ const {
   min-height: 40px;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
   gap: var(--space-2);
 }
@@ -201,7 +201,7 @@ const {
   color: var(--text-muted);
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }

@@ -212,6 +212,7 @@ const label = computed(
   gap: var(--space-2);
   padding: var(--space-2);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 
@@ -233,7 +234,7 @@ const label = computed(
   color: var(--text-heading);
   text-align: left;
   cursor: pointer;
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
 }
 
 .histogram__toggle:hover {
@@ -266,6 +267,7 @@ const label = computed(
   box-sizing: border-box;
   background: var(--void);
   border: var(--border-hair);
+  border-radius: var(--radius-none);
 }
 
 .histogram__channel {
@@ -326,7 +328,7 @@ const label = computed(
   color: var(--text-muted);
   background: var(--bg-elevated);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
 }
 
 .histogram__mode.active {

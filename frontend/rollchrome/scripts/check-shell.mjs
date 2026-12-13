@@ -139,42 +139,42 @@ try {
         `[${screenName} ${size.width}×${size.height}] Horizontal page scroll detected: scrollWidth=${metrics.scrollWidth}, innerWidth=${metrics.innerWidth}, scrollX=${metrics.scrollX}`
       );
 
-      // 3. .sidebar bounding box has top === 0 and height === innerHeight (±1)
-      const sidebarBox = await page.locator('.sidebar').boundingBox();
-      if (!sidebarBox) {
-        assert(false, `[${screenName} ${size.width}×${size.height}] .sidebar element not found or invisible`);
+      // 3. .topbar bounding box has top === 0 and width === innerWidth (±1)
+      const topbarBox = await page.locator('.topbar').boundingBox();
+      if (!topbarBox) {
+        assert(false, `[${screenName} ${size.width}×${size.height}] .topbar element not found or invisible`);
       } else {
         assert(
-          Math.abs(sidebarBox.y) <= 1,
-          `[${screenName} ${size.width}×${size.height}] .sidebar top is ${sidebarBox.y}, expected 0 (±1)`
+          Math.abs(topbarBox.y) <= 1,
+          `[${screenName} ${size.width}×${size.height}] .topbar top is ${topbarBox.y}, expected 0 (±1)`
         );
         assert(
-          Math.abs(sidebarBox.height - size.height) <= 1,
-          `[${screenName} ${size.width}×${size.height}] .sidebar height is ${sidebarBox.height}, expected ${size.height} (±1)`
+          Math.abs(topbarBox.width - size.width) <= 1,
+          `[${screenName} ${size.width}×${size.height}] .topbar width is ${topbarBox.width}, expected ${size.width} (±1)`
         );
       }
 
-      // 4. All three nav links lie fully inside the viewport
-      const navLinks = page.locator('nav a.nav-item');
-      const navCount = await navLinks.count();
+      // 4. All three screen switch buttons lie fully inside the viewport
+      const navButtons = page.locator('nav [role="radiogroup"] button[role="radio"]');
+      const navCount = await navButtons.count();
       assert(
         navCount === 3,
-        `[${screenName} ${size.width}×${size.height}] Expected 3 nav links, found ${navCount}`
+        `[${screenName} ${size.width}×${size.height}] Expected 3 screen switch buttons, found ${navCount}`
       );
       for (let i = 0; i < navCount; i++) {
-        const linkBox = await navLinks.nth(i).boundingBox();
-        if (!linkBox) {
-          assert(false, `[${screenName} ${size.width}×${size.height}] Nav link #${i} has no bounding box`);
+        const btnBox = await navButtons.nth(i).boundingBox();
+        if (!btnBox) {
+          assert(false, `[${screenName} ${size.width}×${size.height}] Screen button #${i} has no bounding box`);
           continue;
         }
         const inside =
-          linkBox.y >= 0 &&
-          linkBox.y + linkBox.height <= size.height &&
-          linkBox.x >= 0 &&
-          linkBox.x + linkBox.width <= size.width;
+          btnBox.y >= 0 &&
+          btnBox.y + btnBox.height <= size.height &&
+          btnBox.x >= 0 &&
+          btnBox.x + btnBox.width <= size.width;
         assert(
           inside,
-          `[${screenName} ${size.width}×${size.height}] Nav link #${i} (${linkBox.x}, ${linkBox.y}, ${linkBox.width}×${linkBox.height}) not fully inside viewport (${size.width}×${size.height})`
+          `[${screenName} ${size.width}×${size.height}] Screen button #${i} (${btnBox.x}, ${btnBox.y}, ${btnBox.width}×${btnBox.height}) not fully inside viewport (${size.width}×${size.height})`
         );
       }
     }
@@ -287,47 +287,42 @@ try {
     await page.screenshot({ path: join(OUT, `shell-batch-${size.width}.png`) });
 
     // =========================================================================
-    // 4. The rail
+    // 4. The screen switch (SegmentedControl, QL-3a)
     // =========================================================================
-    console.log(`  4. The rail at ${size.width}×${size.height}...`);
-    const railSidebarBox = await page.locator('.sidebar').boundingBox();
-    if (!railSidebarBox) {
-      assert(false, `[Rail ${size.width}×${size.height}] .sidebar element not found`);
+    console.log(`  4. The screen switch at ${size.width}×${size.height}...`);
+    const topbarHeaderBox = await page.locator('.topbar').boundingBox();
+    if (!topbarHeaderBox) {
+      assert(false, `[Nav ${size.width}×${size.height}] .topbar element not found`);
     } else {
       assert(
-        Math.abs(railSidebarBox.width - 56) <= 1,
-        `[Rail ${size.width}×${size.height}] .sidebar width is ${railSidebarBox.width}px, expected 56 ± 1 px`
+        topbarHeaderBox.height >= 40,
+        `[Nav ${size.width}×${size.height}] .topbar height is ${topbarHeaderBox.height}px, expected >= 40px`
       );
     }
 
-    const railLinks = page.locator('nav a.nav-item');
+    const switchButtons = page.locator('nav [role="radiogroup"] button[role="radio"]');
     const expectedLabels = ['Develop', 'Edit', 'Batch'];
     const expectedHashes = ['#/', '#/edit', '#/batch'];
 
     for (let i = 0; i < 3; i++) {
-      const link = railLinks.nth(i);
-      const box = await link.boundingBox();
+      const btn = switchButtons.nth(i);
+      const box = await btn.boundingBox();
       if (!box) {
-        assert(false, `[Rail ${size.width}×${size.height}] Nav link #${i} has no bounding box`);
+        assert(false, `[Nav ${size.width}×${size.height}] Screen button #${i} has no bounding box`);
       } else {
         assert(
-          box.height >= 55.5,
-          `[Rail ${size.width}×${size.height}] Nav link #${i} (${expectedLabels[i]}) height is ${box.height}px, expected >= 56px`
+          box.height >= 31.5,
+          `[Nav ${size.width}×${size.height}] Screen button #${i} (${expectedLabels[i]}) height is ${box.height}px, expected >= 32px`
         );
       }
-      const ariaLabel = await link.getAttribute('aria-label');
+      const label = ((await btn.textContent()) ?? '').trim();
       assert(
-        ariaLabel === expectedLabels[i],
-        `[Rail ${size.width}×${size.height}] Nav link #${i} aria-label is "${ariaLabel}", expected "${expectedLabels[i]}"`
-      );
-      const titleAttr = await link.getAttribute('title');
-      assert(
-        Boolean(titleAttr && titleAttr.trim().length > 0),
-        `[Rail ${size.width}×${size.height}] Nav link #${i} has non-empty title (got "${titleAttr}")`
+        label === expectedLabels[i],
+        `[Nav ${size.width}×${size.height}] Screen button #${i} label is "${label}", expected "${expectedLabels[i]}"`
       );
     }
 
-    // Check WCAG contrast of inactive nav link against .sidebar background
+    // Check WCAG contrast of inactive screen button against the segmented well background
     const contrast = await page.evaluate(() => {
       function parseRgb(str) {
         const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
@@ -340,10 +335,10 @@ try {
         });
         return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
       }
-      const sidebar = document.querySelector('.sidebar');
-      const inactive = document.querySelector('nav a.nav-item:not(.router-link-exact-active)');
-      if (!sidebar || !inactive) return null;
-      const bg = parseRgb(getComputedStyle(sidebar).backgroundColor);
+      const well = document.querySelector('nav [role="radiogroup"]');
+      const inactive = document.querySelector('nav [role="radiogroup"] button[role="radio"][aria-checked="false"]');
+      if (!well || !inactive) return null;
+      const bg = parseRgb(getComputedStyle(well).backgroundColor);
       const fg = parseRgb(getComputedStyle(inactive).color);
       if (!bg || !fg) return null;
       const l1 = Math.max(relLum(bg), relLum(fg));
@@ -352,20 +347,65 @@ try {
     });
     assert(
       contrast !== null && contrast >= 4.5,
-      `[Rail ${size.width}×${size.height}] Inactive nav contrast is ${contrast?.toFixed(2)}, expected >= 4.5`
+      `[Nav ${size.width}×${size.height}] Inactive screen switch contrast is ${contrast?.toFixed(2)}, expected >= 4.5`
     );
 
-    // Test navigation by clicking each tab
+    // Test navigation by clicking each option and verifying aria-checked follows
     for (let i = 0; i < 3; i++) {
-      const link = railLinks.nth(i);
-      await link.click();
+      const btn = switchButtons.nth(i);
+      await btn.click();
       await page.waitForTimeout(100);
       const currentHash = await page.evaluate(() => window.location.hash);
       assert(
         currentHash === expectedHashes[i],
-        `[Rail ${size.width}×${size.height}] Clicking nav link #${i} gave hash "${currentHash}", expected "${expectedHashes[i]}"`
+        `[Nav ${size.width}×${size.height}] Clicking screen button #${i} gave hash "${currentHash}", expected "${expectedHashes[i]}"`
       );
+      for (let j = 0; j < 3; j++) {
+        const checked = await switchButtons.nth(j).getAttribute('aria-checked');
+        const expected = j === i ? 'true' : 'false';
+        assert(
+          checked === expected,
+          `[Nav ${size.width}×${size.height}] After clicking #${i}, button #${j} aria-checked is "${checked}", expected "${expected}"`
+        );
+      }
     }
+
+    // Test Tab reaches the screen switch and Arrow keys move selection + route
+    await switchButtons.nth(0).click();
+    await page.waitForTimeout(100);
+    await page.locator('.brand').click();
+    let reachedSwitch = false;
+    for (let step = 0; step < 5; step++) {
+      await page.keyboard.press('Tab');
+      const inSwitch = await page.evaluate(() => {
+        const active = document.activeElement;
+        return Boolean(active && active.closest('nav [role="radiogroup"]'));
+      });
+      if (inSwitch) {
+        reachedSwitch = true;
+        break;
+      }
+    }
+    assert(
+      reachedSwitch,
+      `[Nav ${size.width}×${size.height}] Tab did not reach the screen switch`
+    );
+
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(100);
+    assert(
+      (await page.evaluate(() => window.location.hash)) === '#/edit' &&
+        (await switchButtons.nth(1).getAttribute('aria-checked')) === 'true',
+      `[Nav ${size.width}×${size.height}] ArrowRight from Develop did not move to Edit`
+    );
+
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(100);
+    assert(
+      (await page.evaluate(() => window.location.hash)) === '#/' &&
+        (await switchButtons.nth(0).getAttribute('aria-checked')) === 'true',
+      `[Nav ${size.width}×${size.height}] ArrowLeft from Edit did not return to Develop`
+    );
   }
 } catch (err) {
   failures.push(`Unexpected error: ${err.message}\n${err.stack}`);

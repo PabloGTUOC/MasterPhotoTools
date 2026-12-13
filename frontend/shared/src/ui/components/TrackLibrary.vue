@@ -331,6 +331,7 @@ function metres(value: number): string {
   display: grid;
   gap: var(--space-3);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
   padding: var(--space-3);
 }
@@ -347,6 +348,7 @@ function metres(value: number): string {
 
 .rows {
   border: var(--border-hair);
+  border-radius: var(--radius-sm);
   background: var(--bg-elevated);
   max-height: 40vh;
   overflow-y: auto;
@@ -465,6 +467,7 @@ function metres(value: number): string {
   display: grid;
   gap: var(--space-2);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   padding: var(--space-3);
 }
 .actions {

@@ -241,7 +241,7 @@ const {
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   box-sizing: border-box;
 }
 
@@ -260,7 +260,7 @@ const {
   color: var(--text-heading);
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
   box-sizing: border-box;
@@ -317,7 +317,7 @@ const {
   flex-direction: column;
   min-height: 40px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
   box-sizing: border-box;
 }

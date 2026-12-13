@@ -11,7 +11,8 @@
     "../shared/src/ui/components/JobProgress.vue",
     "../shared/src/ui/components/PathField.vue",
     "../shared/src/ui/components/PathListField.vue",
-    "../shared/src/ui/components/FolderPicker.vue"
+    "../shared/src/ui/components/FolderPicker.vue",
+    "../shared/src/ui/components/SegmentedControl.vue"
   ],
   "compilerOptions": {
     "composite": true,

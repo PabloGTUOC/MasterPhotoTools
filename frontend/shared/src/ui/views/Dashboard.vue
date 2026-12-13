@@ -125,7 +125,7 @@ onMounted(async () => {
   gap: var(--space-1);
   padding: var(--space-4);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   background: var(--bg-elevated);
   text-decoration: none;
   color: inherit;

@@ -279,7 +279,7 @@ try {
     // 3. Switching to Edit and back clears the line and closes the drawer.
     // =========================================================================
     console.log(`  3. Tab switching at ${size.width}×${size.height}...`);
-    await page.locator('nav a.nav-item[aria-label="Edit"]').click();
+    await page.locator('nav [role="radiogroup"] button[role="radio"]', { hasText: 'Edit' }).click();
     await page.waitForTimeout(200);
 
     assert(
@@ -287,7 +287,7 @@ try {
       `[Edit ${size.width}×${size.height}] Switching to Edit must close the drawer`
     );
 
-    await page.locator('nav a.nav-item[aria-label="Develop"]').click();
+    await page.locator('nav [role="radiogroup"] button[role="radio"]', { hasText: 'Develop' }).click();
     await page.waitForTimeout(200);
 
     const devStatusLineCount = await page.locator('[data-testid="status-line"]').count();
@@ -305,7 +305,7 @@ try {
     // 4. Batch
     // =========================================================================
     console.log(`  4. Batch at ${size.width}×${size.height}...`);
-    await page.locator('nav a.nav-item[aria-label="Batch"]').click();
+    await page.locator('nav [role="radiogroup"] button[role="radio"]', { hasText: 'Batch' }).click();
     await page.waitForTimeout(200);
 
     const inputsArea = page.locator('textarea');

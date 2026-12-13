@@ -188,6 +188,7 @@ const {
   gap: var(--space-3);
   padding: var(--space-3);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 

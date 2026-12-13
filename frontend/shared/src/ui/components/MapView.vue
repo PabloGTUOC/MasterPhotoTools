@@ -270,7 +270,7 @@ watch(() => props.selected, drawPin, { deep: true });
   background: var(--bg-elevated);
   color: var(--text);
   border-bottom-color: var(--border);
-  border-radius: 0;
+  border-radius: var(--radius-sm);
 }
 .leaflet-bar a:hover {
   background: var(--bg-panel);
@@ -278,7 +278,8 @@ watch(() => props.selected, drawPin, { deep: true });
 }
 .leaflet-touch .leaflet-bar {
   border: 1px solid var(--border-strong);
-  border-radius: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
 }
 
 .fix i {

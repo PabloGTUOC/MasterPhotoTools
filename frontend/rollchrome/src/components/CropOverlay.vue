@@ -7,7 +7,7 @@
  * - Shows interactive crop box with darkened surround (token `var(--bg)`),
  *   rule-of-thirds grid, and 8 hit targets >= 40px.
  * - Keyboard accessible: Enter applies, Esc cancels, Arrow keys nudge (Shift for 5x).
- * - Tokens only, no fallbacks, no radius above 2px.
+ * - Tokens only, no fallbacks; the overlay over the picture stays square (QL-3a).
  */
 import { computed, onMounted, ref } from 'vue';
 import type { NormalizedCrop } from '../api';
@@ -383,6 +383,7 @@ function onKeyDown(e: KeyboardEvent) {
   position: absolute;
   top: 0;
   left: 0;
+  border-radius: var(--radius-none);
   outline: none;
   user-select: none;
   touch-action: none;

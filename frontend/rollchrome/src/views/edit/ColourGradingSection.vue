@@ -140,7 +140,7 @@ const {
   padding: 0 var(--space-2);
   background: var(--bg-panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-family: var(--font-label);
   font-size: 13px;
@@ -168,7 +168,7 @@ const {
 .grading-tab-dot {
   width: 6px;
   height: 6px;
-  border-radius: var(--radius-none);
+  border-radius: 50%;
   background-color: var(--text);
   border: 1px solid var(--bg);
   flex-shrink: 0;
@@ -211,7 +211,7 @@ const {
   padding: var(--space-1) var(--space-2);
   min-height: 40px;
   height: 40px;
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   transition: color var(--dur-fast) var(--ease);
 }
 

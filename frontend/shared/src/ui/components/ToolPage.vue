@@ -130,6 +130,7 @@ defineExpose({ setJob, setReviewed, setFailure });
     overflow-y: auto;
     padding: var(--space-4);
     border: var(--border-hair);
+    border-radius: var(--radius-md);
     background: var(--bg-elevated);
   }
   .tool__empty {

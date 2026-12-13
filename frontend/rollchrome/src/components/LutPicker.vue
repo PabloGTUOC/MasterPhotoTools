@@ -298,6 +298,7 @@ function handleImport() {
   gap: var(--space-3);
   padding: var(--space-3);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 
@@ -331,6 +332,7 @@ function handleImport() {
   gap: var(--space-2);
   padding: var(--space-2);
   border: var(--border-dash);
+  border-radius: var(--radius-sm);
   background: var(--bg);
 }
 
@@ -353,7 +355,6 @@ function handleImport() {
   border: var(--border-hair);
   background: var(--bg);
   color: var(--text);
-  border-radius: var(--radius-none);
 }
 
 .lut-picker__preparing {
@@ -369,6 +370,7 @@ function handleImport() {
   padding: var(--space-2);
   background: rgba(255, 45, 85, 0.05);
   border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
 }
 
 .lut-picker__errors-title {

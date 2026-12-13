@@ -273,7 +273,7 @@ const bar = () => {
   display: grid;
   gap: var(--space-2);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   padding: var(--space-3);
   background: var(--bg-elevated);
 }

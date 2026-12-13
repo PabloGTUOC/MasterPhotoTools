@@ -1608,6 +1608,7 @@ onMounted(async () => {
                 :model-value="selectedTemperature"
                 :tag="isTemperatureMixed ? 'mixed' : undefined"
                 :disabled="selection.length === 0 || isDeveloping"
+                track="temperature"
                 test-id="temperature-slider"
                 @change="onTemperatureChange"
                 @update:model-value="onTemperatureInput"
@@ -1623,6 +1624,7 @@ onMounted(async () => {
                 :model-value="selectedTint"
                 :tag="isTintMixed ? 'mixed' : undefined"
                 :disabled="selection.length === 0 || isDeveloping"
+                track="tint"
                 test-id="tint-slider"
                 @change="onLightChange('tint', $event)"
                 @update:model-value="onLightInput('tint', $event)"
@@ -1979,8 +1981,9 @@ onMounted(async () => {
 <style scoped>
 .develop-page {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--space-3);
+  flex: 1 1 0;
   height: 100%;
   min-height: 0;
   width: 100%;
@@ -2017,7 +2020,6 @@ onMounted(async () => {
   height: 40px;
   padding: 0 var(--space-3);
   font-family: var(--font-label);
-  border-radius: 2px;
   box-sizing: border-box;
 }
 
@@ -2028,8 +2030,12 @@ onMounted(async () => {
   column-gap: 0;
   row-gap: var(--space-3);
   align-items: stretch;
-  min-height: 640px;
+  /* Inside App.vue, row 2 of .develop-page has definite height so max-height: 100%
+   * clamps .workspace cleanly with no .content overflow; standalone in a harness
+   * with indefinite root height, max-height: 100% is none and calc(100vh - 96px) holds. */
+  min-height: 0;
   height: calc(100vh - 96px);
+  max-height: 100%;
   width: 100%;
   box-sizing: border-box;
 }
@@ -2046,6 +2052,7 @@ onMounted(async () => {
 
 .preview-box {
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   padding: var(--space-3);
   background: var(--bg-panel);
   display: grid;
@@ -2076,7 +2083,6 @@ onMounted(async () => {
   height: 40px;
   padding: 0 var(--space-3);
   font-family: var(--font-label);
-  border-radius: 2px;
   font-size: 13px;
 }
 
@@ -2100,6 +2106,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   border: var(--border-hair);
+  border-radius: var(--radius-none);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -2110,6 +2117,7 @@ onMounted(async () => {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  border-radius: var(--radius-none);
 }
 
 .develop-settings-divider {
@@ -2194,6 +2202,7 @@ onMounted(async () => {
 .output-box,
 .actions-box {
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   padding: var(--space-3);
   background: var(--bg-panel);
   display: grid;
@@ -2250,7 +2259,7 @@ onMounted(async () => {
   background: var(--bg);
   color: var(--text);
   border: var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono);
   font-size: 12px;
 }
@@ -2348,7 +2357,7 @@ onMounted(async () => {
   background: var(--bg);
   color: var(--text);
   border: var(--border-hair);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   font-size: 13px;
   width: 100px;
   box-sizing: border-box;
@@ -2431,7 +2440,6 @@ onMounted(async () => {
   height: 40px;
   padding: 0 var(--space-3);
   font-family: var(--font-label);
-  border-radius: 2px;
   font-size: 13px;
   z-index: 1;
 }
@@ -2447,7 +2455,6 @@ onMounted(async () => {
   min-height: 40px;
   height: 40px;
   font-family: var(--font-label);
-  border-radius: 2px;
   font-size: 13px;
 }
 
@@ -2457,6 +2464,7 @@ onMounted(async () => {
   padding: var(--space-2);
   background: var(--bg);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
 }
 
 .gate-explanation p {
@@ -2468,6 +2476,7 @@ onMounted(async () => {
   gap: var(--space-3);
   padding: var(--space-3);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 
@@ -2490,7 +2499,7 @@ onMounted(async () => {
   padding: 2px var(--space-2);
   background: var(--accent);
   color: var(--bg);
-  border-radius: 2px;
+  border-radius: var(--radius-pill);
   font-family: var(--font-label);
 }
 
@@ -2500,6 +2509,7 @@ onMounted(async () => {
   padding: var(--space-2);
   background: var(--bg);
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   font-size: 12px;
 }
 

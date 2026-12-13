@@ -416,14 +416,14 @@ const ready = computed(
   flex-wrap: wrap;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
 }
 .counts { display: flex; gap: 8px; flex-wrap: wrap; }
 .pill {
   font-size: 13px;
   padding: 4px 10px;
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border);
   color: var(--text-muted);
 }
@@ -432,7 +432,7 @@ const ready = computed(
 .notice {
   padding: 10px 12px;
   border: 1px solid var(--accent-warm);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   color: var(--accent-warm);
   font-size: 14px;
 }

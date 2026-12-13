@@ -7,7 +7,7 @@
  * Accessibility & Design:
  * - Keyboard-accessible toggle button with aria-expanded.
  * - Minimum 40px touch targets for header toggle and reset buttons.
- * - Brutalist design adhering strictly to tokens and <= 2px radius.
+ * - Uses the shared `.section` card and `.section__dot` changed marker (QL-3a).
  * - Individual section reset button emitting `@reset`.
  */
 import { ref } from 'vue';
@@ -19,6 +19,7 @@ const props = withDefaults(
     showReset?: boolean;
     resetLabel?: string;
     disabled?: boolean;
+    changed?: boolean;
     testId?: string;
   }>(),
   {
@@ -26,6 +27,7 @@ const props = withDefaults(
     showReset: true,
     resetLabel: 'Reset',
     disabled: false,
+    changed: false,
     testId: undefined,
   },
 );
@@ -51,7 +53,7 @@ function handleReset() {
 
 <template>
   <div
-    class="collapsible-section"
+    class="section collapsible-section"
     :class="{ 'is-open': isOpen, 'is-disabled': disabled }"
     :data-testid="testId"
   >
@@ -80,7 +82,13 @@ function handleReset() {
             />
           </svg>
         </span>
-        <span class="collapsible-section__title">{{ title }}</span>
+        <span class="section__head collapsible-section__title">{{ title }}</span>
+        <span
+          v-if="changed"
+          class="section__dot"
+          :data-testid="testId ? `${testId}-changed` : undefined"
+          aria-hidden="true"
+        />
       </button>
 
       <div class="collapsible-section__actions">
@@ -110,8 +118,7 @@ function handleReset() {
 
 <style scoped>
 .collapsible-section {
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-panel);
+  overflow: hidden;
 }
 
 .collapsible-section__header {
@@ -131,13 +138,8 @@ function handleReset() {
   background: transparent;
   border: none;
   color: var(--text-heading);
-  font-family: var(--font-label);
-  font-size: 16px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   cursor: pointer;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   flex: 1;
   text-align: left;
 }
@@ -183,7 +185,7 @@ function handleReset() {
   font-family: var(--font-body);
   font-size: 13px;
   color: var(--text-muted);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 

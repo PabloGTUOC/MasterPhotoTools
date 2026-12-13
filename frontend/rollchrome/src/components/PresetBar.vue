@@ -397,7 +397,6 @@ const submitLabel = computed(() => {
   line-height: 1.2;
   box-sizing: border-box;
   font-size: 16px;
-  border-radius: var(--radius-none);
 }
 
 .preset-bar__menu-btn {
@@ -424,7 +423,7 @@ const submitLabel = computed(() => {
   padding: var(--space-1);
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
 }
 
 .preset-bar__menu-item {
@@ -481,7 +480,7 @@ const submitLabel = computed(() => {
   padding: var(--space-4);
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-lg);
 }
 
 .preset-dialog__label,

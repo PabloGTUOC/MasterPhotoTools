@@ -60,11 +60,47 @@ system and fails at runtime is worse than one the type system never offered:
 the first is discovered by a person pressing a button, the second by a compiler.
 
 A third application, Rollchrome (`frontend/rollchrome`), compiles **some**
-shared components (`JobProgress`, `PathField`, `PathListField`, `FolderPicker`)
-and `useRoots`, and **no shared views**. Its `@host/api` offers `roots`,
-`list`, `job`, `watchJob` and `cancelJob`, not `ApiClient`. So a component that
-reaches for any other `api` method breaks Rollchrome's typecheck. The editor's
-own components live in `frontend/rollchrome/src/components/`, not here.
+shared components (`JobProgress`, `PathField`, `PathListField`, `FolderPicker`,
+`SegmentedControl`) and `useRoots`, and **no shared views**. Its `@host/api`
+offers `roots`, `list`, `job`, `watchJob` and `cancelJob`, not `ApiClient`. So
+a component that reaches for any other `api` method breaks Rollchrome's
+typecheck. The editor's own components live in
+`frontend/rollchrome/src/components/`, not here.
+
+## Shape rules and shared primitives (QL-3a)
+
+Both PhotoTools and Rollchrome share the rounded terminal shape defined in
+`styles/tokens.css` and `styles/components.css`:
+
+- **Radius scale only** — never a raw pixel radius. `--radius-none` (`0`) stays
+  on the picture itself (photographs, previews, plots, crop/mask overlays,
+  filmstrip images). Controls and fields take `--radius-sm` (`6px`), cards and
+  sections take `--radius-md` (`10px`), floating panels/modals/drawers take
+  `--radius-lg` (`14px`), and primary/secondary/danger actions, badges, slider
+  tracks and segmented controls take `--radius-pill` (`999px`). Circles use
+  `50%`.
+- **One shadow, floating panels only** — depth remains border and luminance
+  except `.panel--floating`, which uses `--glass`, `--glass-blur`,
+  `--glass-edge`, and `box-shadow: var(--lift), var(--glass-highlight)` so glass
+  separates over a dark photograph. No other selector may use `--lift`.
+- **No raw hex in `.vue` `<style>` blocks** — every colour comes from
+  `styles/tokens.css`.
+- **`npm --prefix frontend/shared run check:shape`** scans all four front ends
+  and enforces these three rules.
+
+Shared shape primitives added in QL-3a:
+
+- **`.panel--floating`** (`components.css`) — frosted glass container with
+  `--radius-lg` and `--lift`.
+- **`.section` / `.section__head` / `.section__dot`** (`components.css`) —
+  rounded card (`--radius-md`, `--bg-panel`, hairline edge) with small uppercase
+  Share Tech Mono heading (`11px`, `2px` tracking) and a `6px` amber changed
+  dot.
+- **`SegmentedControl.vue`** (`components/`) — transport-free pill switch
+  (`options`, `modelValue`, `label`, optional `role: 'radio' | 'tabs'`,
+  optional `size: 'md' | 'sm'`). Supports roving `tabindex` and arrow-key
+  navigation. `size="md"` meets the 40 px web touch-target rule; `size="sm"`
+  (32 px) is for Rollchrome's desktop-only chrome.
 
 ## What stays in the applications
 

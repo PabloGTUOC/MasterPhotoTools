@@ -172,7 +172,7 @@ function onKeyDown(e: KeyboardEvent) {
   overflow-x: auto;
   overflow-y: hidden;
   outline: none;
-  border-radius: 2px;
+  border-radius: var(--radius-md);
 }
 
 .filmstrip:focus-visible {
@@ -190,7 +190,7 @@ function onKeyDown(e: KeyboardEvent) {
   border: var(--border-hair);
   background: var(--bg);
   cursor: pointer;
-  border-radius: 2px;
+  border-radius: var(--radius-md);
   user-select: none;
 }
 
@@ -212,12 +212,14 @@ function onKeyDown(e: KeyboardEvent) {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  border-radius: var(--radius-none);
 }
 
 .thumb-img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  border-radius: var(--radius-none);
 }
 
 .thumb-error {

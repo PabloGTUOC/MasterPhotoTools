@@ -449,7 +449,7 @@ function confirm() {
   border-left: 3px solid var(--accent);
   padding: 8px 12px;
   background: var(--bg-panel);
-  border-radius: 0 8px 8px 0;
+  border-radius: var(--radius-sm);
   font-size: 14px;
 }
 code { font-family: var(--font-body); word-break: break-all; }

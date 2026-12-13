@@ -2,6 +2,11 @@
  *
  * Components reference tokens and never a raw hex (design system §9.1).
  *
+ * Shape (QL-3a): radii come strictly from the `--radius-*` scale, with `0`
+ * kept for the picture itself (photographs, previews, plots, overlays).
+ * Depth remains border and luminance everywhere except floating glass panels,
+ * which take `--lift` so glass separates cleanly over a dark photograph.
+ *
  * **Dark is canonical.** These are the dark values, on `:root` unconditionally,
  * so a machine with no preference set still gets the intended interface. Light
  * is an opt-in inversion under `[data-theme="light"]` and is never the default.
@@ -38,6 +43,9 @@
   --channel-red: #ff4d4d;
   --channel-green: #3ddc84;
   --channel-blue: #4d8dff;
+  /* Photographic slider tracks (QL-3a): show what they adjust, invariant in light mode. */
+  --track-temperature: linear-gradient(90deg, #4d8dff, #c8c8e8, #ffb347);
+  --track-tint: linear-gradient(90deg, #3ddc84, #c8c8e8, #ff4dd2);
   --clip-highlight: var(--channel-red);
   --clip-shadow: var(--channel-blue);
   /* Where a mask acts while it is being shaped (ED-20), drawn at half strength. */
@@ -51,6 +59,7 @@
 
   --accent: var(--phosphor);
   --accent-warm: var(--amber);
+  --changed: var(--amber);
   --danger: var(--neon-red);
   --focus-ring: var(--phosphor);
 
@@ -75,11 +84,23 @@
   --space-8: 64px;
   --space-9: 96px;
 
-  /* --- radius (§3.2) — brutalist. Above 2px is prohibited (§10). ------- */
+  /* --- radius (§3.2) — rounded scale (QL-3a). Only the picture stays 0. - */
   --radius-none: 0px;
-  --radius-pill: 2px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
 
-  /* --- borders (§3.3). Depth is border and luminance, never a shadow. -- */
+  /* --- glass & lift (QL-3a) -------------------------------------------- */
+  --glass: rgba(17, 17, 24, 0.72);
+  --glass-blur: blur(20px) saturate(140%);
+  --glass-edge: 1px solid rgba(200, 200, 232, 0.10);
+  --glass-highlight: inset 0 1px 0 rgba(240, 240, 255, 0.06);
+  /* Floating panels only (the owner, 2026-12-02): glass over a dark
+   * photograph does not separate by its edge alone. */
+  --lift: 0 12px 40px rgba(0, 0, 0, 0.45);
+
+  /* --- borders (§3.3). Depth is border and luminance; --lift is for floating panels only. */
   --border-hair: 1px solid var(--grid);
   --border-active: 2px solid var(--phosphor);
   --border-dash: 1px dashed var(--phosphor);
@@ -129,6 +150,10 @@
   --glow-phosphor: 0 0 6px rgba(0, 179, 104, 0.3);
   --glow-amber: 0 0 6px rgba(255, 179, 71, 0.3);
   --glow-red: 0 0 6px rgba(255, 45, 85, 0.3);
+
+  --glass: rgba(218, 218, 232, 0.78);
+  --glass-edge: 1px solid rgba(26, 26, 38, 0.12);
+  --lift: 0 12px 40px rgba(10, 10, 15, 0.18);
 
   color-scheme: light;
 }

@@ -147,7 +147,7 @@ const {
   min-height: 40px;
   font-size: 13px;
   font-weight: 600;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .geometry-crop-btn.active {
@@ -174,7 +174,7 @@ const {
   border: var(--border-hair);
   color: var(--text-heading);
   padding: 0 var(--space-2);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   font-size: 16px;
   outline: none;
 }
@@ -193,7 +193,7 @@ const {
   min-height: 40px;
   padding: var(--space-2);
   font-size: 13px;
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .geometry-btn.active {

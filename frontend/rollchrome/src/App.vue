@@ -6,14 +6,15 @@
  * non-destructive editing and batch grading, calling `rollchrome-core` and
  * `phototools-core` on this Mac. No server probe and no sync.
  */
-import { onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, onMounted, onUnmounted, provide, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import SegmentedControl, { type SegmentedOption } from '@ui/components/SegmentedControl.vue';
 import { STATUS_STRIP, type StatusStripState } from './statusStrip';
 
-const links = [
-  { to: '/', label: 'Develop', abbr: 'DEV', step: '01' },
-  { to: '/edit', label: 'Edit', abbr: 'EDT', step: '02' },
-  { to: '/batch', label: 'Batch', abbr: 'BAT', step: '03' },
+const screens: SegmentedOption[] = [
+  { value: '/', label: 'Develop' },
+  { value: '/edit', label: 'Edit' },
+  { value: '/batch', label: 'Batch' },
 ];
 
 const statusStrip = reactive<StatusStripState>({
@@ -24,6 +25,19 @@ const statusStrip = reactive<StatusStripState>({
 provide(STATUS_STRIP, statusStrip);
 
 const route = useRoute();
+const router = useRouter();
+
+const activeScreen = computed(() => {
+  if (route.path === '/edit' || route.path === '/batch') return route.path;
+  return '/';
+});
+
+function onSelectScreen(path: string) {
+  if (path !== route.path) {
+    void router.push(path);
+  }
+}
+
 watch(
   () => route.path,
   () => {
@@ -59,27 +73,23 @@ onUnmounted(() => {
 
 <template>
   <div class="shell crt-boot">
-    <aside class="sidebar">
+    <header class="topbar">
       <div class="brand" title="Rollchrome">
-        <span class="brand__name">RC</span>
+        <span class="brand__name">ROLLCHROME</span>
       </div>
 
-      <nav>
-        <RouterLink
-          v-for="link in links"
-          :key="link.to"
-          :to="link.to"
-          class="nav-item"
-          :aria-label="link.label"
-          :title="link.label"
-        >
-          <span class="nav-item__step">{{ link.step }}</span>
-          <span class="nav-item__label">{{ link.abbr }}</span>
-        </RouterLink>
+      <nav class="topbar__nav" aria-label="Screens">
+        <SegmentedControl
+          :model-value="activeScreen"
+          :options="screens"
+          label="Screens"
+          size="sm"
+          @update:model-value="onSelectScreen"
+        />
       </nav>
 
-      <div class="spacer"></div>
-    </aside>
+      <div class="topbar__spacer" aria-hidden="true"></div>
+    </header>
 
     <div class="main">
       <main class="content">
@@ -121,30 +131,31 @@ onUnmounted(() => {
 <style scoped>
 .shell {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
   overflow: hidden;
 }
 
-/* --- sidebar (§6.4): the roll list pattern, applied to tools ------------- */
+/* --- top bar (QL-3a): brand left, pill screen switch centred ------------- */
 
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  width: 56px;
-  box-sizing: border-box;
-  padding: var(--space-2) 0;
-  border-right: var(--border-hair);
+.topbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--nav-h);
+  padding: var(--space-1) var(--space-4);
+  border-bottom: var(--border-hair);
   background: var(--bg-elevated);
+  box-sizing: border-box;
 }
 
 .brand {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: var(--space-2) 0 var(--space-4);
   user-select: none;
 }
+
 .brand__name {
   font-family: var(--font-ui);
   font-weight: 500;
@@ -153,67 +164,13 @@ onUnmounted(() => {
   color: var(--text-heading);
 }
 
-nav {
+.topbar__nav {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.nav-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   justify-content: center;
-  width: 100%;
-  min-height: 56px;
-  box-sizing: border-box;
-  padding: var(--space-1) 0;
-  text-decoration: none;
-  color: var(--text-muted);
-  /* The active marker is a left border, so the tab never moves as it
-     activates — a shifting nav is the fastest way to feel cheap. */
-  border-left: 2px solid transparent;
-  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
-}
-.nav-item:hover {
-  color: var(--text);
-  background: var(--bg-panel);
 }
 
-.nav-item__step {
-  font-family: var(--font-display);
-  font-size: 20px;
-  line-height: 1.1;
-  color: inherit;
-  text-shadow: none;
-}
-
-.nav-item__label {
-  font-family: var(--font-label);
-  font-size: 11px;
-  line-height: 1.1;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: inherit;
-  text-shadow: none;
-}
-
-.nav-item.router-link-exact-active {
-  color: var(--accent);
-  border-left-color: var(--accent);
-  background: var(--bg-panel);
-}
-.nav-item.router-link-exact-active .nav-item__step {
-  color: var(--accent);
-  text-shadow: var(--glow-phosphor);
-}
-.nav-item.router-link-exact-active .nav-item__label {
-  color: var(--accent);
-  text-shadow: none;
-}
-
-.spacer {
-  flex: 1;
+.topbar__spacer {
+  min-width: 0;
 }
 
 /* --- main column --------------------------------------------------------- */
@@ -221,8 +178,8 @@ nav {
 .main {
   position: relative;
   display: grid;
-  grid-template-rows: 1fr auto;
-  height: 100vh;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
   min-width: 0;
 }
 

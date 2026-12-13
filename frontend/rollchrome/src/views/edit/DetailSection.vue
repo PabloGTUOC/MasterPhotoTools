@@ -170,7 +170,7 @@ const {
   letter-spacing: 0.05em;
   color: var(--text-muted);
   border: 1px solid var(--border);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
   cursor: pointer;
   display: flex;
@@ -187,7 +187,7 @@ const {
 
 .hot-pixels-toggle-btn.active {
   background: var(--accent);
-  color: #000;
+  color: var(--void);
   border-color: var(--accent);
 }
 </style>

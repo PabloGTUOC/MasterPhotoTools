@@ -1099,7 +1099,7 @@ onBeforeUnmount(() => {
   color: var(--text-muted);
   background: var(--bg-elevated);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
 }
 
 .source-toggle__btn.active {
@@ -1131,7 +1131,7 @@ onBeforeUnmount(() => {
   gap: var(--space-1);
   padding: var(--space-3);
   border: 1px solid var(--accent-warm);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   background: var(--bg-elevated);
   color: var(--accent-warm);
   font-family: var(--font-body);
@@ -1147,7 +1147,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: var(--space-3);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   background: var(--bg-panel);
   padding: var(--space-4);
 }
@@ -1172,7 +1172,7 @@ onBeforeUnmount(() => {
   gap: var(--space-1);
   padding: var(--space-3);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-md);
   background: var(--bg-elevated);
 }
 
@@ -1246,6 +1246,7 @@ onBeforeUnmount(() => {
   gap: var(--space-1);
   flex: 0 0 200px;
   border: var(--border-hair);
+  border-radius: var(--radius-md);
   background: var(--bg-elevated);
   padding: var(--space-2);
 }

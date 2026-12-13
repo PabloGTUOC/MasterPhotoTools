@@ -29,6 +29,7 @@ const props = withDefaults(
     tag?: string;
     markerValue?: number;
     title?: string;
+    track?: 'fill' | 'temperature' | 'tint';
   }>(),
   {
     modelValue: 0,
@@ -40,8 +41,18 @@ const props = withDefaults(
     tag: undefined,
     markerValue: undefined,
     title: undefined,
+    track: 'fill',
   },
 );
+
+const progressPct = computed(() => {
+  if (props.max <= props.min) return '0%';
+  const clamped = Math.min(props.max, Math.max(props.min, props.modelValue));
+  const pct = ((clamped - props.min) / (props.max - props.min)) * 100;
+  return `${pct.toFixed(2)}%`;
+});
+
+const isChanged = computed(() => Math.abs(props.modelValue - props.defaultValue) > 1e-6);
 
 const markerLeft = computed(() => {
   if (props.markerValue == null || props.max <= props.min) return null;
@@ -135,6 +146,8 @@ function resetToDefault() {
         <input
           type="range"
           class="adjustment-slider__range"
+          :class="`adjustment-slider__range--${props.track}`"
+          :style="{ '--slider-progress': progressPct }"
           :value="props.modelValue"
           :min="props.min"
           :max="props.max"
@@ -151,6 +164,7 @@ function resetToDefault() {
       <input
         type="number"
         class="adjustment-slider__number"
+        :class="{ 'is-changed': isChanged }"
         :value="formattedValue"
         :min="props.min"
         :max="props.max"
@@ -200,7 +214,7 @@ function resetToDefault() {
   margin-left: auto;
   padding: 1px var(--space-1);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   font-family: var(--font-label);
   font-size: 11px;
   letter-spacing: 0.08em;
@@ -235,22 +249,102 @@ function resetToDefault() {
   height: 10px;
   transform: translate(-50%, -50%);
   background: var(--text-muted);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-pill);
   pointer-events: none;
   z-index: 0;
 }
 
 .adjustment-slider__range {
+  --slider-track-size: 4px;
+  --slider-thumb-size: 16px;
   position: relative;
   z-index: 1;
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
   height: 44px;
   min-height: 44px;
-  accent-color: var(--accent);
   background: transparent;
+  border: 0;
+  border-radius: 0;
   cursor: pointer;
   margin: 0;
   padding: 0;
+}
+
+/* WebKit/Blink track and thumb (separate rules from Firefox so neither drops the other). */
+.adjustment-slider__range::-webkit-slider-runnable-track {
+  height: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--slider-progress, 0%),
+    var(--border) var(--slider-progress, 0%),
+    var(--border) 100%
+  );
+}
+
+.adjustment-slider__range--temperature::-webkit-slider-runnable-track {
+  background: var(--track-temperature);
+}
+
+.adjustment-slider__range--tint::-webkit-slider-runnable-track {
+  background: var(--track-tint);
+}
+
+.adjustment-slider__range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--slider-thumb-size);
+  height: var(--slider-thumb-size);
+  margin-top: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--white);
+  box-sizing: border-box;
+}
+
+/* Firefox track, fill and thumb. */
+.adjustment-slider__range::-moz-range-track {
+  height: var(--slider-track-size);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+
+.adjustment-slider__range::-moz-range-progress {
+  height: var(--slider-track-size);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.adjustment-slider__range--temperature::-moz-range-track {
+  background: var(--track-temperature);
+}
+
+.adjustment-slider__range--tint::-moz-range-track {
+  background: var(--track-tint);
+}
+
+.adjustment-slider__range--temperature::-moz-range-progress,
+.adjustment-slider__range--tint::-moz-range-progress {
+  background: transparent;
+}
+
+.adjustment-slider__range::-moz-range-thumb {
+  width: var(--slider-thumb-size);
+  height: var(--slider-thumb-size);
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+  background: var(--white);
+  box-sizing: border-box;
+}
+
+.adjustment-slider__range:focus-visible {
+  outline: 1px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .adjustment-slider__number {
@@ -262,10 +356,16 @@ function resetToDefault() {
   font-variant-numeric: tabular-nums;
   padding: var(--space-2) var(--space-2);
   border: var(--border-hair);
-  border-radius: var(--radius-none);
+  border-radius: var(--radius-sm);
   background: var(--bg-panel);
   color: var(--text);
   text-align: right;
   -moz-appearance: textfield;
+}
+
+.adjustment-slider__number.is-changed {
+  color: var(--changed);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 </style>

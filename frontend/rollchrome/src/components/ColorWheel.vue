@@ -399,6 +399,7 @@ function onLuminanceChange(v: number) {
   align-items: center;
   gap: var(--space-2);
   width: 100%;
+  border-radius: var(--radius-md);
 }
 
 .color-wheel--disabled {

@@ -144,6 +144,7 @@ Front ends:
 
 ```sh
 npm --prefix frontend/shared run build     # the shared client, consumed as compiled output
+npm --prefix frontend/shared run check:shape  # QL-3a: radii from the scale, one shadow, no raw hex in a .vue
 
 npm --prefix frontend/web run typecheck
 npm --prefix frontend/web run build
@@ -276,8 +277,14 @@ The rules that matter:
 
 - **Dark is canonical**, on bare `:root` rather than behind a preference query. Light is opt-in
   under `[data-theme="light"]` and is never the default.
-- **Border-radius above 2px is prohibited.** Depth comes from borders and luminance; there are no
-  drop shadows, and the only "shadow" is a phosphor or amber glow.
+- **Corners are rounded, from the scale only** (QL-3a, the owner's choice of Qlick Lab's shape on
+  2026-12-02): `--radius-sm` 6px for controls, `--radius-md` 10px for cards and panels, `--radius-lg`
+  14px for floating panels, `--radius-pill` for action buttons, switches and slider tracks. **The
+  picture stays square** (`--radius-none`): photographs, previews, plots, overlays. `check:shape`
+  fails any other radius.
+- **One drop shadow, `--lift`, and only in `.panel--floating`**: glass over a dark photograph does not
+  separate by its edge alone. Everything else takes its depth from borders and luminance, and the only
+  other "shadow" is a glow or a focus ring.
 - **Fonts are self-hosted, not linked.** A CDN stylesheet falls back to system monospace whenever
   the machine is offline — which for the desktop application is exactly when somebody is travelling
   with a card reader (MV-7.3 expects it to work with the server off).

@@ -292,6 +292,11 @@ The rules that matter:
   status only; at chip size it smears the glyph that carries the meaning.
 - **Form controls stay at 16px**, the one deliberate departure from the type scale: iOS zooms the
   viewport when a focused field is smaller, and `check:layout` asserts every control clears 40px.
+- **Compact controls in Rollchrome's editing panels** (the owner, 2026-12-14, UI-17): Rollchrome is
+  desktop-only and used with a mouse, so inside Edit's adjustment panel and Develop's inspector the minimum
+  control size is **32px** and sliders are one 32px row (label · track · value) at 13px mono. The 16px and 40px
+  rules above are for iOS and stay everywhere else: Rollchrome's top bar, canvas toolbar and footer actions, and
+  all of PhotoTools.
 - Scanlines are **one** `body::after` for the whole application, never duplicated per component.
 
 ## Conventions that are load-bearing

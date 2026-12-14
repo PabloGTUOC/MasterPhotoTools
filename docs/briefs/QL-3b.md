@@ -483,3 +483,42 @@ No other check script was modified.
 ## Review
 
 *Written by the architect.*
+
+### Review 1 — 2026-12-14 · **Changes requested**
+
+**What was checked.** Every gate re-run on `f2279b0`, each command's own exit code from a per-command log: shared
+build, `check:shape` (0 violations), the three front ends' typecheck, build and `check:transport` (25 / 27 / 41),
+`check:layout`, `check:ingest`, and every Rollchrome browser check: `check:develop` **49**, `check:shell` 147,
+`check:strip` 72, `edit-layout` 61, `batch-layout` 64, `edit-folder` 42, `edit`, `bulk-lut`, `viewing` 18, `colour`
+11, `history` 16, `versions` 14, `detail` 13, `export` 11, `point` 11, `masks` 13, `local-detail` 8, `object` 15,
+`people` 7; `cargo build --workspace`. All exit 0, every count as reported.
+
+The `check-develop.mjs` diff: the inserted tab clicks are the only edits to existing steps, apart from step 37's
+locator, whose five-slider order assertion is intact (deviation 2, accepted). The 40 px tab height (deviation 1) is
+accepted: step 9's rule predates this step. `SegmentedControl` gained only `idPrefix`. No lockfile, no Rust, no new
+dependency. The four screenshots were looked at.
+
+**Changes requested.**
+
+1. **The photograph no longer fills the stage.** In `develop-look.png` and `develop-light-changed.png` the preview is a
+   small square in the middle of an empty stage; in QL-3a's `develop-1440.png` the same harness image filled it.
+   Cause: to put crop marks on the image, `.preview-img` went from `width: 100%; height: 100%; object-fit: contain`
+   to `width: auto; height: auto; max-width/max-height: 100%`, so an image smaller than the stage is shown at its
+   natural size and never scaled up. Real previews smaller than the stage (a large window, a Retina display) would
+   do the same. DV-17's rule is that the preview uses the window.
+   Fix it so the image is **scaled to fit the stage, up or down, keeping its aspect ratio, with the crop marks on
+   the image's corners**. One way: on the image's `load`, put `naturalWidth / naturalHeight` in a CSS variable and
+   give `.preview-frame` `aspect-ratio: var(--preview-ar)`, `height: 100%`, `max-width: 100%` (or the width-bound
+   equivalent), with the image at `width: 100%; height: 100%`. Any approach that meets the assertion below is fine.
+   **Add an assertion to `check-develop.mjs`** (a new numbered step, after 49): at 1440×900 and 1920×1080, the
+   `preview-image` element's bounding box touches the preview display's box on two opposite sides (within 2 px)
+   and lies inside it on the other two; and each crop mark's outer corner is within 2 px of the image's matching
+   corner. This is the assertion step 32 should have had: it measures the image, not its container.
+2. **Step 48's `.content` reading is empty in this harness.** `document.querySelector('.content')?.scrollTop ?? 0`
+   reads 0 when there is no `.content`, and the Develop harness has none, so that half of the assertion cannot
+   fail. Remove the `?? 0` fallback and measure what the harness has: `document.scrollingElement.scrollTop` must be
+   0 and `scrollHeight <= innerHeight + 1`. Add a one-line comment that the shell's `.content` is measured by
+   `check:strip`.
+
+After the changes: `check:develop` (50), `check:strip` 72, `check:viewing` 18, `check:shell` 147, `check:shape`,
+Rollchrome typecheck and build, with exit codes; re-take the four screenshots. Add **Report 2** under this review.

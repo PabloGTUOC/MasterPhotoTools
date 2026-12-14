@@ -1,6 +1,6 @@
 # `QL-3c` · Develop: the histogram, the EXIF line, and the film card's speed, print and credit
 
-> **Status:** briefed
+> **Status:** **approved**
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-3` · **Branch:** `ql-3c`, cut from `main` after this brief
 
 One file per piece of work, three sections, filled in turn: the architect briefs, the implementer
@@ -393,3 +393,42 @@ Screenshot: `frontend/rollchrome/layout-proof/ql3c/develop-ql3c-look.png`.
 ## Review
 
 *Written by the architect.*
+
+**Approved** (2026-12-14), after one correction mid-way: the brief named a new `media/develop/frame.rs`, which
+already held DV-12/13's camera frame; the encoder now lives in `preview_frame.rs` and `frame.rs` is unchanged
+from `main`. The mistake was the brief's, not the implementation's.
+
+Gates re-run by the architect on `a1f673c`, each with its own exit code, all 0:
+
+- `cargo fmt --check`, both `clippy` runs, `cargo build --workspace`.
+- `cargo test --workspace` **1283 passed, 6 ignored** (1271 + 12; the new ignored test is the release timing test).
+  `rollchrome-core` 569 / 1 ignored (559 + 10), `--features apple-raw` 580 (570 + 10), `--features film,film-ql`
+  607 / 4 ignored (596 + 11), `rollchrome-desktop` 32 (31 + 1), `rollchrome-cli` 8.
+- Timing: `encode_develop_frame` on a 2048×1365 JPEG **9.67 ms** in release (agy measured 15.65 ms while the app
+  build was running); budget 25 ms.
+- `check:shape` 0 violations; typecheck, build, `check:transport` (42 files).
+- `check:develop` **56** (50 + 6). The diff of `check-develop.mjs` removes nothing but the final count line; no
+  existing step was changed. `check:shell` 147, `check:strip` 72, `check:edit-layout` 61, `check:batch-layout` 64,
+  `check:edit-folder` 42, `check:viewing` 18, `check:colour` 11, `check:history` 16, `check:versions` 14,
+  `check:detail` 13, `check:export` 11, `check:point` 11, `check:masks` 13, `check:local-detail` 8, `check:object`
+  15, `check:people` 7, `check:edit` and `check:bulk-lut` pass.
+
+Read in the diff:
+
+- The 53 `iso` values were compared with the brief's table by script: all match, including the four `None`s and
+  the pushed Portra 800s with their comment.
+- `print_name_for` goes through the existing `print_for` with the film profile's `target_print`, from the stock's
+  own engine's profiles; tests pin Portra 400, Double-X (`kodak_2302`) and HP5 (`ilford_mgrc_deluxe_grade2`), and
+  14 slides / 39 prints. A missing profile panics under test and logs at runtime (G10).
+- Only print names are cached; the film profiles are re-parsed on each `film_look_list` call. Measured: about
+  20 ms in release, once when Develop opens. Not worth a change.
+- `shot.rs` reads through `rawler` as `lens_info` does (G3); the caption rules match the brief and are tested.
+- Both preview paths in `preview_develop_impl` frame their bytes; the image and its histogram are set from the same
+  response under Develop's existing sequence check, so they cannot come from different frames.
+- `Histogram.vue`: only the `storageKey` prop (props moved above the functions that read them); Edit keeps its key.
+- No new dependency, no lockfile change, no scope beyond the brief (the decoder is exposed on the harness's
+  `window.__DEVELOP_STUB__` only, so the check can call it).
+
+Not verified: `shot_info` on a real camera RAW file (no fixture in the repository); the owner sees it on the Mac
+Studio. The caption's font size is a raw `12px`, as the film card's existing lines are (`13px`); the design
+language has no small-caption token yet.

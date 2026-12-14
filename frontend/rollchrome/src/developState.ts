@@ -49,5 +49,6 @@ export const moduleFormat = ref<OutputFormat>({ kind: 'jpeg', quality: 95 });
 /** Output folder, long edge and JPEG + TIFF (DV-7). */
 export const moduleOutput = ref<DevelopOutput>({ also_tiff: false, long_edge: null, folder: null });
 export const moduleScope = ref<'all' | 'selected'>('all');
+export const moduleInspectorTab = ref<'look' | 'light' | 'output'>('look');
 export const moduleJobId = ref<string | null>(null);
 export const moduleIsDeveloping = ref(false);

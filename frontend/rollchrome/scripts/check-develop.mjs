@@ -224,6 +224,7 @@ try {
   await page.locator('.thumbnail-card[data-filename="DSCF0001.RAF"]').click();
   await page.waitForTimeout(100);
 
+  await page.getByRole('tab', { name: 'Light' }).click();
   const exposureInput = page.locator('[data-testid="exposure-slider-number"]');
   await exposureInput.fill('1.5');
   await exposureInput.dispatchEvent('change');
@@ -312,6 +313,7 @@ try {
 
   // 6a. Change look
   console.log('  Testing lock on look change...');
+  await page.getByRole('tab', { name: 'Look' }).click();
   await page.selectOption('[data-testid="look-select"]', 'builtin:fujifilm-provia');
   await page.waitForTimeout(100);
 
@@ -334,6 +336,7 @@ try {
 
   // 6b. Change exposure
   console.log('  Testing lock on exposure change...');
+  await page.getByRole('tab', { name: 'Light' }).click();
   await exposureInput.fill('-1.0');
   await exposureInput.dispatchEvent('change');
   await page.waitForTimeout(100);
@@ -354,6 +357,7 @@ try {
 
   // 6c. Change format
   console.log('  Testing lock on format change...');
+  await page.getByRole('tab', { name: 'Output' }).click();
   const tiffRadio = page.locator('[data-testid="format-tiff"]');
   await tiffRadio.click();
   await page.waitForTimeout(100);
@@ -512,6 +516,7 @@ try {
   });
 
   // Photo 3 is selected; burst of 10 exposure changes
+  await page.getByRole('tab', { name: 'Light' }).click();
   for (let i = 1; i <= 10; i++) {
     const val = (i * 0.2).toFixed(1);
     await exposureInput.fill(val);
@@ -740,6 +745,7 @@ try {
   // 16. Film groups (Colour negative, Slide, Motion picture, Black and white), existing groups unchanged (QL-1b)
   // -------------------------------------------------------------------------
   console.log('16. Checking look picker film groups and existing groups...');
+  await page.getByRole('tab', { name: 'Look' }).click();
   const optgroupLabels = await lookSelect.locator('optgroup').evaluateAll((els) =>
     els.map((el) => el.getAttribute('label')),
   );
@@ -914,8 +920,10 @@ try {
 
   // Select photo 2 and set Neutral (Rollchrome) so Rollchrome's NR default (25) is active
   await page.locator('.thumbnail-card[data-filename="DSCF0002.RAF"]').click();
+  await page.getByRole('tab', { name: 'Look' }).click();
   await page.selectOption('[data-testid="look-select"]', 'neutral-rollchrome');
   await page.waitForTimeout(100);
+  await page.getByRole('tab', { name: 'Light' }).click();
 
   if (!(await noiseSlider.isVisible())) {
     failures.push('Noise reduction slider must be visible');
@@ -926,15 +934,19 @@ try {
   }
 
   // Camera look
+  await page.getByRole('tab', { name: 'Look' }).click();
   await page.selectOption('[data-testid="look-select"]', 'builtin:fujifilm-classic-chrome');
   await page.waitForTimeout(100);
+  await page.getByRole('tab', { name: 'Light' }).click();
   if (!(await noiseSlider.isVisible())) {
     failures.push('Noise reduction slider must be visible for a camera look');
   }
 
   // Film look
+  await page.getByRole('tab', { name: 'Look' }).click();
   await page.selectOption('[data-testid="look-select"]', 'film:kodak_portra_160');
   await page.waitForTimeout(100);
+  await page.getByRole('tab', { name: 'Light' }).click();
   if (!(await noiseSlider.isVisible())) {
     failures.push('Noise reduction slider must be visible for a film look');
   }
@@ -1008,6 +1020,7 @@ try {
   // 23. "None (neutral)" is developed as neutral; "Skip" leaves the photograph out (DV-7)
   // -------------------------------------------------------------------------
   console.log('23. Checking None (neutral) is sent as neutral and Skip as null...');
+  await page.getByRole('tab', { name: 'Look' }).click();
   const lookSelect23 = page.locator('[data-testid="look-select"]');
   await page.locator('.thumbnail-card[data-filename="DSCF0001.RAF"]').click();
   await page.waitForTimeout(100);
@@ -1051,6 +1064,7 @@ try {
   // 24. Output settings lock Run and reach the dry run (DV-7)
   // -------------------------------------------------------------------------
   console.log('24. Checking JPEG + TIFF, long edge and output folder lock Run and reach the dry run...');
+  await page.getByRole('tab', { name: 'Output' }).click();
   const outputSteps24 = [
     ['JPEG + TIFF', async () => page.locator('[data-testid="format-both"]').check()],
     ['long edge', async () => page.locator('[data-testid="long-edge-input"]').fill('2048')],
@@ -1131,6 +1145,7 @@ try {
   // -------------------------------------------------------------------------
   console.log('27. Checking Save as LUT shows only for a film look, ticked for tungsten...');
   await page.waitForTimeout(700); // let the stub's job from check 26 finish
+  await page.getByRole('tab', { name: 'Look' }).click();
   const lookSelect27 = page.locator('[data-testid="look-select"]');
   const saveLut = page.locator('[data-testid="save-lut"]');
   const lutNeutral = page.locator('[data-testid="lut-neutral"]');
@@ -1188,6 +1203,7 @@ try {
   // 30. Lens correction (DV-9)
   // -------------------------------------------------------------------------
   console.log('30. Checking lens correction defaults on, reaches dry run and preview, and locks Run...');
+  await page.getByRole('tab', { name: 'Light' }).click();
   const lensBox = page.locator('[data-testid="lens-correction"]');
   await page.locator('.thumbnail-card[data-filename="DSCF0004.RAF"]').click();
   await page.waitForTimeout(150);
@@ -1228,8 +1244,10 @@ try {
   console.log('31. Checking capture sharpening defaults to 50, reaches the dry run, and locks Run...');
   const sharpenNumber = page.locator('[data-testid="sharpen-slider-number"]');
   await page.locator('.thumbnail-card[data-filename="DSCF0005.RAF"]').click();
+  await page.getByRole('tab', { name: 'Look' }).click();
   await page.selectOption('[data-testid="look-select"]', 'neutral-rollchrome');
   await page.waitForTimeout(150);
+  await page.getByRole('tab', { name: 'Light' }).click();
   const shown31 = await sharpenNumber.inputValue().catch(() => null);
   if (Number(shown31) !== 50) {
     failures.push(`Capture sharpening must show 50 for a new photograph, got "${shown31}"`);
@@ -1523,6 +1541,7 @@ try {
     failures.push(`Apple neutral must be selected by default, got ${JSON.stringify(initialLookVal35)}`);
   }
 
+  await page.getByRole('tab', { name: 'Light' }).click();
   const nrTag35 = await page.locator('[data-testid="noise-slider-tag"]').textContent();
   const sharpTag35 = await page.locator('[data-testid="sharpen-slider-tag"]').textContent();
   if (nrTag35?.trim() !== 'Apple' || sharpTag35?.trim() !== 'Apple') {
@@ -1588,8 +1607,10 @@ try {
   }
 
   // Switch to Neutral (Rollchrome) -> tags disappear, Rollchrome defaults (25, 50) appear
+  await page.getByRole('tab', { name: 'Look' }).click();
   await page.locator('[data-testid="look-select"]').selectOption('neutral-rollchrome');
   await page.waitForTimeout(200);
+  await page.getByRole('tab', { name: 'Light' }).click();
   if (
     (await page.locator('[data-testid="noise-slider-tag"]').count()) !== 0 ||
     (await page.locator('[data-testid="sharpen-slider-tag"]').count()) !== 0
@@ -1635,7 +1656,7 @@ try {
   // 37. Light group order, initial as-shot temperature, and track marker (QL-2)
   // -------------------------------------------------------------------------
   console.log('37. Checking Light group order, initial as-shot temperature, and track marker...');
-  const lightGroup = page.locator('[data-testid="light-group"]');
+  const lightGroup = page.locator('#develop-tab-light-panel');
   if (!(await lightGroup.isVisible())) {
     failures.push('Light group must be visible');
   } else {
@@ -1648,7 +1669,7 @@ try {
       );
     // Input elements have data-testid="<id>-slider"; check their exact order
     const inputOrder = await lightGroup
-      .locator('input[type="range"]')
+      .locator('[data-testid="section-white-balance"] input[type="range"], [data-testid="section-tone"] input[type="range"]')
       .evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
     const expectedOrder = [
       'temperature-slider-slider',
@@ -1748,11 +1769,15 @@ try {
   console.log('41. Checking Apple neutral limits Highlights to -100..0 and clamps positive values...');
   await page.locator('.thumbnail-card[data-filename="DSCF0001.RAF"]').click();
   await page.waitForTimeout(100);
+  await page.getByRole('tab', { name: 'Look' }).click();
   await page.locator('[data-testid="look-select"]').selectOption('neutral-rollchrome');
   await page.waitForTimeout(100);
+  await page.getByRole('tab', { name: 'Light' }).click();
   await setSlider('highlights-slider', 50);
+  await page.getByRole('tab', { name: 'Look' }).click();
   await page.locator('[data-testid="look-select"]').selectOption('');
   await page.waitForTimeout(150);
+  await page.getByRole('tab', { name: 'Light' }).click();
 
   const appleHlMax = await page.locator('[data-testid="highlights-slider-slider"]').getAttribute('max');
   const appleHlTitle = await page.locator('[data-testid="highlights-slider-slider"]').getAttribute('title');
@@ -1771,6 +1796,7 @@ try {
   // 42. 85B daylight filter checkbox absent on Portra 400, present on Vision3 500T (QL-1c)
   // -------------------------------------------------------------------------
   console.log('42. Checking 85B filter checkbox visibility on Portra 400 vs Vision3 500T...');
+  await page.getByRole('tab', { name: 'Look' }).click();
   const daylightFilter = page.locator('[data-testid="daylight-filter"]');
   await page.locator('.thumbnail-card[data-filename="DSCF0001.RAF"]').click();
   await page.waitForTimeout(100);
@@ -1823,6 +1849,210 @@ try {
   if (!dfIndeterminate || !dfMixedVisible) {
     failures.push(`Mixed 85B filter selection must show indeterminate and mixed indicator (indeterminate=${dfIndeterminate}, mixedVisible=${dfMixedVisible})`);
   }
+
+  // -------------------------------------------------------------------------
+  // 45. Inspector tab list, aria-selected, ArrowRight, and panel visibility (QL-3b)
+  // -------------------------------------------------------------------------
+  console.log('45. Checking inspector tab list, aria-selected, ArrowRight, and panel visibility...');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(200);
+  const folderInput45 = page.locator('input[placeholder="/path/to/raw/photos"]');
+  await folderInput45.fill('/Volumes/Photos/RAW');
+  await folderInput45.press('Enter');
+  await page.waitForSelector('.thumbnail-card:nth-child(6)', { timeout: 3000 });
+  await page.waitForTimeout(200);
+
+  const tablist = page.locator('.controls-panel [role="tablist"]');
+  const tabs45 = tablist.locator('[role="tab"]');
+  const tabLabels = await tabs45.allTextContents();
+  if (JSON.stringify(tabLabels.map((t) => t.trim())) !== JSON.stringify(['Look', 'Light', 'Output'])) {
+    failures.push(`Inspector tab list must be Look, Light, Output; got ${JSON.stringify(tabLabels)}`);
+  }
+
+  const panelIds = {
+    Look: '#develop-tab-look-panel',
+    Light: '#develop-tab-light-panel',
+    Output: '#develop-tab-output-panel',
+  };
+  const assertActiveTabAndPanels = async (activeName) => {
+    for (const name of ['Look', 'Light', 'Output']) {
+      const tab = tablist.getByRole('tab', { name });
+      const selected = await tab.getAttribute('aria-selected');
+      const expected = name === activeName ? 'true' : 'false';
+      if (selected !== expected) {
+        failures.push(`Tab "${name}" aria-selected expected "${expected}", got "${selected}" when "${activeName}" is active`);
+      }
+      const panelVisible = await page.locator(panelIds[name]).isVisible();
+      if (name === activeName && !panelVisible) {
+        failures.push(`Panel for "${name}" must be visible when active`);
+      }
+      if (name !== activeName && panelVisible) {
+        failures.push(`Panel for "${name}" must be hidden when "${activeName}" is active`);
+      }
+    }
+  };
+
+  await assertActiveTabAndPanels('Look');
+  await tablist.getByRole('tab', { name: 'Light' }).click();
+  await page.waitForTimeout(50);
+  await assertActiveTabAndPanels('Light');
+  await tablist.getByRole('tab', { name: 'Output' }).click();
+  await page.waitForTimeout(50);
+  await assertActiveTabAndPanels('Output');
+
+  // ArrowRight from Look moves to Light and shows its panel
+  await tablist.getByRole('tab', { name: 'Look' }).click();
+  await tablist.getByRole('tab', { name: 'Look' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(50);
+  await assertActiveTabAndPanels('Light');
+
+  // -------------------------------------------------------------------------
+  // 46. Film card: look name, tungsten lines, and mixed looks (QL-3b)
+  // -------------------------------------------------------------------------
+  console.log('46. Checking film card look name, tungsten lines, and mixed looks...');
+  await tablist.getByRole('tab', { name: 'Look' }).click();
+  await page.locator('.thumbnail-card[data-filename="DSCF0001.RAF"]').click();
+  await page.locator('[data-testid="look-select"]').selectOption('film:kodak_portra_400');
+  await page.waitForTimeout(100);
+  const filmCard = page.locator('[data-testid="film-card"]');
+  const portraText = await filmCard.innerText();
+  if (!portraText.includes('Kodak Portra 400')) {
+    failures.push(`Film card must show selected look name "Kodak Portra 400", got "${portraText}"`);
+  }
+
+  await page.locator('[data-testid="look-select"]').selectOption('film:kodak_vision3_500t');
+  await page.waitForTimeout(100);
+  const tungstenOffText = await filmCard.innerText();
+  if (!tungstenOffText.includes('Tungsten · blue in daylight')) {
+    failures.push(`Tungsten stock with 85B off must show "Tungsten · blue in daylight", got "${tungstenOffText}"`);
+  }
+  await page.locator('[data-testid="daylight-filter"]').check();
+  await page.waitForTimeout(100);
+  const tungstenOnText = await filmCard.innerText();
+  if (!tungstenOnText.includes('Tungsten · 85B filter on')) {
+    failures.push(`Tungsten stock with 85B on must show "Tungsten · 85B filter on", got "${tungstenOnText}"`);
+  }
+
+  // Mixed looks
+  await page.locator('.thumbnail-card[data-filename="DSCF0002.RAF"]').click({ modifiers: ['Meta'] });
+  await page.waitForTimeout(100);
+  const mixedCardText = (await filmCard.innerText()).trim();
+  if (mixedCardText !== 'Mixed looks') {
+    failures.push(`Film card with mixed selection must show "Mixed looks" and nothing else, got "${mixedCardText}"`);
+  }
+  await page.locator('.thumbnail-card[data-filename="DSCF0001.RAF"]').click();
+  await page.waitForTimeout(100);
+
+  // -------------------------------------------------------------------------
+  // 47. Light section changed dots for White Balance and Tone (QL-3b)
+  // -------------------------------------------------------------------------
+  console.log('47. Checking section-white-balance and section-tone changed dots...');
+  await tablist.getByRole('tab', { name: 'Light' }).click();
+  await page.waitForTimeout(100);
+  const wbDot = page.locator('[data-testid="section-white-balance-changed"]');
+  const toneDot = page.locator('[data-testid="section-tone-changed"]');
+
+  if ((await wbDot.count()) !== 0) {
+    failures.push('section-white-balance dot must be absent at defaults');
+  }
+  if ((await toneDot.count()) !== 0) {
+    failures.push('section-tone dot must be absent at defaults');
+  }
+
+  await setSlider('temperature-slider', 6500);
+  if (!(await wbDot.isVisible())) {
+    failures.push('section-white-balance dot must be present after moving Temperature');
+  }
+  await page.locator('[data-testid="temperature-slider-label"]').dblclick();
+  await page.waitForTimeout(100);
+  if ((await wbDot.count()) !== 0) {
+    failures.push('section-white-balance dot must be absent after resetting Temperature');
+  }
+
+  await setSlider('contrast-slider', 25);
+  if (!(await toneDot.isVisible())) {
+    failures.push('section-tone dot must be present after moving Contrast');
+  }
+  await page.locator('[data-testid="contrast-slider-label"]').dblclick();
+  await page.waitForTimeout(100);
+  if ((await toneDot.count()) !== 0) {
+    failures.push('section-tone dot must be absent after resetting Contrast');
+  }
+
+  // -------------------------------------------------------------------------
+  // 48. Dry run & Develop visible in viewport with no page scroll at 1024x700 & 1920x1080 (QL-3b)
+  // -------------------------------------------------------------------------
+  console.log('48. Checking Dry run and Develop in viewport with no page scroll across tabs at 1024x700 and 1920x1080...');
+  for (const vp of [
+    { width: 1024, height: 700 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(150);
+    for (const tabName of ['Look', 'Light', 'Output']) {
+      await tablist.getByRole('tab', { name: tabName }).click();
+      await page.waitForTimeout(80);
+      const dryBox = await dryRunBtn.boundingBox();
+      const devBox = await runBtn.boundingBox();
+      const inVp = (box) =>
+        box &&
+        box.x >= 0 &&
+        box.y >= 0 &&
+        box.x + box.width <= vp.width + 1 &&
+        box.y + box.height <= vp.height + 1;
+      if (!inVp(dryBox)) {
+        failures.push(`Dry run button must be fully inside viewport at ${vp.width}x${vp.height} on ${tabName} tab, got ${JSON.stringify(dryBox)}`);
+      }
+      if (!inVp(devBox)) {
+        failures.push(`Develop button must be fully inside viewport at ${vp.width}x${vp.height} on ${tabName} tab, got ${JSON.stringify(devBox)}`);
+      }
+      const scrollMetrics = await page.evaluate(() => ({
+        contentScrollTop: document.querySelector('.content')?.scrollTop ?? 0,
+        scrollHeight: document.scrollingElement?.scrollHeight ?? 0,
+        innerHeight: window.innerHeight,
+      }));
+      if (scrollMetrics.contentScrollTop !== 0 || scrollMetrics.scrollHeight > scrollMetrics.innerHeight + 1) {
+        failures.push(`Page must not scroll at ${vp.width}x${vp.height} on ${tabName} tab: ${JSON.stringify(scrollMetrics)}`);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 49. Active tab survives unmount/remount (trip to Edit and back) & QL-3b screenshots
+  // -------------------------------------------------------------------------
+  console.log('49. Checking active tab survives unmount/remount and capturing QL-3b screenshots...');
+  await tablist.getByRole('tab', { name: 'Output' }).click();
+  await page.waitForTimeout(50);
+  await page.evaluate(() => window.__unmountDevelop());
+  await page.waitForSelector('#unmounted-marker', { timeout: 2000 });
+  await page.evaluate(() => window.__remountDevelop());
+  await page.waitForSelector('[data-testid="develop-folder-input"]', { timeout: 2000 });
+  await page.waitForSelector('.thumbnail-card:nth-child(6)', { timeout: 3000 });
+  await page.waitForTimeout(200);
+  await assertActiveTabAndPanels('Output');
+
+  // Capture owner screenshots at 1440x900
+  const ql3bOut = join(OUT, 'ql3b');
+  mkdirSync(ql3bOut, { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.waitForTimeout(150);
+
+  await tablist.getByRole('tab', { name: 'Look' }).click();
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: join(ql3bOut, 'develop-look.png') });
+
+  await tablist.getByRole('tab', { name: 'Light' }).click();
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: join(ql3bOut, 'develop-light.png') });
+
+  await setSlider('temperature-slider', 6500);
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: join(ql3bOut, 'develop-light-changed.png') });
+
+  await tablist.getByRole('tab', { name: 'Output' }).click();
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: join(ql3bOut, 'develop-output.png') });
 } catch (err) {
   failures.push(`Test execution threw: ${err instanceof Error ? err.stack : String(err)}`);
 } finally {
@@ -1837,5 +2067,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('\ncheck:develop PASSED: all 44 checks verified successfully.');
+  console.log('\ncheck:develop PASSED: all 49 checks verified successfully.');
 }

@@ -31,6 +31,7 @@ pub mod neutral;
 pub mod noise;
 pub mod panasonic;
 pub mod preview;
+pub mod preview_frame;
 pub mod render;
 pub mod sharpen;
 pub mod shot;
@@ -38,12 +39,13 @@ pub mod tone;
 pub mod xtrans;
 
 pub use frame::{
-    apply_camera_geometry, camera_distortion, camera_frame, crop_to_frame, encode_develop_frame,
-    undistort, CameraDistortion, FrameRect, DEVELOP_FRAME_HEADER_LEN, DEVELOP_FRAME_MAGIC,
+    apply_camera_geometry, camera_distortion, camera_frame, crop_to_frame, undistort,
+    CameraDistortion, FrameRect,
 };
 pub use neutral::{apply_neutral, calibration_for, NeutralCalibration};
 pub use noise::{effective_noise_reduction, noise_level, NOISE_REFERENCE};
 pub use preview::{DevelopPreview, PREVIEW_DRAFT_EDGE, PREVIEW_MAX_EDGE};
+pub use preview_frame::{encode_develop_frame, DEVELOP_FRAME_HEADER_LEN, DEVELOP_FRAME_MAGIC};
 pub use render::{
     downscaled_size, prophoto_icc_profile, render, render_sized, Look, LookSpace, OutputFormat,
     Rendered,

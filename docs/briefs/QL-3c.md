@@ -283,7 +283,7 @@ anything you could not verify, said plainly. Do not tick the acceptance boxes; t
    - Implemented `ShotInfo { camera, iso, exposure_s, focal_mm }`, `shot_info(raw: &[u8]) -> Option<ShotInfo>` via `rawler`, and `ShotInfo::caption(&self) -> Option<String>`.
    - Added 5 unit tests in `shot::tests` covering make deduplication, shutter formatting (including 1 s and 1/3 s), focal formatting, missing middle parts, and all-missing `None`.
 
-3. **Develop preview frame (`crates/rollchrome-core/src/media/develop/frame.rs`, `mod.rs`)**:
+3. **Develop preview frame (`crates/rollchrome-core/src/media/develop/preview_frame.rs`, `mod.rs`)**:
    - Added `DEVELOP_FRAME_MAGIC` (`RCD1`), `DEVELOP_FRAME_HEADER_LEN` (4112), and `encode_develop_frame(image_bytes: &[u8]) -> Result<Vec<u8>, Error>` decoding the rendered image to RGBA8, counting with `media::histogram::histogram`, and prepending the 4112-byte big-endian header.
    - Added 2 unit tests (`encode_develop_frame_round_trips_bins_and_preserves_image_bytes`, `encode_develop_frame_rejects_non_image_input_without_panicking`) and 1 `#[ignore = "timing, run in release"]` benchmark (`encode_develop_frame_2048px_timing_budget`).
 
@@ -302,7 +302,7 @@ anything you could not verify, said plainly. Do not tick the acceptance boxes; t
 
 ### Deviations and why
 
-- `crates/rollchrome-core/src/media/develop/frame.rs` already existed for camera aspect frame and distortion correction (`DV-12`, `DV-13`), so `encode_develop_frame` was added to the existing `frame.rs` and re-exported from `media::develop` rather than overwriting the file.
+- `crates/rollchrome-core/src/media/develop/frame.rs` already existed for camera aspect frame and distortion correction (`DV-12`, `DV-13`), so per the architect's correction `encode_develop_frame`, its constants, and its tests live in a new `crates/rollchrome-core/src/media/develop/preview_frame.rs` (declared in `develop/mod.rs`), leaving `frame.rs` untouched relative to `main`.
 - No real RAW fixture exists under `crates/rollchrome-core/tests/` or `crates/core/tests/fixtures/` (only handmade DNGs via `support/dng.rs`), so no RAW fixture was added; `shot_info` was verified via unit tests in `shot.rs` and `develop_shot_info_reads_camera_from_dng` in `develop_desktop.rs`.
 - `stub-api.ts` exposes `decodeDevelopFrame` on `window.__DEVELOP_STUB__` so `check-develop.mjs` step 56 can invoke the same decoder inside the Vite harness (whose root is `scripts/develop-harness/`).
 
@@ -322,7 +322,7 @@ Power check: `pmset -g batt | head -1` → `Now drawing from 'AC Power'`.
 | `cargo test -p rollchrome-core --features apple-raw` | 0 | **580 passed, 0 failed, 1 ignored** (570 + 10 new) |
 | `cargo test -p rollchrome-core --features film,film-ql` | 0 | **607 passed, 0 failed, 4 ignored** (596 + 11 new; 3 + 1 ignored) |
 | `cargo test -p rollchrome-desktop` | 0 | **32 passed, 0 failed, 0 ignored** (31 + 1 new) |
-| `cargo test -p rollchrome-core --release --features film,film-ql -- --ignored encode_develop_frame_2048px_timing_budget --nocapture` | 0 | **9.99 ms** avg over 5 runs on 2048×1365 JPEG (budget: < 25 ms) |
+| `cargo test -p rollchrome-core --release --features film,film-ql -- --ignored encode_develop_frame_2048px_timing_budget --nocapture` | 0 | **15.65 ms** avg over 5 runs on 2048×1365 JPEG (budget: < 25 ms) |
 
 #### Front-end gates (after final edit)
 

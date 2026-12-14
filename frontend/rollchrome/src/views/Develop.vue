@@ -32,11 +32,13 @@ import type {
   LutLibraryList,
   NeutralDefaults,
   OutputFormat,
+  PreviewHistogram,
 } from '@host/api';
 import { desktop } from '@host/api';
 import AdjustmentSlider from '../components/AdjustmentSlider.vue';
 import CollapsibleSection from '../components/CollapsibleSection.vue';
 import Filmstrip, { type FilmstripItem } from '../components/Filmstrip.vue';
+import Histogram, { type HistogramMode } from '../components/Histogram.vue';
 import JobProgress from '@ui/components/JobProgress.vue';
 import PathField from '@ui/components/PathField.vue';
 import SegmentedControl, { type SegmentedOption } from '@ui/components/SegmentedControl.vue';
@@ -56,6 +58,7 @@ import {
   moduleOutput,
   moduleScope,
   moduleInspectorTab,
+  moduleHistogramMode,
   moduleJobId,
   moduleIsDeveloping,
   NEUTRAL_LOOK,
@@ -102,6 +105,12 @@ const inspectorTab = computed<'look' | 'light' | 'output'>({
     moduleInspectorTab.value = tab;
   },
 });
+const histogramMode = computed<HistogramMode>({
+  get: () => moduleHistogramMode.value,
+  set: (m) => {
+    moduleHistogramMode.value = m;
+  },
+});
 
 // Looks library
 const builtinLooks = ref<BuiltinLookInfo[]>([]);
@@ -110,15 +119,43 @@ const lutLibrary = ref<LutLibraryList>({ luts: [], errors: [] });
 
 // Preview
 const previewUrl = ref<string | null>(null);
+const previewHistogram = ref<PreviewHistogram | null>(null);
+const shotCaption = ref<string | null>(null);
 const isPreviewLoading = ref(false);
 const previewError = ref<string | null>(null);
 let previewSeq = 0;
+let shotInfoSeq = 0;
 
 // Preview enlargement overlay (DV-17)
 const isEnlarged = ref(false);
 watch(previewUrl, (url) => {
-  if (!url) isEnlarged.value = false;
+  if (!url) {
+    isEnlarged.value = false;
+    previewHistogram.value = null;
+  }
 });
+
+watch(
+  [folder, lastClicked],
+  async ([currentFolder, currentPhoto]) => {
+    const seq = ++shotInfoSeq;
+    if (!currentFolder || !currentPhoto) {
+      shotCaption.value = null;
+      return;
+    }
+    try {
+      const caption = await desktop.developShotInfo(currentFolder, currentPhoto);
+      if (seq === shotInfoSeq) {
+        shotCaption.value = caption;
+      }
+    } catch {
+      if (seq === shotInfoSeq) {
+        shotCaption.value = null;
+      }
+    }
+  },
+  { immediate: true },
+);
 
 // Workspace sizing & divider (DV-17)
 const workspaceEl = ref<HTMLElement | null>(null);
@@ -802,44 +839,52 @@ interface FilmCardInfo {
   name: string;
   meta: string | null;
   tungstenLine: string | null;
+  printLine: string | null;
+  creditLine: string | null;
 }
 
 const filmCardInfo = computed<FilmCardInfo>(() => {
   if (selectedLook.value === '__mixed__') {
-    return { mixed: true, name: 'Mixed looks', meta: null, tungstenLine: null };
+    return { mixed: true, name: 'Mixed looks', meta: null, tungstenLine: null, printLine: null, creditLine: null };
   }
   const target = lastClicked.value ?? selection.value[0] ?? null;
   const assignment = target ? moduleAssignments.value[target] : undefined;
   const lookId = assignment?.look ?? null;
   if (!lookId || lookId === NEUTRAL_LOOK) {
-    return { mixed: false, name: 'Neutral (Apple)', meta: 'Apple', tungstenLine: null };
+    return { mixed: false, name: 'Neutral (Apple)', meta: 'Apple', tungstenLine: null, printLine: null, creditLine: null };
   }
   if (lookId === NEUTRAL_ROLLCHROME_LOOK) {
-    return { mixed: false, name: 'Neutral (Rollchrome)', meta: 'Rollchrome', tungstenLine: null };
+    return { mixed: false, name: 'Neutral (Rollchrome)', meta: 'Rollchrome', tungstenLine: null, printLine: null, creditLine: null };
   }
   if (lookId === SKIP_LOOK) {
-    return { mixed: false, name: 'Skip', meta: null, tungstenLine: null };
+    return { mixed: false, name: 'Skip', meta: null, tungstenLine: null, printLine: null, creditLine: null };
   }
   const film = filmLooks.value.find((f) => f.id === lookId);
   if (film) {
     const groupLabel = FILM_GROUP_DEFS.find((g) => g.key === film.group)?.label ?? null;
-    const meta = [film.maker, groupLabel].filter(Boolean).join(' · ') || null;
+    const isoLabel = film.iso != null ? `ISO ${film.iso}` : null;
+    const meta = [film.maker, isoLabel, groupLabel].filter(Boolean).join(' · ') || null;
     const tungstenLine = film.tungsten
       ? assignment?.daylight_filter
         ? 'Tungsten · 85B filter on'
         : 'Tungsten · blue in daylight'
       : null;
-    return { mixed: false, name: film.name, meta, tungstenLine };
+    const printLine = film.print_name ? `Printed on ${film.print_name}` : null;
+    const creditLine =
+      film.engine === 'qlick_lab'
+        ? 'Film simulation: Qlick Lab (GPL-3.0-only), from spektrafilm · film data CC BY-SA 4.0.'
+        : 'Film simulation: spektrafilm (GPL-3.0) · film data CC BY-SA 4.0.';
+    return { mixed: false, name: film.name, meta, tungstenLine, printLine, creditLine };
   }
   const builtin = builtinLooks.value.find((b) => b.id === lookId);
   if (builtin) {
-    return { mixed: false, name: builtin.name, meta: builtin.maker || null, tungstenLine: null };
+    return { mixed: false, name: builtin.name, meta: builtin.maker || null, tungstenLine: null, printLine: null, creditLine: null };
   }
   const lut = lutLibrary.value.luts.find((l) => l.name === lookId);
   if (lut) {
-    return { mixed: false, name: lut.name, meta: 'My LUTs', tungstenLine: null };
+    return { mixed: false, name: lut.name, meta: 'My LUTs', tungstenLine: null, printLine: null, creditLine: null };
   }
-  return { mixed: false, name: lookDisplayName(lookId), meta: null, tungstenLine: null };
+  return { mixed: false, name: lookDisplayName(lookId), meta: null, tungstenLine: null, printLine: null, creditLine: null };
 });
 
 const noiseDefault = computed(() =>
@@ -1209,7 +1254,7 @@ async function executePreview(wanted: WantedPreviewState) {
   previewError.value = null;
 
   try {
-    const bytes = await desktop.previewDevelop(
+    const frame = await desktop.previewDevelop(
       wanted.folder,
       wanted.name,
       wanted.look,
@@ -1231,8 +1276,9 @@ async function executePreview(wanted: WantedPreviewState) {
       if (previewUrl.value) {
         URL.revokeObjectURL(previewUrl.value);
       }
-      const blob = new Blob([bytes], { type: 'image/jpeg' });
+      const blob = new Blob([frame.image], { type: 'image/jpeg' });
       previewUrl.value = URL.createObjectURL(blob);
+      previewHistogram.value = frame.histogram;
     }
   } catch (err: unknown) {
     if (seq === previewSeq) {
@@ -1555,6 +1601,15 @@ onMounted(async () => {
             </div>
           </div>
 
+          <p
+            v-if="shotCaption"
+            class="shot-caption mono"
+            data-testid="shot-caption"
+            :title="shotCaption"
+          >
+            {{ shotCaption }}
+          </p>
+
           <div ref="previewDisplayEl" class="preview-display">
             <div v-if="previewUrl" class="preview-frame" :style="previewFrameStyle">
               <img
@@ -1613,6 +1668,12 @@ onMounted(async () => {
 
       <!-- Right: Floating inspector in three tabs (QL-3b) -->
       <aside ref="controlsPanelRef" class="controls-panel panel--floating">
+        <Histogram
+          v-model:mode="histogramMode"
+          :histogram="previewHistogram"
+          storage-key="rollchrome.develop.histogramOpen"
+        />
+
         <div class="inspector-tabs">
           <SegmentedControl
             v-model="inspectorTab"
@@ -1636,11 +1697,14 @@ onMounted(async () => {
             <div class="film-card__name">{{ filmCardInfo.name }}</div>
             <template v-if="!filmCardInfo.mixed">
               <div v-if="filmCardInfo.meta" class="film-card__meta">{{ filmCardInfo.meta }}</div>
+              <div v-if="filmCardInfo.printLine" class="film-card__print" data-testid="film-print">
+                {{ filmCardInfo.printLine }}
+              </div>
               <div v-if="filmCardInfo.tungstenLine" class="film-card__tungsten">
                 {{ filmCardInfo.tungstenLine }}
               </div>
-              <div v-if="shownPhotoHasFilmLook" class="film-credit-line muted" data-testid="film-credit">
-                Film simulation: spektrafilm (GPL-3.0) · film data CC BY-SA 4.0.
+              <div v-if="shownPhotoHasFilmLook && filmCardInfo.creditLine" class="film-credit-line muted" data-testid="film-credit">
+                {{ filmCardInfo.creditLine }}
               </div>
             </template>
           </div>
@@ -2282,8 +2346,8 @@ onMounted(async () => {
 .preview-box {
   padding: 0 var(--space-3);
   background: var(--void);
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
   min-height: 0;
   height: 100%;
@@ -2296,6 +2360,16 @@ onMounted(async () => {
   align-items: center;
   font-size: 12px;
   min-height: 40px;
+  flex-shrink: 0;
+}
+
+.shot-caption {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   flex-shrink: 0;
 }
 
@@ -2326,8 +2400,8 @@ onMounted(async () => {
 
 .preview-display {
   width: 100%;
+  flex: 1;
   min-height: 0;
-  height: 100%;
   background: var(--void);
   display: flex;
   align-items: center;
@@ -2481,6 +2555,7 @@ onMounted(async () => {
 }
 
 .film-card__meta,
+.film-card__print,
 .film-card__tungsten {
   font-size: 13px;
   color: var(--text-muted);

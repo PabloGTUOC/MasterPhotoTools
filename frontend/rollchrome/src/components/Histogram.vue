@@ -29,9 +29,24 @@ export interface HistogramCounts {
 
 const STORAGE_KEY_HISTOGRAM_OPEN = 'rollchrome.edit.histogramOpen';
 
+const props = withDefaults(
+  defineProps<{
+    histogram: HistogramCounts | null;
+    mode: HistogramMode;
+    storageKey?: string;
+  }>(),
+  {
+    storageKey: STORAGE_KEY_HISTOGRAM_OPEN,
+  },
+);
+
+const emit = defineEmits<{
+  'update:mode': [mode: HistogramMode];
+}>();
+
 function loadHistogramOpen(): boolean {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_HISTOGRAM_OPEN);
+    const raw = localStorage.getItem(props.storageKey);
     if (raw !== null) {
       return raw === 'true';
     }
@@ -43,7 +58,7 @@ function loadHistogramOpen(): boolean {
 
 function saveHistogramOpen(open: boolean) {
   try {
-    localStorage.setItem(STORAGE_KEY_HISTOGRAM_OPEN, String(open));
+    localStorage.setItem(props.storageKey, String(open));
   } catch {
     // ignore
   }
@@ -55,15 +70,6 @@ function toggleHistogram() {
   isOpen.value = !isOpen.value;
   saveHistogramOpen(isOpen.value);
 }
-
-const props = defineProps<{
-  histogram: HistogramCounts | null;
-  mode: HistogramMode;
-}>();
-
-const emit = defineEmits<{
-  'update:mode': [mode: HistogramMode];
-}>();
 
 const MODES: { key: HistogramMode; label: string; name: string }[] = [
   { key: 'rgb', label: 'RGB', name: 'Red, green and blue' },

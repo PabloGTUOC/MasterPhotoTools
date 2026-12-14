@@ -31,8 +31,10 @@ pub mod neutral;
 pub mod noise;
 pub mod panasonic;
 pub mod preview;
+pub mod preview_frame;
 pub mod render;
 pub mod sharpen;
+pub mod shot;
 pub mod tone;
 pub mod xtrans;
 
@@ -43,11 +45,13 @@ pub use frame::{
 pub use neutral::{apply_neutral, calibration_for, NeutralCalibration};
 pub use noise::{effective_noise_reduction, noise_level, NOISE_REFERENCE};
 pub use preview::{DevelopPreview, PREVIEW_DRAFT_EDGE, PREVIEW_MAX_EDGE};
+pub use preview_frame::{encode_develop_frame, DEVELOP_FRAME_HEADER_LEN, DEVELOP_FRAME_MAGIC};
 pub use render::{
     downscaled_size, prophoto_icc_profile, render, render_sized, Look, LookSpace, OutputFormat,
     Rendered,
 };
 pub use sharpen::{output_sharpen, OUTPUT_SHARPEN};
+pub use shot::{shot_info, ShotInfo};
 
 /// Options controlling RAW development.
 #[derive(Debug, Clone, Copy, PartialEq)]

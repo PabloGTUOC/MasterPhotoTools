@@ -1,6 +1,7 @@
 /**
  * Stub API for check:develop test harness (RP-1).
  */
+import { decodeDevelopFrame, DEVELOP_FRAME_HEADER_BYTES, type DevelopFrame } from '../../src/developFrame';
 import type { BrowserEntry } from '@phototools/shared';
 import type {
   BuiltinLookInfo,
@@ -52,6 +53,8 @@ export interface StubDevelopState {
   cancelledJobIds: string[];
   activeJobListeners: Array<(event: JobEvent) => void>;
   thumbnailDelayMs: number;
+  lastHistogramPixels: number | null;
+  decodeDevelopFrame: (res: ArrayBuffer | Uint8Array) => DevelopFrame;
 }
 
 const stubState: StubDevelopState = {
@@ -75,6 +78,8 @@ const stubState: StubDevelopState = {
   cancelledJobIds: [],
   activeJobListeners: [],
   thumbnailDelayMs: 20,
+  lastHistogramPixels: null,
+  decodeDevelopFrame,
 };
 
 declare global {
@@ -124,29 +129,47 @@ const BUILTIN_LOOKS: BuiltinLookInfo[] = [
 
 const FILM_LOOKS: BuiltinLookInfo[] = [
   // Colour negative
-  { id: 'film:kodak_portra_160', name: 'Kodak Portra 160', maker: 'Kodak', group: 'colour_negative', library_file_name: 'Kodak Portra 160 (spektrafilm v3).cube' },
-  { id: 'film:kodak_portra_400', name: 'Kodak Portra 400', maker: 'Kodak', group: 'colour_negative', library_file_name: 'Kodak Portra 400 (spektrafilm v3).cube' },
-  { id: 'film:kodak_portra_800', name: 'Kodak Portra 800', maker: 'Kodak', group: 'colour_negative', library_file_name: 'Kodak Portra 800 (spektrafilm v3).cube' },
-  { id: 'film:kodak_ektar_100', name: 'Kodak Ektar 100', maker: 'Kodak', group: 'colour_negative', library_file_name: 'Kodak Ektar 100 (spektrafilm v3).cube' },
-  { id: 'film:kodak_gold_200', name: 'Kodak Gold 200', maker: 'Kodak', group: 'colour_negative', library_file_name: 'Kodak Gold 200 (spektrafilm v3).cube' },
-  { id: 'film:kodak_ultramax_400', name: 'Kodak Ultramax 400', maker: 'Kodak', group: 'colour_negative', library_file_name: 'Kodak Ultramax 400 (spektrafilm v3).cube' },
-  { id: 'film:fujifilm_c200', name: 'Fujifilm C200', maker: 'Fujifilm', group: 'colour_negative', library_file_name: 'Fujifilm C200 (spektrafilm v3).cube' },
-  { id: 'film:fujifilm_pro_400h', name: 'Fujifilm Pro 400H', maker: 'Fujifilm', group: 'colour_negative', library_file_name: 'Fujifilm Pro 400H (spektrafilm v3).cube' },
-  { id: 'film:fujifilm_xtra_400', name: 'Fujifilm X-Tra 400', maker: 'Fujifilm', group: 'colour_negative', library_file_name: 'Fujifilm X-Tra 400 (spektrafilm v3).cube' },
+  { id: 'film:kodak_portra_160', name: 'Kodak Portra 160', maker: 'Kodak', group: 'colour_negative', engine: 'rollchrome', iso: 160, print_name: 'Kodak Professional Portra Endura', library_file_name: 'Kodak Portra 160 (spektrafilm v3).cube' },
+  { id: 'film:kodak_portra_400', name: 'Kodak Portra 400', maker: 'Kodak', group: 'colour_negative', engine: 'rollchrome', iso: 400, print_name: 'Kodak Professional Portra Endura', library_file_name: 'Kodak Portra 400 (spektrafilm v3).cube' },
+  { id: 'film:kodak_portra_800', name: 'Kodak Portra 800', maker: 'Kodak', group: 'colour_negative', engine: 'rollchrome', iso: 800, print_name: 'Kodak Professional Portra Endura', library_file_name: 'Kodak Portra 800 (spektrafilm v3).cube' },
+  { id: 'film:kodak_ektar_100', name: 'Kodak Ektar 100', maker: 'Kodak', group: 'colour_negative', engine: 'rollchrome', iso: 100, print_name: 'Kodak Professional Portra Endura', library_file_name: 'Kodak Ektar 100 (spektrafilm v3).cube' },
+  { id: 'film:kodak_gold_200', name: 'Kodak Gold 200', maker: 'Kodak', group: 'colour_negative', engine: 'rollchrome', iso: 200, print_name: 'Kodak Professional Portra Endura', library_file_name: 'Kodak Gold 200 (spektrafilm v3).cube' },
+  { id: 'film:kodak_ultramax_400', name: 'Kodak Ultramax 400', maker: 'Kodak', group: 'colour_negative', engine: 'rollchrome', iso: 400, print_name: 'Kodak Professional Portra Endura', library_file_name: 'Kodak Ultramax 400 (spektrafilm v3).cube' },
+  { id: 'film:fujifilm_c200', name: 'Fujifilm C200', maker: 'Fujifilm', group: 'colour_negative', engine: 'rollchrome', iso: 200, print_name: 'Fujifilm Crystal Archive Type II', library_file_name: 'Fujifilm C200 (spektrafilm v3).cube' },
+  { id: 'film:fujifilm_pro_400h', name: 'Fujifilm Pro 400H', maker: 'Fujifilm', group: 'colour_negative', engine: 'rollchrome', iso: 400, print_name: 'Fujifilm Crystal Archive Type II', library_file_name: 'Fujifilm Pro 400H (spektrafilm v3).cube' },
+  { id: 'film:fujifilm_xtra_400', name: 'Fujifilm X-Tra 400', maker: 'Fujifilm', group: 'colour_negative', engine: 'rollchrome', iso: 400, print_name: 'Fujifilm Crystal Archive Type II', library_file_name: 'Fujifilm X-Tra 400 (spektrafilm v3).cube' },
   // Slide
-  { id: 'film:kodak_ektachrome_100', name: 'Kodak Ektachrome 100', maker: 'Kodak', group: 'slide', library_file_name: 'Kodak Ektachrome 100 (spektrafilm v3).cube' },
-  { id: 'film:kodak_kodachrome_64', name: 'Kodak Kodachrome 64', maker: 'Kodak', group: 'slide', library_file_name: 'Kodak Kodachrome 64 (spektrafilm v3).cube' },
-  { id: 'film:fujifilm_provia_100f', name: 'Fujifilm Provia 100F', maker: 'Fujifilm', group: 'slide', library_file_name: 'Fujifilm Provia 100F (spektrafilm v3).cube' },
-  { id: 'film:fujifilm_velvia_100', name: 'Fujifilm Velvia 100', maker: 'Fujifilm', group: 'slide', library_file_name: 'Fujifilm Velvia 100 (spektrafilm v3).cube' },
+  { id: 'film:kodak_ektachrome_100', name: 'Kodak Ektachrome 100', maker: 'Kodak', group: 'slide', engine: 'rollchrome', iso: 100, library_file_name: 'Kodak Ektachrome 100 (spektrafilm v3).cube' },
+  { id: 'film:kodak_kodachrome_64', name: 'Kodak Kodachrome 64', maker: 'Kodak', group: 'slide', engine: 'rollchrome', iso: 64, library_file_name: 'Kodak Kodachrome 64 (spektrafilm v3).cube' },
+  { id: 'film:fujifilm_provia_100f', name: 'Fujifilm Provia 100F', maker: 'Fujifilm', group: 'slide', engine: 'rollchrome', iso: 100, library_file_name: 'Fujifilm Provia 100F (spektrafilm v3).cube' },
+  { id: 'film:fujifilm_velvia_100', name: 'Fujifilm Velvia 100', maker: 'Fujifilm', group: 'slide', engine: 'rollchrome', iso: 100, library_file_name: 'Fujifilm Velvia 100 (spektrafilm v3).cube' },
   // Motion picture
-  { id: 'film:kodak_vision3_50d', name: 'Kodak Vision3 50D', maker: 'Kodak', group: 'motion_picture', library_file_name: 'Kodak Vision3 50D (qlick lab v1).cube' },
-  { id: 'film:kodak_vision3_200t', name: 'Kodak Vision3 200T', maker: 'Kodak', group: 'motion_picture', tungsten: true, library_file_name: 'Kodak Vision3 200T neutral (qlick lab v2).cube' },
-  { id: 'film:kodak_vision3_250d', name: 'Kodak Vision3 250D', maker: 'Kodak', group: 'motion_picture', library_file_name: 'Kodak Vision3 250D (qlick lab v1).cube' },
-  { id: 'film:kodak_vision3_500t', name: 'Kodak Vision3 500T', maker: 'Kodak', group: 'motion_picture', tungsten: true, library_file_name: 'Kodak Vision3 500T neutral (qlick lab v2).cube' },
-  { id: 'film:kodak_verita_200d', name: 'Kodak Verita 200D', maker: 'Kodak', group: 'motion_picture', library_file_name: 'Kodak Verita 200D (qlick lab v1).cube' },
+  { id: 'film:kodak_vision3_50d', name: 'Kodak Vision3 50D', maker: 'Kodak', group: 'motion_picture', engine: 'qlick_lab', iso: 50, print_name: 'Kodak Vision 2383', library_file_name: 'Kodak Vision3 50D (qlick lab v1).cube' },
+  { id: 'film:kodak_vision3_200t', name: 'Kodak Vision3 200T', maker: 'Kodak', group: 'motion_picture', tungsten: true, engine: 'qlick_lab', iso: 200, print_name: 'Kodak Vision 2383', library_file_name: 'Kodak Vision3 200T neutral (qlick lab v2).cube' },
+  { id: 'film:kodak_vision3_250d', name: 'Kodak Vision3 250D', maker: 'Kodak', group: 'motion_picture', engine: 'qlick_lab', iso: 250, print_name: 'Kodak Vision 2383', library_file_name: 'Kodak Vision3 250D (qlick lab v1).cube' },
+  { id: 'film:kodak_vision3_500t', name: 'Kodak Vision3 500T', maker: 'Kodak', group: 'motion_picture', tungsten: true, engine: 'qlick_lab', iso: 500, print_name: 'Kodak Vision 2383', library_file_name: 'Kodak Vision3 500T neutral (qlick lab v2).cube' },
+  { id: 'film:kodak_verita_200d', name: 'Kodak Verita 200D', maker: 'Kodak', group: 'motion_picture', engine: 'qlick_lab', iso: 200, print_name: 'Kodak Vision 2383', library_file_name: 'Kodak Verita 200D (qlick lab v1).cube' },
   // Black and white
-  { id: 'film:kodak_trix400_d76_8min', name: 'Kodak Tri-X 400 (experimental)', maker: 'Kodak', group: 'black_and_white', library_file_name: 'Kodak Tri-X 400 (experimental) (qlick lab v1).cube' },
+  { id: 'film:kodak_trix400_d76_8min', name: 'Kodak Tri-X 400 (experimental)', maker: 'Kodak', group: 'black_and_white', engine: 'qlick_lab', iso: 400, print_name: 'Ilford Multigrade RC Deluxe Grade 2 (experimental)', library_file_name: 'Kodak Tri-X 400 (experimental) (qlick lab v1).cube' },
 ];
+
+function buildStubDevelopFrame(jpeg: Uint8Array, pixels: number, binOffset: number): Uint8Array {
+  const out = new Uint8Array(DEVELOP_FRAME_HEADER_BYTES + jpeg.byteLength);
+  out[0] = 0x52; // R
+  out[1] = 0x43; // C
+  out[2] = 0x44; // D
+  out[3] = 0x31; // 1
+  const view = new DataView(out.buffer);
+  for (let c = 0; c < 4; c++) {
+    const bin = (binOffset + c * 31) % 254 + 1;
+    view.setUint32(4 + (c * 256 + bin) * 4, pixels, false);
+  }
+  view.setUint32(4100, pixels, false);
+  view.setUint32(4104, 0, false);
+  view.setUint32(4108, 0, false);
+  out.set(jpeg, DEVELOP_FRAME_HEADER_BYTES);
+  return out;
+}
 
 export class StubDesktopApiClient {
   async health(): Promise<{ status: string; version: string }> {
@@ -229,7 +252,7 @@ export class StubDesktopApiClient {
     highlights?: number,
     shadows?: number,
     daylight_filter?: boolean,
-  ): Promise<Uint8Array> {
+  ): Promise<DevelopFrame> {
     stubState.activePreviewRequests++;
     if (stubState.activePreviewRequests > stubState.maxConcurrentPreviewRequests) {
       stubState.maxConcurrentPreviewRequests = stubState.activePreviewRequests;
@@ -261,10 +284,20 @@ export class StubDesktopApiClient {
 
     stubState.activePreviewRequests--;
 
-    if (stubState.distinctPreviewCallIdx === callIdx) {
-      return VALID_JPEG_80_BYTES;
+    const binSeed = name.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    const decoded =
+      stubState.distinctPreviewCallIdx === callIdx
+        ? decodeDevelopFrame(buildStubDevelopFrame(VALID_JPEG_80_BYTES, 80 * 64, binSeed))
+        : decodeDevelopFrame(buildStubDevelopFrame(VALID_JPEG_64_BYTES, 64 * 64, binSeed));
+    stubState.lastHistogramPixels = decoded.histogram.pixels;
+    return decoded;
+  }
+
+  async developShotInfo(_folder: string, name: string): Promise<string | null> {
+    if (name === 'DSCF0006.RAF') {
+      return null;
     }
-    return VALID_JPEG_64_BYTES;
+    return 'Panasonic DMC-LX100 · ISO 200 · 1/250 s · 24 mm';
   }
 
   async developNeutralDefaults(_folder: string, _name: string): Promise<NeutralDefaults | null> {

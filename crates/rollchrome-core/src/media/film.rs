@@ -71,6 +71,8 @@ pub struct FilmStockInfo {
     pub tungsten: bool,
     pub engine: FilmEngine,
     pub group: FilmGroup,
+    /// Box speed (or exposed speed for pushed stocks); `None` where a stock has no single box speed.
+    pub iso: Option<u16>,
 }
 
 /// Supported film stocks (13 kept on Rollchrome's engine; 40 Qlick Lab stocks when `film-ql` is enabled).
@@ -85,6 +87,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::ColourNegative,
+        iso: Some(160),
     },
     FilmStockInfo {
         id: "kodak_portra_400",
@@ -94,6 +97,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::ColourNegative,
+        iso: Some(400),
     },
     FilmStockInfo {
         id: "kodak_portra_800",
@@ -103,6 +107,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::ColourNegative,
+        iso: Some(800),
     },
     FilmStockInfo {
         id: "kodak_ektar_100",
@@ -112,6 +117,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::ColourNegative,
+        iso: Some(100),
     },
     FilmStockInfo {
         id: "kodak_gold_200",
@@ -121,6 +127,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::ColourNegative,
+        iso: Some(200),
     },
     FilmStockInfo {
         id: "kodak_ultramax_400",
@@ -130,6 +137,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::ColourNegative,
+        iso: Some(400),
     },
     FilmStockInfo {
         id: "fujifilm_c200",
@@ -139,6 +147,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::ColourNegative,
+        iso: Some(200),
     },
     FilmStockInfo {
         id: "fujifilm_pro_400h",
@@ -148,6 +157,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::ColourNegative,
+        iso: Some(400),
     },
     FilmStockInfo {
         id: "fujifilm_xtra_400",
@@ -157,6 +167,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::ColourNegative,
+        iso: Some(400),
     },
     // Slide (4)
     FilmStockInfo {
@@ -167,6 +178,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::Slide,
+        iso: Some(100),
     },
     FilmStockInfo {
         id: "kodak_kodachrome_64",
@@ -176,6 +188,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::Slide,
+        iso: Some(64),
     },
     FilmStockInfo {
         id: "fujifilm_provia_100f",
@@ -185,6 +198,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::Slide,
+        iso: Some(100),
     },
     FilmStockInfo {
         id: "fujifilm_velvia_100",
@@ -194,6 +208,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::Rollchrome,
         group: FilmGroup::Slide,
+        iso: Some(100),
     },
     // --- Qlick Lab stocks (40, enabled with `film-ql`) ---
     // Colour negative (13)
@@ -206,6 +221,8 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        // Exposed at 1600 (one stop over 800), which is what Push 1 means.
+        iso: Some(1600),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -216,6 +233,8 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        // Exposed at 3200 (two stops over 800), which is what Push 2 means.
+        iso: Some(3200),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -226,6 +245,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: Some(100),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -236,6 +256,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: None,
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -246,6 +267,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: Some(160),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -256,6 +278,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: Some(200),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -266,6 +289,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: Some(100),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -276,6 +300,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: Some(400),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -286,6 +311,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: true,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: Some(800),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -296,6 +322,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: Some(200),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -306,6 +333,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: Some(100),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -316,6 +344,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: None,
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -326,6 +355,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::ColourNegative,
+        iso: None,
     },
     // Slide (9)
     #[cfg(feature = "film-ql")]
@@ -337,6 +367,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::Slide,
+        iso: Some(25),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -347,6 +378,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::Slide,
+        iso: Some(200),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -357,6 +389,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::Slide,
+        iso: None,
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -367,6 +400,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::Slide,
+        iso: Some(50),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -377,6 +411,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::Slide,
+        iso: Some(100),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -387,6 +422,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::Slide,
+        iso: Some(50),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -397,6 +433,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::Slide,
+        iso: Some(100),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -407,6 +444,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::Slide,
+        iso: Some(200),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -417,6 +455,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::Slide,
+        iso: None,
     },
     // Motion picture (9)
     #[cfg(feature = "film-ql")]
@@ -428,6 +467,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::MotionPicture,
+        iso: Some(50),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -438,6 +478,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: true,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::MotionPicture,
+        iso: Some(200),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -448,6 +489,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::MotionPicture,
+        iso: Some(250),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -458,6 +500,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: true,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::MotionPicture,
+        iso: Some(500),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -468,6 +511,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::MotionPicture,
+        iso: Some(200),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -478,6 +522,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::MotionPicture,
+        iso: Some(500),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -488,6 +533,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::MotionPicture,
+        iso: Some(500),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -498,6 +544,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::MotionPicture,
+        iso: Some(500),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -508,6 +555,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::MotionPicture,
+        iso: Some(64),
     },
     // Black and white (9)
     #[cfg(feature = "film-ql")]
@@ -519,6 +567,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::BlackAndWhite,
+        iso: Some(400),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -529,6 +578,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::BlackAndWhite,
+        iso: Some(100),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -539,6 +589,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::BlackAndWhite,
+        iso: Some(250),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -549,6 +600,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::BlackAndWhite,
+        iso: Some(200),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -559,6 +611,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::BlackAndWhite,
+        iso: Some(400),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -569,6 +622,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::BlackAndWhite,
+        iso: Some(125),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -579,6 +633,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::BlackAndWhite,
+        iso: Some(3200),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -589,6 +644,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::BlackAndWhite,
+        iso: Some(100),
     },
     #[cfg(feature = "film-ql")]
     FilmStockInfo {
@@ -599,6 +655,7 @@ pub static FILM_STOCKS: &[FilmStockInfo] = &[
         tungsten: false,
         engine: FilmEngine::QlickLab,
         group: FilmGroup::BlackAndWhite,
+        iso: Some(50),
     },
 ];
 
@@ -634,6 +691,106 @@ pub fn edit_balance(tungsten: bool) -> LutBalance {
     }
 }
 
+#[derive(Deserialize)]
+struct ProfileMeta {
+    info: ProfileInfoMeta,
+}
+
+#[derive(Deserialize)]
+struct ProfileInfoMeta {
+    name: Option<String>,
+    target_print: Option<String>,
+}
+
+fn embedded_profile_bytes(engine: FilmEngine, id: &str) -> Option<&'static [u8]> {
+    let rel = format!("profiles/{id}.json");
+    match engine {
+        FilmEngine::Rollchrome => EMBEDDED_FILES
+            .iter()
+            .find(|(path, _)| *path == rel)
+            .map(|(_, bytes)| *bytes),
+        FilmEngine::QlickLab => {
+            #[cfg(feature = "film-ql")]
+            {
+                EMBEDDED_FILES_QL
+                    .iter()
+                    .find(|(path, _)| *path == rel)
+                    .map(|(_, bytes)| *bytes)
+            }
+            #[cfg(not(feature = "film-ql"))]
+            {
+                None
+            }
+        }
+    }
+}
+
+fn read_profile_meta(engine: FilmEngine, id: &str) -> Result<ProfileInfoMeta, String> {
+    let bytes = embedded_profile_bytes(engine, id)
+        .ok_or_else(|| format!("missing embedded profile '{id}' for {engine:?}"))?;
+    let parsed: ProfileMeta = serde_json::from_slice(bytes)
+        .map_err(|e| format!("failed to parse profile '{id}' for {engine:?}: {e}"))?;
+    Ok(parsed.info)
+}
+
+fn print_name_for(stock: &FilmStockInfo) -> Option<String> {
+    if stock.is_slide {
+        return None;
+    }
+
+    type PrintNameCache =
+        std::sync::Mutex<std::collections::HashMap<(FilmEngine, String), Option<String>>>;
+    static PRINT_NAMES: std::sync::OnceLock<PrintNameCache> = std::sync::OnceLock::new();
+
+    let resolve = || -> Result<String, String> {
+        let film_info = read_profile_meta(stock.engine, stock.id)?;
+        let print_id = print_for(stock, film_info.target_print.as_deref())
+            .map_err(|e| format!("failed to resolve print for '{}': {e}", stock.id))?;
+
+        let cache =
+            PRINT_NAMES.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        {
+            let guard = cache
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(cached) = guard.get(&(stock.engine, print_id.clone())) {
+                return cached
+                    .clone()
+                    .ok_or_else(|| format!("print profile '{print_id}' has no name"));
+            }
+        }
+
+        let print_info = read_profile_meta(stock.engine, &print_id)?;
+        let name = print_info
+            .name
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty());
+
+        let mut guard = cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.insert((stock.engine, print_id.clone()), name.clone());
+
+        name.ok_or_else(|| {
+            format!(
+                "print profile '{print_id}' for '{:?}' has no name",
+                stock.engine
+            )
+        })
+    };
+
+    match resolve() {
+        Ok(name) => Some(name),
+        Err(msg) => {
+            if cfg!(test) {
+                panic!("{msg}");
+            }
+            eprintln!("film_look_list: {msg}");
+            None
+        }
+    }
+}
+
 /// Lists all supported film stocks as BuiltinLookInfo items.
 pub fn film_look_list() -> Vec<BuiltinLookInfo> {
     FILM_STOCKS
@@ -650,6 +807,9 @@ pub fn film_look_list() -> Vec<BuiltinLookInfo> {
                 s.tungsten,
             ),
             group: Some(s.group),
+            engine: Some(s.engine),
+            iso: s.iso,
+            print_name: print_name_for(s),
         })
         .collect()
 }
@@ -1107,7 +1267,6 @@ static PIPELINE_CACHE: std::sync::Mutex<PipelineCache> = std::sync::Mutex::new(P
     entries: std::collections::VecDeque::new(),
 });
 
-#[cfg(any(feature = "film", feature = "film-ql"))]
 fn print_for(stock: &FilmStockInfo, target_print: Option<&str>) -> Result<String, Error> {
     if stock.is_slide {
         Ok(stock.id.to_string())
@@ -2779,5 +2938,99 @@ mod kept_tests {
                 "daylight stock {stock} must ignore daylight_filter and produce identical output"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod look_list_tests {
+    use super::*;
+
+    const THIRD_STOP_FILM_SPEEDS: &[u16] = &[
+        25, 32, 40, 50, 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600,
+        2000, 2500, 3200,
+    ];
+
+    #[test]
+    fn film_look_list_isos_are_valid_third_stop_speeds_and_match_table() {
+        let list = film_look_list();
+        assert_eq!(list.len(), FILM_STOCKS.len());
+        for (stock, item) in FILM_STOCKS.iter().zip(list.iter()) {
+            assert_eq!(item.iso, stock.iso, "iso mismatch for {}", stock.id);
+            if let Some(iso) = item.iso {
+                assert!(
+                    THIRD_STOP_FILM_SPEEDS.contains(&iso),
+                    "stock {} has unexpected iso {iso} outside 25..=3200 third-stop scale",
+                    stock.id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn film_look_list_engines_match_stock_info() {
+        let list = film_look_list();
+        for (stock, item) in FILM_STOCKS.iter().zip(list.iter()) {
+            assert_eq!(
+                item.engine,
+                Some(stock.engine),
+                "engine mismatch for {}",
+                stock.id
+            );
+        }
+    }
+
+    #[test]
+    fn film_look_list_print_names_match_slide_and_profile_names() {
+        let list = film_look_list();
+        for (stock, item) in FILM_STOCKS.iter().zip(list.iter()) {
+            if stock.is_slide {
+                assert_eq!(
+                    item.print_name, None,
+                    "slide {} must have no print_name",
+                    stock.id
+                );
+            } else {
+                assert!(
+                    item.print_name.is_some(),
+                    "non-slide {} must have a print_name",
+                    stock.id
+                );
+            }
+        }
+
+        let portra_400 = list
+            .iter()
+            .find(|i| i.id == "film:kodak_portra_400")
+            .expect("kodak_portra_400");
+        let portra_endura = read_profile_meta(FilmEngine::Rollchrome, "kodak_portra_endura")
+            .expect("kodak_portra_endura meta");
+        assert_eq!(portra_400.print_name, portra_endura.name);
+    }
+
+    #[cfg(feature = "film-ql")]
+    #[test]
+    fn film_look_list_with_qlick_lab_has_53_entries_14_slides_and_resolved_bw_prints() {
+        let list = film_look_list();
+        assert_eq!(list.len(), 53);
+        let slides = list.iter().filter(|i| i.print_name.is_none()).count();
+        let prints = list.iter().filter(|i| i.print_name.is_some()).count();
+        assert_eq!(slides, 14);
+        assert_eq!(prints, 39);
+
+        let doublex = list
+            .iter()
+            .find(|i| i.id == "film:kodak_doublex")
+            .expect("kodak_doublex");
+        let kodak_2302 =
+            read_profile_meta(FilmEngine::QlickLab, "kodak_2302").expect("kodak_2302 meta");
+        assert_eq!(doublex.print_name, kodak_2302.name);
+
+        let hp5 = list
+            .iter()
+            .find(|i| i.id == "film:ilford_hp5_plus")
+            .expect("ilford_hp5_plus");
+        let ilford_paper = read_profile_meta(FilmEngine::QlickLab, "ilford_mgrc_deluxe_grade2")
+            .expect("ilford_mgrc_deluxe_grade2 meta");
+        assert_eq!(hp5.print_name, ilford_paper.name);
     }
 }

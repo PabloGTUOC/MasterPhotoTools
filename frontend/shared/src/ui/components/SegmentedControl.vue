@@ -28,6 +28,7 @@ const props = withDefaults(
     label: string;
     role?: 'radio' | 'tabs';
     size?: 'md' | 'sm';
+    idPrefix?: string;
   }>(),
   {
     role: 'radio',
@@ -131,12 +132,14 @@ function onKeyDown(e: KeyboardEvent, index: number) {
       v-for="(option, index) in props.options"
       :key="option.value"
       :ref="(el) => setButtonRef(el, index)"
+      :id="props.idPrefix ? `${props.idPrefix}-${option.value}` : undefined"
       type="button"
       class="segmented__option"
       :class="{ 'is-active': option.value === props.modelValue }"
       :role="itemRole"
       :aria-checked="isTabs ? undefined : option.value === props.modelValue"
       :aria-selected="isTabs ? option.value === props.modelValue : undefined"
+      :aria-controls="props.idPrefix && isTabs ? `${props.idPrefix}-${option.value}-panel` : undefined"
       :tabindex="index === tabbableIndex ? 0 : -1"
       :disabled="option.disabled"
       @click="selectOption(option)"

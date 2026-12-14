@@ -35,9 +35,11 @@ import type {
 } from '@host/api';
 import { desktop } from '@host/api';
 import AdjustmentSlider from '../components/AdjustmentSlider.vue';
+import CollapsibleSection from '../components/CollapsibleSection.vue';
 import Filmstrip, { type FilmstripItem } from '../components/Filmstrip.vue';
 import JobProgress from '@ui/components/JobProgress.vue';
 import PathField from '@ui/components/PathField.vue';
+import SegmentedControl, { type SegmentedOption } from '@ui/components/SegmentedControl.vue';
 import { useRoots } from '@ui/useRoots';
 import { STATUS_STRIP } from '../statusStrip';
 
@@ -53,6 +55,7 @@ import {
   moduleFormat,
   moduleOutput,
   moduleScope,
+  moduleInspectorTab,
   moduleJobId,
   moduleIsDeveloping,
   NEUTRAL_LOOK,
@@ -87,6 +90,19 @@ watch(scope, (s) => {
   moduleScope.value = s;
 });
 
+// Inspector tabs (QL-3b)
+const INSPECTOR_TABS: SegmentedOption[] = [
+  { value: 'look', label: 'Look' },
+  { value: 'light', label: 'Light' },
+  { value: 'output', label: 'Output' },
+];
+const inspectorTab = computed<'look' | 'light' | 'output'>({
+  get: () => moduleInspectorTab.value,
+  set: (tab) => {
+    moduleInspectorTab.value = tab;
+  },
+});
+
 // Looks library
 const builtinLooks = ref<BuiltinLookInfo[]>([]);
 const filmLooks = ref<BuiltinLookInfo[]>([]);
@@ -107,6 +123,42 @@ watch(previewUrl, (url) => {
 // Workspace sizing & divider (DV-17)
 const workspaceEl = ref<HTMLElement | null>(null);
 const previewDisplayEl = ref<HTMLElement | null>(null);
+const previewAspectRatio = ref<number | null>(null);
+const stageSize = ref<{ w: number; h: number }>({ w: 0, h: 0 });
+let stageObserver: ResizeObserver | null = null;
+
+function onPreviewImageLoad(e: Event) {
+  const img = e.target as HTMLImageElement | null;
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    previewAspectRatio.value = img.naturalWidth / img.naturalHeight;
+  }
+}
+
+function updateStageSize() {
+  const el = previewDisplayEl.value;
+  if (!el) return;
+  stageSize.value = { w: el.clientWidth, h: el.clientHeight };
+}
+
+watch(previewDisplayEl, (el) => {
+  stageObserver?.disconnect();
+  stageObserver = null;
+  if (!el) return;
+  updateStageSize();
+  if (typeof ResizeObserver !== 'undefined') {
+    stageObserver = new ResizeObserver(updateStageSize);
+    stageObserver.observe(el);
+  }
+});
+
+const previewFrameStyle = computed((): Record<string, string> => {
+  const ar = previewAspectRatio.value;
+  const { w, h } = stageSize.value;
+  if (!ar || w <= 0 || h <= 0) return {};
+  return w / h >= ar
+    ? { height: '100%', width: 'auto', aspectRatio: String(ar) }
+    : { width: '100%', height: 'auto', aspectRatio: String(ar) };
+});
 
 const MIN_SETTINGS_WIDTH = 320;
 const MAX_SETTINGS_WIDTH = 560;
@@ -744,6 +796,123 @@ const selectedNoiseReduction = computed(() => {
   return first;
 });
 
+// QL-3b: Film card and Light-tab section changed indicators
+interface FilmCardInfo {
+  mixed: boolean;
+  name: string;
+  meta: string | null;
+  tungstenLine: string | null;
+}
+
+const filmCardInfo = computed<FilmCardInfo>(() => {
+  if (selectedLook.value === '__mixed__') {
+    return { mixed: true, name: 'Mixed looks', meta: null, tungstenLine: null };
+  }
+  const target = lastClicked.value ?? selection.value[0] ?? null;
+  const assignment = target ? moduleAssignments.value[target] : undefined;
+  const lookId = assignment?.look ?? null;
+  if (!lookId || lookId === NEUTRAL_LOOK) {
+    return { mixed: false, name: 'Neutral (Apple)', meta: 'Apple', tungstenLine: null };
+  }
+  if (lookId === NEUTRAL_ROLLCHROME_LOOK) {
+    return { mixed: false, name: 'Neutral (Rollchrome)', meta: 'Rollchrome', tungstenLine: null };
+  }
+  if (lookId === SKIP_LOOK) {
+    return { mixed: false, name: 'Skip', meta: null, tungstenLine: null };
+  }
+  const film = filmLooks.value.find((f) => f.id === lookId);
+  if (film) {
+    const groupLabel = FILM_GROUP_DEFS.find((g) => g.key === film.group)?.label ?? null;
+    const meta = [film.maker, groupLabel].filter(Boolean).join(' · ') || null;
+    const tungstenLine = film.tungsten
+      ? assignment?.daylight_filter
+        ? 'Tungsten · 85B filter on'
+        : 'Tungsten · blue in daylight'
+      : null;
+    return { mixed: false, name: film.name, meta, tungstenLine };
+  }
+  const builtin = builtinLooks.value.find((b) => b.id === lookId);
+  if (builtin) {
+    return { mixed: false, name: builtin.name, meta: builtin.maker || null, tungstenLine: null };
+  }
+  const lut = lutLibrary.value.luts.find((l) => l.name === lookId);
+  if (lut) {
+    return { mixed: false, name: lut.name, meta: 'My LUTs', tungstenLine: null };
+  }
+  return { mixed: false, name: lookDisplayName(lookId), meta: null, tungstenLine: null };
+});
+
+const noiseDefault = computed(() =>
+  isAppleNeutralSelected.value ? (activeAppleDefaults.value?.noise_reduction ?? 25) : 25,
+);
+const sharpenDefault = computed(() =>
+  isAppleNeutralSelected.value ? (activeAppleDefaults.value?.sharpness ?? SHARPEN_DEFAULT) : SHARPEN_DEFAULT,
+);
+
+const isExposureMixed = computed(() => {
+  if (selection.value.length <= 1) return false;
+  const first = moduleAssignments.value[selection.value[0]]?.exposure_ev ?? 0.0;
+  return !selection.value.every((name) => (moduleAssignments.value[name]?.exposure_ev ?? 0.0) === first);
+});
+
+const isNoiseMixed = computed(() => {
+  if (selection.value.length <= 1) return false;
+  if (isAppleNeutralSelected.value) {
+    const first = moduleAssignments.value[selection.value[0]]?.apple_noise_reduction ?? null;
+    return !selection.value.every((name) => (moduleAssignments.value[name]?.apple_noise_reduction ?? null) === first);
+  }
+  const first = moduleAssignments.value[selection.value[0]]?.noise_reduction ?? 25;
+  return !selection.value.every((name) => (moduleAssignments.value[name]?.noise_reduction ?? 25) === first);
+});
+
+const isSharpenMixed = computed(() => {
+  if (selection.value.length <= 1) return false;
+  if (isAppleNeutralSelected.value) {
+    const first = moduleAssignments.value[selection.value[0]]?.apple_sharpness ?? null;
+    return !selection.value.every((name) => (moduleAssignments.value[name]?.apple_sharpness ?? null) === first);
+  }
+  const first = moduleAssignments.value[selection.value[0]]?.capture_sharpening ?? SHARPEN_DEFAULT;
+  return !selection.value.every((name) => (moduleAssignments.value[name]?.capture_sharpening ?? SHARPEN_DEFAULT) === first);
+});
+
+const isExposureChanged = computed(() => {
+  if (selection.value.length === 0) return false;
+  return isExposureMixed.value || selectedExposure.value !== 0;
+});
+
+const isWhiteBalanceChanged = computed(() => {
+  if (selection.value.length === 0) return false;
+  return (
+    isTemperatureMixed.value ||
+    selectedTemperature.value !== activeAsShotTemperature.value ||
+    isTintMixed.value ||
+    selectedTint.value !== 0
+  );
+});
+
+const isToneChanged = computed(() => {
+  if (selection.value.length === 0) return false;
+  return (
+    isContrastMixed.value ||
+    selectedContrast.value !== 0 ||
+    isHighlightsMixed.value ||
+    selectedHighlights.value !== 0 ||
+    isShadowsMixed.value ||
+    selectedShadows.value !== 0
+  );
+});
+
+const isDetailChanged = computed(() => {
+  if (selection.value.length === 0) return false;
+  return (
+    isNoiseMixed.value ||
+    selectedNoiseReduction.value !== noiseDefault.value ||
+    isSharpenMixed.value ||
+    selectedSharpening.value !== sharpenDefault.value ||
+    selectedLens.value !== true
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Actions: folder scan & sequential thumbnail loading
 // ---------------------------------------------------------------------------
@@ -1248,6 +1417,8 @@ function handleJobDone() {
 // ---------------------------------------------------------------------------
 
 onBeforeUnmount(() => {
+  stageObserver?.disconnect();
+  stageObserver = null;
   insetObserver?.disconnect();
   insetObserver = null;
   if (strip) strip.detailsInsetRight = 0;
@@ -1385,13 +1556,19 @@ onMounted(async () => {
           </div>
 
           <div ref="previewDisplayEl" class="preview-display">
-            <img
-              v-if="previewUrl"
-              :src="previewUrl"
-              :alt="lastClicked ?? 'Preview'"
-              class="preview-img"
-              data-testid="preview-image"
-            />
+            <div v-if="previewUrl" class="preview-frame" :style="previewFrameStyle">
+              <img
+                :src="previewUrl"
+                :alt="lastClicked ?? 'Preview'"
+                class="preview-img"
+                data-testid="preview-image"
+                @load="onPreviewImageLoad"
+              />
+              <span class="crop-mark crop-mark--tl" aria-hidden="true" />
+              <span class="crop-mark crop-mark--tr" aria-hidden="true" />
+              <span class="crop-mark crop-mark--bl" aria-hidden="true" />
+              <span class="crop-mark crop-mark--br" aria-hidden="true" />
+            </div>
             <div v-else-if="previewError" class="preview-error">
               {{ previewError }}
             </div>
@@ -1434,150 +1611,192 @@ onMounted(async () => {
         />
       </div>
 
-      <!-- Right: Adjustments and controls -->
-      <aside ref="controlsPanelRef" class="controls-panel">
-        <div class="controls-settings">
-          <!-- Adjustments for selection -->
-        <div class="adjustments-box" :class="{ disabled: selection.length === 0 }">
-          <div class="selection-summary mono">
-            Selection: {{ selection.length }} of {{ photos.length }} selected
+      <!-- Right: Floating inspector in three tabs (QL-3b) -->
+      <aside ref="controlsPanelRef" class="controls-panel panel--floating">
+        <div class="inspector-tabs">
+          <SegmentedControl
+            v-model="inspectorTab"
+            :options="INSPECTOR_TABS"
+            label="Settings"
+            role="tabs"
+            size="sm"
+            id-prefix="develop-tab"
+          />
+        </div>
+
+        <!-- Look tab -->
+        <div
+          v-show="inspectorTab === 'look'"
+          id="develop-tab-look-panel"
+          role="tabpanel"
+          aria-labelledby="develop-tab-look"
+          class="inspector-panel"
+        >
+          <div class="section film-card" data-testid="film-card">
+            <div class="film-card__name">{{ filmCardInfo.name }}</div>
+            <template v-if="!filmCardInfo.mixed">
+              <div v-if="filmCardInfo.meta" class="film-card__meta">{{ filmCardInfo.meta }}</div>
+              <div v-if="filmCardInfo.tungstenLine" class="film-card__tungsten">
+                {{ filmCardInfo.tungstenLine }}
+              </div>
+              <div v-if="shownPhotoHasFilmLook" class="film-credit-line muted" data-testid="film-credit">
+                Film simulation: spektrafilm (GPL-3.0) · film data CC BY-SA 4.0.
+              </div>
+            </template>
           </div>
 
-          <!-- Film look picker -->
-          <div class="control-row">
-            <label class="control-label" for="develop-look-select">Film look</label>
-            <select
-              id="develop-look-select"
-              class="look-select"
-              data-testid="look-select"
-              :disabled="selection.length === 0 || isDeveloping"
-              :value="selectedLook"
-              @change="onLookChange"
-            >
-              <option v-if="selectedLook === '__mixed__'" value="__mixed__" disabled>
-                (Multiple looks selected)
-              </option>
-              <optgroup label="Neutral">
-                <option value="">Neutral (Apple)</option>
-                <option :value="NEUTRAL_ROLLCHROME_LOOK" data-testid="look-neutral-rollchrome">
-                  Neutral (Rollchrome)
-                </option>
-                <option value="skip" data-testid="look-skip">Skip (don't develop)</option>
-              </optgroup>
-              <optgroup
-                v-for="group in filmLookGroups"
-                :key="group.key"
-                :label="group.label"
-              >
-                <option
-                  v-for="look in group.looks"
-                  :key="look.id"
-                  :value="look.id"
-                >
-                  {{ look.name }}
-                </option>
-              </optgroup>
-              <optgroup v-if="fujifilmLooks.length" label="Fujifilm">
-                <option
-                  v-for="look in fujifilmLooks"
-                  :key="look.id"
-                  :value="look.id"
-                >
-                  {{ look.name }}
-                </option>
-              </optgroup>
-              <optgroup v-if="ricohLooks.length" label="Ricoh">
-                <option
-                  v-for="look in ricohLooks"
-                  :key="look.id"
-                  :value="look.id"
-                >
-                  {{ look.name }}
-                </option>
-              </optgroup>
-              <optgroup v-if="lutLibrary.luts.length" label="My LUTs">
-                <option
-                  v-for="lut in lutLibrary.luts"
-                  :key="lut.name"
-                  :value="lut.name"
-                >
-                  {{ lut.name }}
-                </option>
-              </optgroup>
-            </select>
-            <div v-if="shownPhotoHasFilmLook" class="film-credit-line muted" data-testid="film-credit">
-              Film simulation: spektrafilm (GPL-3.0) · film data CC BY-SA 4.0.
+          <div class="section adjustments-box" :class="{ disabled: selection.length === 0 }">
+            <div class="selection-summary mono">
+              Selection: {{ selection.length }} of {{ photos.length }} selected
             </div>
-          </div>
 
-          <!-- Grain setting for film looks (DV-4) -->
-          <div v-if="allSelectedHaveFilmLook" class="control-row">
-            <label class="control-label" for="develop-grain-select">Grain</label>
-            <select
-              id="develop-grain-select"
-              class="look-select"
-              data-testid="grain-select"
-              :disabled="selection.length === 0 || isDeveloping"
-              :value="selectedGrain"
-              @change="onGrainChange"
-            >
-              <option v-if="selectedGrain === '__mixed__'" value="__mixed__" disabled>
-                (Multiple)
-              </option>
-              <option value="off">Off</option>
-              <option value="fine">Fine</option>
-              <option value="standard">35 mm</option>
-            </select>
-          </div>
-
-          <!-- Wratten 85B daylight filter for tungsten film stocks (QL-1c) -->
-          <div v-if="allSelectedHaveTungstenFilmLook" class="control-row">
-            <label
-              class="checkbox"
-              title="Tungsten film is blue in daylight. An 85B on the lens balances it."
-            >
-              <input
-                type="checkbox"
-                data-testid="daylight-filter"
-                title="Tungsten film is blue in daylight. An 85B on the lens balances it."
-                :checked="selectedDaylightFilter === true"
-                :indeterminate="selectedDaylightFilter === 'mixed'"
+            <!-- Film look picker -->
+            <div class="control-row">
+              <label class="control-label" for="develop-look-select">Film look</label>
+              <select
+                id="develop-look-select"
+                class="look-select"
+                data-testid="look-select"
                 :disabled="selection.length === 0 || isDeveloping"
-                @change="onDaylightFilterChange(($event.target as HTMLInputElement).checked)"
-              />
-              85B filter (daylight)
-              <span v-if="selectedDaylightFilter === 'mixed'" class="muted mono" data-testid="daylight-filter-mixed">(mixed)</span>
-            </label>
-          </div>
-
-          <!-- Save the film stock as a LUT for other editors (DV-6) -->
-          <div v-if="lutStock" class="control-row lut-row">
-            <label class="checkbox">
-              <input
-                v-model="lutNeutral"
-                type="checkbox"
-                data-testid="lut-neutral"
-                :disabled="isSavingLut"
-              />
-              Neutral grey (daylight)
-            </label>
-            <button
-              type="button"
-              class="secondary"
-              data-testid="save-lut"
-              :disabled="isSavingLut || !folder.trim()"
-              @click="saveLut"
-            >
-              {{ isSavingLut ? 'Saving LUT…' : 'Save as LUT' }}
-            </button>
-            <div v-if="lutPath" class="muted mono lut-path" data-testid="lut-path">
-              Saved: {{ lutPath }}
+                :value="selectedLook"
+                @change="onLookChange"
+              >
+                <option v-if="selectedLook === '__mixed__'" value="__mixed__" disabled>
+                  (Multiple looks selected)
+                </option>
+                <optgroup label="Neutral">
+                  <option value="">Neutral (Apple)</option>
+                  <option :value="NEUTRAL_ROLLCHROME_LOOK" data-testid="look-neutral-rollchrome">
+                    Neutral (Rollchrome)
+                  </option>
+                  <option value="skip" data-testid="look-skip">Skip (don't develop)</option>
+                </optgroup>
+                <optgroup
+                  v-for="group in filmLookGroups"
+                  :key="group.key"
+                  :label="group.label"
+                >
+                  <option
+                    v-for="look in group.looks"
+                    :key="look.id"
+                    :value="look.id"
+                  >
+                    {{ look.name }}
+                  </option>
+                </optgroup>
+                <optgroup v-if="fujifilmLooks.length" label="Fujifilm">
+                  <option
+                    v-for="look in fujifilmLooks"
+                    :key="look.id"
+                    :value="look.id"
+                  >
+                    {{ look.name }}
+                  </option>
+                </optgroup>
+                <optgroup v-if="ricohLooks.length" label="Ricoh">
+                  <option
+                    v-for="look in ricohLooks"
+                    :key="look.id"
+                    :value="look.id"
+                  >
+                    {{ look.name }}
+                  </option>
+                </optgroup>
+                <optgroup v-if="lutLibrary.luts.length" label="My LUTs">
+                  <option
+                    v-for="lut in lutLibrary.luts"
+                    :key="lut.name"
+                    :value="lut.name"
+                  >
+                    {{ lut.name }}
+                  </option>
+                </optgroup>
+              </select>
             </div>
-            <div v-if="lutError" class="error-line" role="alert">{{ lutError }}</div>
-          </div>
 
-          <!-- Exposure adjustment -->
-          <div class="control-row">
+            <!-- Grain setting for film looks (DV-4) -->
+            <div v-if="allSelectedHaveFilmLook" class="control-row">
+              <label class="control-label" for="develop-grain-select">Grain</label>
+              <select
+                id="develop-grain-select"
+                class="look-select"
+                data-testid="grain-select"
+                :disabled="selection.length === 0 || isDeveloping"
+                :value="selectedGrain"
+                @change="onGrainChange"
+              >
+                <option v-if="selectedGrain === '__mixed__'" value="__mixed__" disabled>
+                  (Multiple)
+                </option>
+                <option value="off">Off</option>
+                <option value="fine">Fine</option>
+                <option value="standard">35 mm</option>
+              </select>
+            </div>
+
+            <!-- Wratten 85B daylight filter for tungsten film stocks (QL-1c) -->
+            <div v-if="allSelectedHaveTungstenFilmLook" class="control-row">
+              <label
+                class="checkbox"
+                title="Tungsten film is blue in daylight. An 85B on the lens balances it."
+              >
+                <input
+                  type="checkbox"
+                  data-testid="daylight-filter"
+                  title="Tungsten film is blue in daylight. An 85B on the lens balances it."
+                  :checked="selectedDaylightFilter === true"
+                  :indeterminate="selectedDaylightFilter === 'mixed'"
+                  :disabled="selection.length === 0 || isDeveloping"
+                  @change="onDaylightFilterChange(($event.target as HTMLInputElement).checked)"
+                />
+                85B filter (daylight)
+                <span v-if="selectedDaylightFilter === 'mixed'" class="muted mono" data-testid="daylight-filter-mixed">(mixed)</span>
+              </label>
+            </div>
+
+            <!-- Save the film stock as a LUT for other editors (DV-6) -->
+            <div v-if="lutStock" class="control-row lut-row">
+              <label class="checkbox">
+                <input
+                  v-model="lutNeutral"
+                  type="checkbox"
+                  data-testid="lut-neutral"
+                  :disabled="isSavingLut"
+                />
+                Neutral grey (daylight)
+              </label>
+              <button
+                type="button"
+                class="secondary"
+                data-testid="save-lut"
+                :disabled="isSavingLut || !folder.trim()"
+                @click="saveLut"
+              >
+                {{ isSavingLut ? 'Saving LUT…' : 'Save as LUT' }}
+              </button>
+              <div v-if="lutPath" class="muted mono lut-path" data-testid="lut-path">
+                Saved: {{ lutPath }}
+              </div>
+              <div v-if="lutError" class="error-line" role="alert">{{ lutError }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Light tab -->
+        <div
+          v-show="inspectorTab === 'light'"
+          id="develop-tab-light-panel"
+          role="tabpanel"
+          aria-labelledby="develop-tab-light"
+          class="inspector-panel"
+        >
+          <CollapsibleSection
+            title="EXPOSURE"
+            test-id="section-exposure"
+            :show-reset="false"
+            :changed="isExposureChanged"
+            :disabled="selection.length === 0"
+          >
             <AdjustmentSlider
               label="Exposure"
               :min="-4"
@@ -1591,101 +1810,109 @@ onMounted(async () => {
               @change="onExposureChange"
               @update:model-value="onExposureInput"
             />
-          </div>
+          </CollapsibleSection>
 
-          <!-- Light group: Temperature, Tint, Contrast, Highlights, Shadows (QL-2) -->
-          <div class="control-group" data-testid="light-group">
-            <div class="control-label">Light</div>
-            <div class="control-row">
-              <AdjustmentSlider
-                label="Temperature"
-                :min="2000"
-                :max="12000"
-                :step="50"
-                unit=" K"
-                :default-value="activeAsShotTemperature"
-                :marker-value="activeAsShotTemperature"
-                :model-value="selectedTemperature"
-                :tag="isTemperatureMixed ? 'mixed' : undefined"
-                :disabled="selection.length === 0 || isDeveloping"
-                track="temperature"
-                test-id="temperature-slider"
-                @change="onTemperatureChange"
-                @update:model-value="onTemperatureInput"
-              />
-            </div>
-            <div class="control-row">
-              <AdjustmentSlider
-                label="Tint"
-                :min="-100"
-                :max="100"
-                :step="1"
-                :default-value="0"
-                :model-value="selectedTint"
-                :tag="isTintMixed ? 'mixed' : undefined"
-                :disabled="selection.length === 0 || isDeveloping"
-                track="tint"
-                test-id="tint-slider"
-                @change="onLightChange('tint', $event)"
-                @update:model-value="onLightInput('tint', $event)"
-              />
-            </div>
-            <div class="control-row">
-              <AdjustmentSlider
-                label="Contrast"
-                :min="-100"
-                :max="100"
-                :step="1"
-                :default-value="0"
-                :model-value="selectedContrast"
-                :tag="isContrastMixed ? 'mixed' : undefined"
-                :disabled="selection.length === 0 || isDeveloping"
-                test-id="contrast-slider"
-                @change="onLightChange('contrast', $event)"
-                @update:model-value="onLightInput('contrast', $event)"
-              />
-            </div>
-            <div class="control-row">
-              <AdjustmentSlider
-                label="Highlights"
-                :min="-100"
-                :max="isAppleNeutralSelected ? 0 : 100"
-                :step="1"
-                :default-value="0"
-                :model-value="selectedHighlights"
-                :tag="isHighlightsMixed ? 'mixed' : undefined"
-                :title="isAppleNeutralSelected ? 'Apple\'s engine can only recover highlights' : undefined"
-                :disabled="selection.length === 0 || isDeveloping"
-                test-id="highlights-slider"
-                @change="onLightChange('highlights', $event)"
-                @update:model-value="onLightInput('highlights', $event)"
-              />
-            </div>
-            <div class="control-row">
-              <AdjustmentSlider
-                label="Shadows"
-                :min="-100"
-                :max="100"
-                :step="1"
-                :default-value="0"
-                :model-value="selectedShadows"
-                :tag="isShadowsMixed ? 'mixed' : undefined"
-                :disabled="selection.length === 0 || isDeveloping"
-                test-id="shadows-slider"
-                @change="onLightChange('shadows', $event)"
-                @update:model-value="onLightInput('shadows', $event)"
-              />
-            </div>
-          </div>
+          <CollapsibleSection
+            title="WHITE BALANCE"
+            test-id="section-white-balance"
+            :show-reset="false"
+            :changed="isWhiteBalanceChanged"
+            :disabled="selection.length === 0"
+          >
+            <AdjustmentSlider
+              label="Temperature"
+              :min="2000"
+              :max="12000"
+              :step="50"
+              unit=" K"
+              :default-value="activeAsShotTemperature"
+              :marker-value="activeAsShotTemperature"
+              :model-value="selectedTemperature"
+              :tag="isTemperatureMixed ? 'mixed' : undefined"
+              :disabled="selection.length === 0 || isDeveloping"
+              track="temperature"
+              test-id="temperature-slider"
+              @change="onTemperatureChange"
+              @update:model-value="onTemperatureInput"
+            />
+            <AdjustmentSlider
+              label="Tint"
+              :min="-100"
+              :max="100"
+              :step="1"
+              :default-value="0"
+              :model-value="selectedTint"
+              :tag="isTintMixed ? 'mixed' : undefined"
+              :disabled="selection.length === 0 || isDeveloping"
+              track="tint"
+              test-id="tint-slider"
+              @change="onLightChange('tint', $event)"
+              @update:model-value="onLightInput('tint', $event)"
+            />
+          </CollapsibleSection>
 
-          <!-- Noise reduction adjustment (DV-5 / AR-2) -->
-          <div class="control-row">
+          <CollapsibleSection
+            title="TONE"
+            test-id="section-tone"
+            :show-reset="false"
+            :changed="isToneChanged"
+            :disabled="selection.length === 0"
+          >
+            <AdjustmentSlider
+              label="Contrast"
+              :min="-100"
+              :max="100"
+              :step="1"
+              :default-value="0"
+              :model-value="selectedContrast"
+              :tag="isContrastMixed ? 'mixed' : undefined"
+              :disabled="selection.length === 0 || isDeveloping"
+              test-id="contrast-slider"
+              @change="onLightChange('contrast', $event)"
+              @update:model-value="onLightInput('contrast', $event)"
+            />
+            <AdjustmentSlider
+              label="Highlights"
+              :min="-100"
+              :max="isAppleNeutralSelected ? 0 : 100"
+              :step="1"
+              :default-value="0"
+              :model-value="selectedHighlights"
+              :tag="isHighlightsMixed ? 'mixed' : undefined"
+              :title="isAppleNeutralSelected ? 'Apple\'s engine can only recover highlights' : undefined"
+              :disabled="selection.length === 0 || isDeveloping"
+              test-id="highlights-slider"
+              @change="onLightChange('highlights', $event)"
+              @update:model-value="onLightInput('highlights', $event)"
+            />
+            <AdjustmentSlider
+              label="Shadows"
+              :min="-100"
+              :max="100"
+              :step="1"
+              :default-value="0"
+              :model-value="selectedShadows"
+              :tag="isShadowsMixed ? 'mixed' : undefined"
+              :disabled="selection.length === 0 || isDeveloping"
+              test-id="shadows-slider"
+              @change="onLightChange('shadows', $event)"
+              @update:model-value="onLightInput('shadows', $event)"
+            />
+          </CollapsibleSection>
+
+          <CollapsibleSection
+            title="DETAIL"
+            test-id="section-detail"
+            :show-reset="false"
+            :changed="isDetailChanged"
+            :disabled="selection.length === 0"
+          >
             <AdjustmentSlider
               label="Noise reduction"
               :min="0"
               :max="100"
               :step="5"
-              :default-value="isAppleNeutralSelected ? (activeAppleDefaults?.noise_reduction ?? 25) : 25"
+              :default-value="noiseDefault"
               :model-value="selectedNoiseReduction"
               :tag="isAppleNeutralSelected ? 'Apple' : undefined"
               :disabled="selection.length === 0 || isDeveloping"
@@ -1694,16 +1921,12 @@ onMounted(async () => {
               @change="onNoiseChange"
               @update:model-value="onNoiseInput"
             />
-          </div>
-
-          <!-- Capture sharpening (DV-10 / AR-2). -->
-          <div class="control-row">
             <AdjustmentSlider
               label="Capture sharpening"
               :min="0"
               :max="100"
               :step="5"
-              :default-value="isAppleNeutralSelected ? (activeAppleDefaults?.sharpness ?? SHARPEN_DEFAULT) : SHARPEN_DEFAULT"
+              :default-value="sharpenDefault"
               :model-value="selectedSharpening"
               :tag="isAppleNeutralSelected ? 'Apple' : undefined"
               :disabled="selection.length === 0 || isDeveloping"
@@ -1712,106 +1935,111 @@ onMounted(async () => {
               @change="onSharpenChange"
               @update:model-value="onSharpenInput"
             />
-          </div>
-
-          <!-- Lens correction from the lensfun database (DV-9) -->
-          <div class="control-row">
-            <label class="checkbox">
-              <input
-                type="checkbox"
-                data-testid="lens-correction"
-                :checked="selectedLens === true"
-                :indeterminate="selectedLens === 'mixed'"
-                :disabled="selection.length === 0 || isDeveloping"
-                @change="onLensChange(($event.target as HTMLInputElement).checked)"
-              />
-              Lens correction
-            </label>
-          </div>
+            <div class="control-row">
+              <label class="checkbox">
+                <input
+                  type="checkbox"
+                  data-testid="lens-correction"
+                  :checked="selectedLens === true"
+                  :indeterminate="selectedLens === 'mixed'"
+                  :disabled="selection.length === 0 || isDeveloping"
+                  @change="onLensChange(($event.target as HTMLInputElement).checked)"
+                />
+                Lens correction
+              </label>
+            </div>
+          </CollapsibleSection>
         </div>
 
-        <!-- Output format settings -->
-        <div class="output-box">
-          <span class="box-title">Output settings</span>
-          <div class="format-toggle" role="radiogroup" aria-label="Output format">
-            <label class="format-option">
-              <input
-                v-model="outputType"
-                type="radio"
-                value="jpeg"
-                :disabled="isDeveloping"
-                data-testid="format-jpeg"
-              />
-              <span>JPEG (sRGB)</span>
-            </label>
-            <label class="format-option">
-              <input
-                v-model="outputType"
-                type="radio"
-                value="tiff"
-                :disabled="isDeveloping"
-                data-testid="format-tiff"
-              />
-              <span>TIFF (16-bit ProPhoto RGB)</span>
-            </label>
-            <label class="format-option">
-              <input
-                v-model="outputType"
-                type="radio"
-                value="both"
-                :disabled="isDeveloping"
-                data-testid="format-both"
-              />
-              <span>JPEG + TIFF</span>
-            </label>
-          </div>
+        <!-- Output tab -->
+        <div
+          v-show="inspectorTab === 'output'"
+          id="develop-tab-output-panel"
+          role="tabpanel"
+          aria-labelledby="develop-tab-output"
+          class="inspector-panel"
+        >
+          <div class="section output-box">
+            <span class="section__head">OUTPUT</span>
+            <div class="format-toggle" role="radiogroup" aria-label="Output format">
+              <label class="format-option">
+                <input
+                  v-model="outputType"
+                  type="radio"
+                  value="jpeg"
+                  :disabled="isDeveloping"
+                  data-testid="format-jpeg"
+                />
+                <span>JPEG (sRGB)</span>
+              </label>
+              <label class="format-option">
+                <input
+                  v-model="outputType"
+                  type="radio"
+                  value="tiff"
+                  :disabled="isDeveloping"
+                  data-testid="format-tiff"
+                />
+                <span>TIFF (16-bit ProPhoto RGB)</span>
+              </label>
+              <label class="format-option">
+                <input
+                  v-model="outputType"
+                  type="radio"
+                  value="both"
+                  :disabled="isDeveloping"
+                  data-testid="format-both"
+                />
+                <span>JPEG + TIFF</span>
+              </label>
+            </div>
 
-          <div v-if="outputType !== 'tiff'" class="quality-row">
-            <label for="develop-jpeg-quality" class="control-label">Quality</label>
-            <input
-              id="develop-jpeg-quality"
-              v-model.number="jpegQuality"
-              type="number"
-              min="1"
-              max="100"
-              class="quality-input"
-              data-testid="jpeg-quality-input"
-              :disabled="isDeveloping"
+            <div v-if="outputType !== 'tiff'" class="quality-row">
+              <label for="develop-jpeg-quality" class="control-label">Quality</label>
+              <input
+                id="develop-jpeg-quality"
+                v-model.number="jpegQuality"
+                type="number"
+                min="1"
+                max="100"
+                class="quality-input"
+                data-testid="jpeg-quality-input"
+                :disabled="isDeveloping"
+              />
+            </div>
+
+            <div class="quality-row">
+              <label for="develop-long-edge" class="control-label">Long edge, px</label>
+              <input
+                id="develop-long-edge"
+                v-model="longEdge"
+                type="number"
+                min="1"
+                step="1"
+                placeholder="full"
+                class="quality-input"
+                data-testid="long-edge-input"
+                :disabled="isDeveloping"
+              />
+            </div>
+
+            <PathField
+              v-model="outputFolder"
+              label="Output folder"
+              placeholder="Developed, beside the photographs"
+              :roots="roots"
+              :roots-error="rootsError"
+              :list="listRoots"
+              :disabled="isDeveloping || isPlanning"
+              :overlay="true"
+              data-testid="develop-output-folder"
             />
-          </div>
 
-          <div class="quality-row">
-            <label for="develop-long-edge" class="control-label">Long edge, px</label>
-            <input
-              id="develop-long-edge"
-              v-model="longEdge"
-              type="number"
-              min="1"
-              step="1"
-              placeholder="full"
-              class="quality-input"
-              data-testid="long-edge-input"
-              :disabled="isDeveloping"
-            />
-          </div>
-
-          <PathField
-            v-model="outputFolder"
-            label="Output folder"
-            placeholder="Developed, beside the photographs"
-            :roots="roots"
-            :roots-error="rootsError"
-            :list="listRoots"
-            :disabled="isDeveloping || isPlanning"
-            :overlay="true"
-            data-testid="develop-output-folder"
-          />
-
-          <div class="destination-note muted mono" data-testid="destination-note">
-            Destination: <code>{{ outputDestination }}</code>
+            <div class="destination-note muted mono" data-testid="destination-note">
+              Destination: <code>{{ outputDestination }}</code>
+            </div>
           </div>
         </div>
-      </div>
 
       <!-- Run and Dry-run action buttons -->
       <footer class="actions-box controls-footer">
@@ -2030,6 +2258,7 @@ onMounted(async () => {
   column-gap: 0;
   row-gap: var(--space-3);
   align-items: stretch;
+  padding: var(--space-3) var(--space-3) var(--space-3) 0;
   /* Inside App.vue, row 2 of .develop-page has definite height so max-height: 100%
    * clamps .workspace cleanly with no .content overflow; standalone in a harness
    * with indefinite root height, max-height: 100% is none and calc(100vh - 96px) holds. */
@@ -2051,10 +2280,8 @@ onMounted(async () => {
 }
 
 .preview-box {
-  border: var(--border-hair);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
-  background: var(--bg-panel);
+  padding: 0 var(--space-3);
+  background: var(--void);
   display: grid;
   grid-template-rows: auto 1fr;
   gap: var(--space-2);
@@ -2101,23 +2328,67 @@ onMounted(async () => {
   width: 100%;
   min-height: 0;
   height: 100%;
-  background: var(--bg);
+  background: var(--void);
   display: flex;
   align-items: center;
   justify-content: center;
-  border: var(--border-hair);
   border-radius: var(--radius-none);
   overflow: hidden;
   box-sizing: border-box;
 }
 
-.preview-img {
+.preview-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   max-width: 100%;
   max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.preview-img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
   border-radius: var(--radius-none);
+}
+
+.crop-mark {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.crop-mark--tl {
+  top: 0;
+  left: 0;
+  border-top: 1px solid var(--text-muted);
+  border-left: 1px solid var(--text-muted);
+}
+
+.crop-mark--tr {
+  top: 0;
+  right: 0;
+  border-top: 1px solid var(--text-muted);
+  border-right: 1px solid var(--text-muted);
+}
+
+.crop-mark--bl {
+  bottom: 0;
+  left: 0;
+  border-bottom: 1px solid var(--text-muted);
+  border-left: 1px solid var(--text-muted);
+}
+
+.crop-mark--br {
+  bottom: 0;
+  right: 0;
+  border-bottom: 1px solid var(--text-muted);
+  border-right: 1px solid var(--text-muted);
 }
 
 .develop-settings-divider {
@@ -2162,6 +2433,8 @@ onMounted(async () => {
   grid-row: 1 / 3;
   display: flex;
   flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
   height: 100%;
   max-height: 100%;
   min-height: 0;
@@ -2169,20 +2442,62 @@ onMounted(async () => {
   box-sizing: border-box;
 }
 
-.controls-settings {
+.inspector-tabs {
+  flex-shrink: 0;
+}
+
+.inspector-tabs :deep(.segmented) {
+  display: flex;
+  width: 100%;
+}
+
+.inspector-tabs :deep(.segmented__option) {
+  min-height: 40px;
+  height: 40px;
+}
+
+.inspector-panel {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
   gap: var(--space-3);
   padding-right: var(--space-1);
+}
+
+.film-card {
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+}
+
+.film-card__name {
+  font-family: var(--font-label);
+  font-size: 18px;
+  color: var(--text-heading);
+  line-height: 1.2;
+}
+
+.film-card__meta,
+.film-card__tungsten {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.film-credit-line {
+  font-size: 11px;
+  margin-top: var(--space-1);
 }
 
 .controls-footer {
   flex-shrink: 0;
   margin-top: auto;
-  background: var(--bg-panel);
+  border-top: var(--border-hair);
+  padding-top: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
   position: relative;
   z-index: calc(var(--z-status) + 1); /* above the details drawer */
 }
@@ -2199,12 +2514,8 @@ onMounted(async () => {
 }
 
 .adjustments-box,
-.output-box,
-.actions-box {
-  border: var(--border-hair);
-  border-radius: var(--radius-md);
+.output-box {
   padding: var(--space-3);
-  background: var(--bg-panel);
   display: grid;
   gap: var(--space-3);
 }
@@ -2377,11 +2688,13 @@ onMounted(async () => {
   color: var(--text);
 }
 
-.actions-box {
-  gap: var(--space-2);
+.scope-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
 }
 
-.scope-options {
+.action-buttons {
   display: flex;
   gap: var(--space-3);
 }

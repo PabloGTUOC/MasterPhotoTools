@@ -58,6 +58,9 @@ resolved date is right anyway, this stays a limitation; if it is not, it becomes
 
 ### Develop's film credit names the wrong engine for Qlick Lab's stocks
 
+**Closed 2026-12-14 by QL-3c:** `BuiltinLookInfo` carries the stock's engine, and the credit names Qlick Lab
+for its 40 stocks and spektrafilm for the 13 on Rollchrome's engine. Kept for the history.
+
 Found in QL-3b's review (2026-12-14). The credit line in Develop's Look tab reads *"Film simulation: spektrafilm
 (GPL-3.0) · film data CC BY-SA 4.0."* for every film look. Since QL-1b, 40 of the 53 stocks run on Qlick Lab's
 engine and profiles (GPL-3.0-only), so for those the credit is wrong. It is hard-coded in `Develop.vue`; fixing it

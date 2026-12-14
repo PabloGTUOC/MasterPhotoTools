@@ -12,7 +12,7 @@ publishing was removed on 2026-11-14 — [`docs/rescope-plan.md`](docs/rescope-p
 emulator, in the same repository (RC-1 to RC-3, 2026-11-06). [`docs/rollchrome-plan.md`](docs/rollchrome-plan.md)
 has the decisions and the steps; RC-1 to RC-3 are done, and Develop's first step,
 [DV-1](docs/briefs/DV-1.md), the neutral RAW development, is done, and so are DV-2a
-and DV-2b: Develop's function is complete, DV-3 added twelve built-in looks fitted from chart photographs, DV-4 added 18 physical film simulations with grain, DV-5 noise reduction before the look, DV-7 developing without a look and output choices, DV-8 four photographs at once and 2.9–4.5× faster, DV-6 film stocks saved as LUTs, DV-9 lens correction, DV-10 capture sharpening, DV-11 and DV-12 a neutral that matches Photomator (Apple's curve, the camera's frame, gentler noise reduction), DV-13 the camera's own distortion correction, DV-14 noise reduction that follows the noise and Apple-like output sharpening, DV-15 and DV-16 the Panasonic LX100's RW2 files and its black level, DV-18 its highlights and reds, QL-1c tungsten film blue in daylight unless an 85B is used, and RP-1 gave it its screen. The state
+and DV-2b: Develop's function is complete, DV-3 added twelve built-in looks fitted from chart photographs, DV-4 added 18 physical film simulations with grain, DV-5 noise reduction before the look, DV-7 developing without a look and output choices, DV-8 four photographs at once and 2.9–4.5× faster, DV-6 film stocks saved as LUTs, DV-9 lens correction, DV-10 capture sharpening, DV-11 and DV-12 a neutral that matches Photomator (Apple's curve, the camera's frame, gentler noise reduction), DV-13 the camera's own distortion correction, DV-14 noise reduction that follows the noise and Apple-like output sharpening, DV-15 and DV-16 the Panasonic LX100's RW2 files and its black level, DV-18 its highlights and reds, QL-1c tungsten film blue in daylight unless an 85B is used, QL-3 the rounded look with a histogram, the shot's EXIF line and each film's speed and print, and RP-1 gave it its screen. The state
 before the split is frozen on the **`FullEdition`** branch.
 
 **The project was rescoped on 2026-11-13** ([`docs/rescope-plan.md`](docs/rescope-plan.md)): editing is left to
@@ -129,14 +129,14 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings
 cargo build --workspace
-cargo test --workspace          # 1271 passing (5 ignored) on Mac
+cargo test --workspace          # 1283 passing (6 ignored) on Mac
 cargo test -p phototools-core   # 546 passing — G2
-cargo test -p rollchrome-core   # 559 passing — G2 (no features: the Linux CI's view)
-cargo test -p rollchrome-core --features apple-raw # 570 passing (macOS only)
-cargo test -p rollchrome-core --features film # 583 passing (3 ignored)
-cargo test -p rollchrome-core --features film,film-ql # 596 passing (3 ignored): Qlick Lab's engine (QL-1b)
+cargo test -p rollchrome-core   # 569 passing — G2 (no features: the Linux CI's view)
+cargo test -p rollchrome-core --features apple-raw # 580 passing (macOS only)
+cargo test -p rollchrome-core --features film # 593 passing (4 ignored)
+cargo test -p rollchrome-core --features film,film-ql # 607 passing (4 ignored): Qlick Lab's engine (QL-1b)
 cargo test -p phototools-desktop   # 26 passing
-cargo test -p rollchrome-desktop   # 31 passing
+cargo test -p rollchrome-desktop   # 32 passing
 cargo test -p rollchrome-cli       # 8 passing
 ```
 

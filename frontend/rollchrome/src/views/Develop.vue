@@ -140,12 +140,38 @@ const inspectorTab = computed<'look' | 'light' | 'output'>({
     moduleInspectorTab.value = tab;
   },
 });
+const STORAGE_KEY_HISTOGRAM_VISIBLE = 'rollchrome.develop.histogramVisible';
+
+function loadHistogramVisible(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_HISTOGRAM_VISIBLE);
+    if (raw !== null) return raw === 'true';
+  } catch {
+    // fallback
+  }
+  return true;
+}
+
+function saveHistogramVisible(visible: boolean) {
+  try {
+    localStorage.setItem(STORAGE_KEY_HISTOGRAM_VISIBLE, String(visible));
+  } catch {
+    // ignore
+  }
+}
+
 const histogramMode = computed<HistogramMode>({
   get: () => moduleHistogramMode.value,
   set: (m) => {
     moduleHistogramMode.value = m;
   },
 });
+const histogramVisible = ref(loadHistogramVisible());
+
+function toggleHistogramVisible() {
+  histogramVisible.value = !histogramVisible.value;
+  saveHistogramVisible(histogramVisible.value);
+}
 
 // Looks library
 const builtinLooks = ref<BuiltinLookInfo[]>([]);
@@ -327,9 +353,34 @@ function onWindowPointerUp() {
   }
 }
 
+function isTextInputFocused(): boolean {
+  const active = document.activeElement;
+  if (!active) return false;
+  if ((active as HTMLElement).isContentEditable) return true;
+  const tag = active.tagName.toLowerCase();
+  if (tag === 'textarea' || tag === 'select') return true;
+  if (tag === 'input') {
+    const type = (active as HTMLInputElement).type.toLowerCase();
+    return (
+      type === 'text' ||
+      type === 'number' ||
+      type === 'search' ||
+      type === 'password' ||
+      type === 'email' ||
+      type === 'url'
+    );
+  }
+  return false;
+}
+
 function onWindowKeyDown(e: KeyboardEvent) {
   if (e.key === 'Escape' && isEnlarged.value) {
     isEnlarged.value = false;
+    return;
+  }
+  if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey && !isTextInputFocused()) {
+    e.preventDefault();
+    toggleHistogramVisible();
   }
 }
 
@@ -1680,6 +1731,17 @@ onMounted(async () => {
               >
                 Enlarge
               </button>
+              <button
+                type="button"
+                class="secondary preview-histogram-btn"
+                data-testid="histogram-toggle"
+                :class="{ active: histogramVisible }"
+                :aria-pressed="histogramVisible"
+                title="Histogram (H)"
+                @click="toggleHistogramVisible"
+              >
+                Histogram
+              </button>
             </div>
           </div>
 
@@ -1693,6 +1755,15 @@ onMounted(async () => {
           </p>
 
           <div ref="previewDisplayEl" class="preview-display">
+            <Histogram
+              v-show="histogramVisible && !isEnlarged"
+              v-model:mode="histogramMode"
+              class="preview-display__histogram"
+              :histogram="previewHistogram"
+              :overlay="true"
+              @pointerdown.stop
+              @wheel.stop
+            />
             <div v-if="previewUrl" class="preview-frame" :style="previewFrameStyle">
               <img
                 :src="previewUrl"
@@ -1750,12 +1821,6 @@ onMounted(async () => {
 
       <!-- Right: Floating inspector in three tabs (QL-3b) -->
       <aside ref="controlsPanelRef" class="controls-panel panel--floating">
-        <Histogram
-          v-model:mode="histogramMode"
-          :histogram="previewHistogram"
-          storage-key="rollchrome.develop.histogramOpen"
-        />
-
         <div class="inspector-tabs">
           <SegmentedControl
             v-model="inspectorTab"
@@ -2497,12 +2562,18 @@ onMounted(async () => {
   gap: var(--space-3);
 }
 
-.preview-enlarge-btn {
+.preview-enlarge-btn,
+.preview-histogram-btn {
   min-height: 40px;
   height: 40px;
   padding: 0 var(--space-3);
   font-family: var(--font-label);
   font-size: 13px;
+}
+
+.preview-histogram-btn.active {
+  color: var(--accent);
+  border: var(--border-active);
 }
 
 .preview-title {
@@ -2517,6 +2588,7 @@ onMounted(async () => {
 }
 
 .preview-display {
+  position: relative;
   width: 100%;
   flex: 1;
   min-height: 0;
@@ -2527,6 +2599,14 @@ onMounted(async () => {
   border-radius: var(--radius-none);
   overflow: hidden;
   box-sizing: border-box;
+}
+
+.preview-display__histogram {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  width: 280px;
+  z-index: var(--z-status);
 }
 
 .preview-frame {

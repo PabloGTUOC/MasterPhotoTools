@@ -130,6 +130,15 @@ pub struct BuiltinLookInfo {
     /// Film stock category for film looks (QL-1b); `None` for camera looks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<crate::media::film::FilmGroup>,
+    /// Simulation engine for film looks (QL-3c); `None` for camera looks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<crate::media::film::FilmEngine>,
+    /// Box speed for film looks (QL-3c); `None` for camera looks or stocks without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub iso: Option<u16>,
+    /// Display name of the print paper/stock for negative film looks (QL-3c); `None` for slides and camera looks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub print_name: Option<String>,
 }
 
 /// The file name `ensure_look_lut` gives a camera look in the LUT library.
@@ -148,6 +157,9 @@ pub fn builtin_look_list() -> Vec<BuiltinLookInfo> {
             maker: l.maker.to_string(),
             library_file_name: builtin_lut_file_name(l.maker, l.display_name),
             group: None,
+            engine: None,
+            iso: None,
+            print_name: None,
         })
         .collect()
 }

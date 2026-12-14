@@ -2112,6 +2112,202 @@ try {
       );
     }
   }
+
+  // -------------------------------------------------------------------------
+  // 51. Histogram visible on all three tabs, pixel count matches stub image,
+  //     and switching photographs updates the histogram (QL-3c)
+  // -------------------------------------------------------------------------
+  console.log('51. Checking Develop histogram across all three tabs and photo switches...');
+  for (const tabName of ['Look', 'Light', 'Output']) {
+    await tablist.getByRole('tab', { name: tabName }).click();
+    await page.waitForTimeout(80);
+    const histVisible = await page.locator('[data-testid="histogram"]').isVisible();
+    const plotVisible = await page.locator('[data-testid="histogram-plot"]').isVisible();
+    if (!histVisible || !plotVisible) {
+      failures.push(`Histogram must be visible on ${tabName} tab`);
+    }
+  }
+  await tablist.getByRole('tab', { name: 'Look' }).click();
+  await page.waitForTimeout(80);
+
+  const histPixels = await page.evaluate(() => window.__DEVELOP_STUB__.lastHistogramPixels);
+  if (histPixels !== 64 * 64) {
+    failures.push(`Expected stub histogram pixel count ${64 * 64}, got ${histPixels}`);
+  }
+  const pathBefore = await page
+    .locator('[data-testid="histogram-plot"] path.histogram__channel')
+    .first()
+    .getAttribute('d');
+
+  // Switch to another photograph and confirm histogram counts change
+  await page.locator('.thumbnail-card', { hasText: 'DSCF0002.RAF' }).click();
+  await page.waitForTimeout(150);
+  const pathAfter = await page
+    .locator('[data-testid="histogram-plot"] path.histogram__channel')
+    .first()
+    .getAttribute('d');
+  if (!pathBefore || !pathAfter || pathBefore === pathAfter) {
+    failures.push('Histogram plot paths must update when switching photographs');
+  }
+
+  // -------------------------------------------------------------------------
+  // 52. EXIF shot-caption for a photograph and absent for null photograph (QL-3c)
+  // -------------------------------------------------------------------------
+  console.log('52. Checking EXIF shot-caption for present and null photographs...');
+  await page.locator('.thumbnail-card', { hasText: 'DSCF0001.RAF' }).click();
+  await page.waitForTimeout(150);
+  const captionText = await page.locator('[data-testid="shot-caption"]').textContent();
+  if (captionText?.trim() !== 'Panasonic DMC-LX100 · ISO 200 · 1/250 s · 24 mm') {
+    failures.push(`Expected shot-caption "Panasonic DMC-LX100 · ISO 200 · 1/250 s · 24 mm", got "${captionText}"`);
+  }
+
+  // DSCF0006.RAF returns null from stub developShotInfo -> no empty element rendered
+  await page.locator('.thumbnail-card', { hasText: 'DSCF0006.RAF' }).click();
+  await page.waitForTimeout(150);
+  const nullCaptionCount = await page.locator('[data-testid="shot-caption"]').count();
+  if (nullCaptionCount !== 0) {
+    failures.push(`Expected no shot-caption element when developShotInfo returns null, got ${nullCaptionCount}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // 53. Preview image still touches two opposite sides of stage with shot-caption shown (QL-3c)
+  // -------------------------------------------------------------------------
+  console.log('53. Checking preview-image fills stage with shot-caption shown at 1440x900 and 1920x1080...');
+  await page.locator('.thumbnail-card', { hasText: 'DSCF0001.RAF' }).click();
+  await page.waitForTimeout(150);
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(150);
+    const captionVisible = await page.locator('[data-testid="shot-caption"]').isVisible();
+    if (!captionVisible) {
+      failures.push(`shot-caption must be visible at ${vp.width}x${vp.height}`);
+    }
+    const imgBox = await page.locator('[data-testid="preview-image"]').boundingBox();
+    const dispBox = await page.locator('[data-testid="preview-container"] .preview-display').boundingBox();
+    if (!imgBox || !dispBox) {
+      failures.push(`Missing preview-image or preview-display boundingBox with caption at ${vp.width}x${vp.height}`);
+      continue;
+    }
+    const touchesHoriz =
+      Math.abs(imgBox.x - dispBox.x) <= 2 &&
+      Math.abs((imgBox.x + imgBox.width) - (dispBox.x + dispBox.width)) <= 2;
+    const touchesVert =
+      Math.abs(imgBox.y - dispBox.y) <= 2 &&
+      Math.abs((imgBox.y + imgBox.height) - (dispBox.y + dispBox.height)) <= 2;
+    if (!touchesHoriz && !touchesVert) {
+      failures.push(`preview-image must touch two opposite sides of preview-display with shot-caption at ${vp.width}x${vp.height}`);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 54. Film card: ISO, print_name (absent for slide), and engine credit (QL-3c)
+  // -------------------------------------------------------------------------
+  console.log('54. Checking film card ISO, print_name and credit across stocks...');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('[data-testid="look-select"]').selectOption('film:kodak_portra_400');
+  await page.waitForTimeout(100);
+  const portraCardText = await page.locator('[data-testid="film-card"]').textContent();
+  const portraPrintText = await page.locator('[data-testid="film-print"]').textContent();
+  const portraCreditText = await page.locator('[data-testid="film-credit"]').textContent();
+  if (!portraCardText?.includes('ISO 400')) {
+    failures.push(`Portra 400 film card must show ISO 400, got "${portraCardText}"`);
+  }
+  if (!portraPrintText?.includes('Printed on Kodak Professional Portra Endura')) {
+    failures.push(`Portra 400 film-print must show Printed on Kodak Professional Portra Endura, got "${portraPrintText}"`);
+  }
+  if (!portraCreditText?.includes('spektrafilm')) {
+    failures.push(`Portra 400 film-credit must name spektrafilm, got "${portraCreditText}"`);
+  }
+
+  // Slide: no film-print element
+  await page.locator('[data-testid="look-select"]').selectOption('film:kodak_ektachrome_100');
+  await page.waitForTimeout(100);
+  const slidePrintCount = await page.locator('[data-testid="film-print"]').count();
+  if (slidePrintCount !== 0) {
+    failures.push(`Slide stock must have no film-print element, got ${slidePrintCount}`);
+  }
+
+  // Qlick Lab negative: ISO, print_name, and Qlick Lab credit + capture QL-3c screenshot
+  await page.locator('[data-testid="look-select"]').selectOption('film:kodak_vision3_250d');
+  await page.waitForTimeout(150);
+  const qlCardText = await page.locator('[data-testid="film-card"]').textContent();
+  const qlPrintText = await page.locator('[data-testid="film-print"]').textContent();
+  const qlCreditText = await page.locator('[data-testid="film-credit"]').textContent();
+  if (!qlCardText?.includes('ISO 250')) {
+    failures.push(`Vision3 250D film card must show ISO 250, got "${qlCardText}"`);
+  }
+  if (!qlPrintText?.includes('Printed on Kodak Vision 2383')) {
+    failures.push(`Vision3 250D film-print must show Printed on Kodak Vision 2383, got "${qlPrintText}"`);
+  }
+  if (!qlCreditText?.includes('Qlick Lab')) {
+    failures.push(`Vision3 250D film-credit must name Qlick Lab, got "${qlCreditText}"`);
+  }
+
+  const ql3cOut = join(OUT, 'ql3c');
+  mkdirSync(ql3cOut, { recursive: true });
+  await page.screenshot({ path: join(ql3cOut, 'develop-ql3c-look.png') });
+
+  // -------------------------------------------------------------------------
+  // 55. At 1024x700 with histogram open, Dry run and Develop stay inside viewport
+  //     and the page does not scroll (QL-3c)
+  // -------------------------------------------------------------------------
+  console.log('55. Checking 1024x700 layout with histogram open...');
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.waitForTimeout(150);
+  for (const tabName of ['Look', 'Light', 'Output']) {
+    await tablist.getByRole('tab', { name: tabName }).click();
+    await page.waitForTimeout(80);
+    const dryBox = await dryRunBtn.boundingBox();
+    const devBox = await runBtn.boundingBox();
+    if (!dryBox || dryBox.y < 0 || dryBox.y + dryBox.height > 700) {
+      failures.push(`Dry run button must be inside 1024x700 viewport with histogram open on ${tabName} tab: ${JSON.stringify(dryBox)}`);
+    }
+    if (!devBox || devBox.y < 0 || devBox.y + devBox.height > 700) {
+      failures.push(`Develop button must be inside 1024x700 viewport with histogram open on ${tabName} tab: ${JSON.stringify(devBox)}`);
+    }
+    const scrollMetrics = await page.evaluate(() => ({
+      scrollTop: document.scrollingElement?.scrollTop ?? 0,
+      scrollHeight: document.scrollingElement?.scrollHeight ?? 0,
+      innerHeight: window.innerHeight,
+    }));
+    if (scrollMetrics.scrollTop !== 0 || scrollMetrics.scrollHeight > scrollMetrics.innerHeight + 1) {
+      failures.push(`Page must not scroll at 1024x700 with histogram open on ${tabName} tab: ${JSON.stringify(scrollMetrics)}`);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 56. decodeDevelopFrame rejects truncated buffers and wrong magic (QL-3c)
+  // -------------------------------------------------------------------------
+  console.log('56. Checking decodeDevelopFrame error handling...');
+  const decoderErrors = await page.evaluate(() => {
+    const decode = window.__DEVELOP_STUB__.decodeDevelopFrame;
+    const errs = { short: false, magic: false };
+    try {
+      decode(new Uint8Array(10));
+    } catch {
+      errs.short = true;
+    }
+    try {
+      const bad = new Uint8Array(4112);
+      bad[0] = 0x42; // B
+      bad[1] = 0x41; // A
+      bad[2] = 0x44; // D
+      bad[3] = 0x31; // 1
+      decode(bad);
+    } catch {
+      errs.magic = true;
+    }
+    return errs;
+  });
+  if (!decoderErrors.short) {
+    failures.push('decodeDevelopFrame must throw on a 10-byte buffer');
+  }
+  if (!decoderErrors.magic) {
+    failures.push('decodeDevelopFrame must throw on a wrong magic');
+  }
 } catch (err) {
   failures.push(`Test execution threw: ${err instanceof Error ? err.stack : String(err)}`);
 } finally {
@@ -2126,5 +2322,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('\ncheck:develop PASSED: all 50 checks verified successfully.');
+  console.log('\ncheck:develop PASSED: all 56 checks verified successfully.');
 }

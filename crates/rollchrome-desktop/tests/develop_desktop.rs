@@ -265,7 +265,7 @@ fn preview_develop_returns_a_jpeg_for_a_synthetic_raw() {
     let dng = dng::DngBuilder::new_bayer(64, 48).build(&pixels);
     std::fs::write(f.root.join("sample.dng"), dng).unwrap();
 
-    let jpeg_bytes = rollchrome_desktop::commands::develop::preview_develop_impl(
+    let frame_bytes = rollchrome_desktop::commands::develop::preview_develop_impl(
         &state,
         f.root.to_string_lossy().to_string(),
         "sample.dng".to_string(),
@@ -286,6 +286,12 @@ fn preview_develop_returns_a_jpeg_for_a_synthetic_raw() {
     )
     .expect("preview develop");
 
+    assert_eq!(
+        &frame_bytes[..4],
+        rollchrome_core::media::develop::DEVELOP_FRAME_MAGIC,
+        "preview frame must start with RCD1 header"
+    );
+    let jpeg_bytes = &frame_bytes[rollchrome_core::media::develop::DEVELOP_FRAME_HEADER_LEN..];
     assert!(
         jpeg_bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
         "output must be a valid JPEG file"
@@ -687,7 +693,7 @@ fn a_preview_of_apple_s_neutral_uses_apple_s_engine() {
         false,
     )
     .expect("apple neutral preview");
-    assert!(!apple_bytes.is_empty());
+    assert!(apple_bytes.starts_with(rollchrome_core::media::develop::DEVELOP_FRAME_MAGIC));
     assert_eq!(
         state.develop_preview_runs(),
         0,
@@ -714,10 +720,27 @@ fn a_preview_of_apple_s_neutral_uses_apple_s_engine() {
         false,
     )
     .expect("rollchrome neutral preview");
-    assert!(!rc_bytes.is_empty());
+    assert!(rc_bytes.starts_with(rollchrome_core::media::develop::DEVELOP_FRAME_MAGIC));
     assert_eq!(
         state.develop_preview_runs(),
         1,
         "neutral-rollchrome must use DevelopPreview"
     );
+}
+
+#[test]
+fn develop_shot_info_reads_camera_from_dng() {
+    let f = fixture();
+    let state = make_state(&f);
+    let pixels = vec![2500u16; 64 * 48];
+    let dng = dng::DngBuilder::new_bayer(64, 48).build(&pixels);
+    std::fs::write(f.root.join("shot.dng"), dng).unwrap();
+
+    let caption = rollchrome_desktop::commands::develop::develop_shot_info_impl(
+        &state,
+        f.root.to_string_lossy().to_string(),
+        "shot.dng".to_string(),
+    )
+    .expect("develop_shot_info_impl");
+    assert_eq!(caption.as_deref(), Some("Rollchrome Synthetic Bayer"));
 }

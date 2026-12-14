@@ -271,7 +271,122 @@ anything you could not verify, said plainly. Do not tick the acceptance boxes; t
 
 ## Report
 
-*Written by the implementer.*
+### What was done
+
+1. **Film stock metadata (`crates/rollchrome-core/src/media/film.rs`, `crates/rollchrome-core/src/media/looks/builtin.rs`)**:
+   - Added `iso: Option<u16>` to `FilmStockInfo` and populated all 53 entries in `FILM_STOCKS` from the brief's table (with comments on `kodak_portra_800_push1` and `kodak_portra_800_push2` noting they carry exposed speed).
+   - Added `engine: Option<FilmEngine>`, `iso: Option<u16>`, and `print_name: Option<String>` (all `#[serde(default, skip_serializing_if = "Option::is_none")]`) to `BuiltinLookInfo`, set to `None` in `builtin_look_list()`.
+   - Un-gated `print_for` and added `print_name_for` backed by a `OnceLock` cache keyed by `(FilmEngine, String)` reading `info.name` from the engine's embedded profiles (`EMBEDDED_FILES` / `EMBEDDED_FILES_QL`). Panics on missing/unnamed profile in `#[cfg(test)]`, logs and returns `None` at runtime.
+   - Added 4 unit tests in `film::look_list_tests` (3 unconditional, 1 `#[cfg(feature = "film-ql")]`).
+
+2. **EXIF shot info (`crates/rollchrome-core/src/media/develop/shot.rs`, `mod.rs`)**:
+   - Implemented `ShotInfo { camera, iso, exposure_s, focal_mm }`, `shot_info(raw: &[u8]) -> Option<ShotInfo>` via `rawler`, and `ShotInfo::caption(&self) -> Option<String>`.
+   - Added 5 unit tests in `shot::tests` covering make deduplication, shutter formatting (including 1 s and 1/3 s), focal formatting, missing middle parts, and all-missing `None`.
+
+3. **Develop preview frame (`crates/rollchrome-core/src/media/develop/frame.rs`, `mod.rs`)**:
+   - Added `DEVELOP_FRAME_MAGIC` (`RCD1`), `DEVELOP_FRAME_HEADER_LEN` (4112), and `encode_develop_frame(image_bytes: &[u8]) -> Result<Vec<u8>, Error>` decoding the rendered image to RGBA8, counting with `media::histogram::histogram`, and prepending the 4112-byte big-endian header.
+   - Added 2 unit tests (`encode_develop_frame_round_trips_bins_and_preserves_image_bytes`, `encode_develop_frame_rejects_non_image_input_without_panicking`) and 1 `#[ignore = "timing, run in release"]` benchmark (`encode_develop_frame_2048px_timing_budget`).
+
+4. **Desktop transport (`crates/rollchrome-desktop/src/commands/develop.rs`, `main.rs`, `tests/develop_desktop.rs`)**:
+   - Updated `preview_develop_impl` on both the Apple neutral and Rollchrome paths to return `encode_develop_frame(&rendered.bytes)`.
+   - Added and registered `develop_shot_info(folder, name) -> Option<String>` using `state.get_or_read_raw_bytes`.
+   - Updated `develop_desktop.rs` assertions for the `RCD1` header and added `develop_shot_info_reads_camera_from_dng`.
+
+5. **Rollchrome front end (`frontend/rollchrome/`)**:
+   - Added `src/developFrame.ts` (`decodeDevelopFrame`) and wired it into `src/api.ts` (`previewDevelop` returns `DevelopFrame`, added `developShotInfo`, extended `BuiltinLookInfo`).
+   - Updated `scripts/develop-harness/stub-api.ts` to construct real `RCD1` frames, pass them through `decodeDevelopFrame`, return `"Panasonic DMC-LX100 · ISO 200 · 1/250 s · 24 mm"` (and `null` for `DSCF0006.RAF`), and populate `engine`, `iso`, `print_name` on `FILM_LOOKS`.
+   - Added optional `storageKey` prop to `src/components/Histogram.vue` (default `'rollchrome.edit.histogramOpen'`).
+   - Added `moduleHistogramMode` in `src/developState.ts`.
+   - Updated `src/views/Develop.vue`: placed `Histogram` at the top of the inspector above the tabs (`storage-key="rollchrome.develop.histogramOpen"`), added `shot-caption` directly above `.preview-display`, and updated the film card's meta line (`maker · ISO · kind`), `film-print` (`Printed on …`), and `film-credit` (`spektrafilm` vs `Qlick Lab`).
+   - Extended `scripts/check-develop.mjs` with steps 51–56 (50 → 56) and captured `frontend/rollchrome/layout-proof/ql3c/develop-ql3c-look.png`.
+
+### Deviations and why
+
+- `crates/rollchrome-core/src/media/develop/frame.rs` already existed for camera aspect frame and distortion correction (`DV-12`, `DV-13`), so `encode_develop_frame` was added to the existing `frame.rs` and re-exported from `media::develop` rather than overwriting the file.
+- No real RAW fixture exists under `crates/rollchrome-core/tests/` or `crates/core/tests/fixtures/` (only handmade DNGs via `support/dng.rs`), so no RAW fixture was added; `shot_info` was verified via unit tests in `shot.rs` and `develop_shot_info_reads_camera_from_dng` in `develop_desktop.rs`.
+- `stub-api.ts` exposes `decodeDevelopFrame` on `window.__DEVELOP_STUB__` so `check-develop.mjs` step 56 can invoke the same decoder inside the Vite harness (whose root is `scripts/develop-harness/`).
+
+### Gate outputs
+
+Power check: `pmset -g batt | head -1` → `Now drawing from 'AC Power'`.
+
+#### Rust gates (after final edit)
+
+| Command | Exit | Output / counts |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 0 | 0 warnings |
+| `cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings` | 0 | 0 warnings |
+| `cargo build --workspace` | 0 | clean |
+| `cargo test -p rollchrome-core` | 0 | **569 passed, 0 failed, 1 ignored** (559 + 10 new; 1 new `#[ignore]` timing test) |
+| `cargo test -p rollchrome-core --features apple-raw` | 0 | **580 passed, 0 failed, 1 ignored** (570 + 10 new) |
+| `cargo test -p rollchrome-core --features film,film-ql` | 0 | **607 passed, 0 failed, 4 ignored** (596 + 11 new; 3 + 1 ignored) |
+| `cargo test -p rollchrome-desktop` | 0 | **32 passed, 0 failed, 0 ignored** (31 + 1 new) |
+| `cargo test -p rollchrome-core --release --features film,film-ql -- --ignored encode_develop_frame_2048px_timing_budget --nocapture` | 0 | **9.99 ms** avg over 5 runs on 2048×1365 JPEG (budget: < 25 ms) |
+
+#### Front-end gates (after final edit)
+
+| Command | Exit | Output / counts |
+|---|---|---|
+| `npm --prefix frontend/shared run build` | 0 | clean |
+| `npm --prefix frontend/shared run check:shape` | 0 | 55 files scanned, 0 violations |
+| `npm --prefix frontend/rollchrome run typecheck` | 0 | clean |
+| `npm --prefix frontend/rollchrome run build` | 0 | clean |
+| `npm --prefix frontend/rollchrome run check:transport` | 0 | clean |
+| `npm --prefix frontend/rollchrome run check:develop` | 0 | **56 / 56** checks passed (50 + 6 new) |
+| `npm --prefix frontend/rollchrome run check:edit` | 0 | PASSED all checks |
+| `npm --prefix frontend/rollchrome run check:bulk-lut` | 0 | PASSED cleanly |
+| `npm --prefix frontend/rollchrome run check:viewing` | 0 | **18 / 18** passed |
+| `npm --prefix frontend/rollchrome run check:colour` | 0 | **11 / 11** passed |
+| `npm --prefix frontend/rollchrome run check:history` | 0 | **16 / 16** passed |
+| `npm --prefix frontend/rollchrome run check:versions` | 0 | **14 / 14** passed |
+| `npm --prefix frontend/rollchrome run check:detail` | 0 | **13 / 13** passed |
+| `npm --prefix frontend/rollchrome run check:export` | 0 | **11 / 11** passed |
+| `npm --prefix frontend/rollchrome run check:point` | 0 | **11 / 11** passed |
+| `npm --prefix frontend/rollchrome run check:masks` | 0 | **13 / 13** passed |
+| `npm --prefix frontend/rollchrome run check:local-detail` | 0 | **8 / 8** passed |
+| `npm --prefix frontend/rollchrome run check:object` | 0 | **15 / 15** passed |
+| `npm --prefix frontend/rollchrome run check:people` | 0 | **7 / 7** passed |
+| `npm --prefix frontend/rollchrome run check:shell` | 0 | **147 / 147** passed |
+| `npm --prefix frontend/rollchrome run check:edit-layout` | 0 | **61 / 61** passed |
+| `npm --prefix frontend/rollchrome run check:strip` | 0 | **72 / 72** passed |
+| `npm --prefix frontend/rollchrome run check:edit-folder` | 0 | **42 / 42** passed |
+| `npm --prefix frontend/rollchrome run check:batch-layout` | 0 | **64 / 64** passed |
+
+### Changed test diff (`crates/rollchrome-desktop/tests/develop_desktop.rs`)
+
+```diff
+-    let jpeg_bytes = rollchrome_desktop::commands::develop::preview_develop_impl(
++    let frame_bytes = rollchrome_desktop::commands::develop::preview_develop_impl(
+...
++    assert_eq!(
++        &frame_bytes[..4],
++        rollchrome_core::media::develop::DEVELOP_FRAME_MAGIC,
++        "preview frame must start with RCD1 header"
++    );
++    let jpeg_bytes = &frame_bytes[rollchrome_core::media::develop::DEVELOP_FRAME_HEADER_LEN..];
+     assert!(
+         jpeg_bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+...
+-    assert!(!apple_bytes.is_empty());
++    assert!(apple_bytes.starts_with(rollchrome_core::media::develop::DEVELOP_FRAME_MAGIC));
+...
+-    assert!(!rc_bytes.is_empty());
++    assert!(rc_bytes.starts_with(rollchrome_core::media::develop::DEVELOP_FRAME_MAGIC));
++
++#[test]
++fn develop_shot_info_reads_camera_from_dng() { ... }
+```
+
+Harness diffs:
+- `frontend/rollchrome/scripts/develop-harness/stub-api.ts`: added `engine`, `iso`, `print_name` to `FILM_LOOKS`; added `buildStubDevelopFrame` (`RCD1` header + JPEG) and `decodeDevelopFrame` in `previewDevelop` (recording `lastHistogramPixels` and exposing `decodeDevelopFrame` on `window.__DEVELOP_STUB__`); added `developShotInfo` returning `"Panasonic DMC-LX100 · ISO 200 · 1/250 s · 24 mm"` and `null` for `DSCF0006.RAF`.
+- `frontend/rollchrome/scripts/check-develop.mjs`: added steps 51–56 (histogram across all 3 tabs and photo switches, `shot-caption` present and `null`, `preview-image` stage fit with `shot-caption` at 1440×900 and 1920×1080, film card ISO / `film-print` / `film-credit` for Portra 400 / Ektachrome 100 / Vision3 250D + `ql3c/develop-ql3c-look.png` screenshot, 1024×700 no-scroll with histogram open, and `decodeDevelopFrame` error assertions).
+
+Screenshot: `frontend/rollchrome/layout-proof/ql3c/develop-ql3c-look.png`.
+
+### Unverified
+
+- `shot_info` against a real camera RAW file (no real RAW fixture exists in `crates/rollchrome-core/tests/` or `crates/core/tests/fixtures/`).
 
 ---
 

@@ -6,6 +6,7 @@
  * `invoke`, and there is no HTTP client, ever.
  */
 
+import { decodeDevelopFrame, type DevelopFrame } from './developFrame';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
@@ -386,7 +387,7 @@ export class RollchromeClient {
     highlights?: number,
     shadows?: number,
     daylightFilter?: boolean,
-  ): Promise<Uint8Array> {
+  ): Promise<DevelopFrame> {
     const res = await invoke<ArrayBuffer | Uint8Array>('preview_develop', {
       folder,
       name,
@@ -405,7 +406,11 @@ export class RollchromeClient {
       shadows: shadows ?? 0,
       daylightFilter: daylightFilter ?? false,
     });
-    return res instanceof Uint8Array ? res : new Uint8Array(res);
+    return decodeDevelopFrame(res);
+  }
+
+  developShotInfo(folder: string, name: string): Promise<string | null> {
+    return invoke<string | null>('develop_shot_info', { folder, name });
   }
 
   developNeutralDefaults(folder: string, name: string): Promise<NeutralDefaults | null> {
@@ -970,6 +975,12 @@ export interface BuiltinLookInfo {
   library_file_name: string;
   /** Film stock category for film looks (QL-1b). */
   group?: FilmGroup;
+  /** Simulation engine for film looks (QL-3c). */
+  engine?: 'rollchrome' | 'qlick_lab';
+  /** Box speed for film looks (QL-3c). */
+  iso?: number;
+  /** Display name of the print paper/stock for negative film looks (QL-3c). */
+  print_name?: string;
 }
 
 /** How a saved film LUT treats colour balance (DV-6). */

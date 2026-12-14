@@ -5,6 +5,7 @@
  * between tabs, which unmounts the Develop view. Nothing is written to disk.
  */
 import { ref } from 'vue';
+import type { HistogramMode } from './components/Histogram.vue';
 import type { DevelopOutput, Grain, OutputFormat } from './api';
 
 export interface PhotoAssignment {
@@ -50,5 +51,6 @@ export const moduleFormat = ref<OutputFormat>({ kind: 'jpeg', quality: 95 });
 export const moduleOutput = ref<DevelopOutput>({ also_tiff: false, long_edge: null, folder: null });
 export const moduleScope = ref<'all' | 'selected'>('all');
 export const moduleInspectorTab = ref<'look' | 'light' | 'output'>('look');
+export const moduleHistogramMode = ref<HistogramMode>('rgb');
 export const moduleJobId = ref<string | null>(null);
 export const moduleIsDeveloping = ref(false);

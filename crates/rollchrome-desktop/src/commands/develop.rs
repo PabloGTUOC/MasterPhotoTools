@@ -155,6 +155,33 @@ pub struct NeutralDefaults {
 }
 
 #[tauri::command]
+pub async fn develop_shot_info(
+    folder: String,
+    name: String,
+    app: tauri::AppHandle,
+) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        develop_shot_info_impl(&state, folder, name)
+    })
+    .await
+    .map_err(|e| format!("develop shot info panicked: {e}"))?
+}
+
+pub fn develop_shot_info_impl(
+    state: &AppState,
+    folder: String,
+    name: String,
+) -> Result<Option<String>, String> {
+    validate_filename(&name).map_err(describe)?;
+    let config = state.config();
+    let resolved_folder = resolve_input(&config, &folder)?;
+    let path = resolved_folder.join(name);
+    let raw = state.get_or_read_raw_bytes(&path).map_err(describe)?;
+    Ok(rollchrome_core::media::develop::shot_info(&raw).and_then(|s| s.caption()))
+}
+
+#[tauri::command]
 pub async fn develop_neutral_defaults(
     folder: String,
     name: String,
@@ -306,7 +333,8 @@ pub fn preview_develop_impl(
             &corrections,
             draft,
         ) {
-            return Ok(rendered.bytes);
+            return rollchrome_core::media::develop::encode_develop_frame(&rendered.bytes)
+                .map_err(describe);
         }
     }
 
@@ -327,7 +355,7 @@ pub fn preview_develop_impl(
             Some(&film_data_dir),
         )
         .map_err(describe)?;
-    Ok(rendered.bytes)
+    rollchrome_core::media::develop::encode_develop_frame(&rendered.bytes).map_err(describe)
 }
 
 #[tauri::command]

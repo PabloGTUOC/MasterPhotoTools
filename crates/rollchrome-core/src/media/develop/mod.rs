@@ -33,12 +33,13 @@ pub mod panasonic;
 pub mod preview;
 pub mod render;
 pub mod sharpen;
+pub mod shot;
 pub mod tone;
 pub mod xtrans;
 
 pub use frame::{
-    apply_camera_geometry, camera_distortion, camera_frame, crop_to_frame, undistort,
-    CameraDistortion, FrameRect,
+    apply_camera_geometry, camera_distortion, camera_frame, crop_to_frame, encode_develop_frame,
+    undistort, CameraDistortion, FrameRect, DEVELOP_FRAME_HEADER_LEN, DEVELOP_FRAME_MAGIC,
 };
 pub use neutral::{apply_neutral, calibration_for, NeutralCalibration};
 pub use noise::{effective_noise_reduction, noise_level, NOISE_REFERENCE};
@@ -48,6 +49,7 @@ pub use render::{
     Rendered,
 };
 pub use sharpen::{output_sharpen, OUTPUT_SHARPEN};
+pub use shot::{shot_info, ShotInfo};
 
 /// Options controlling RAW development.
 #[derive(Debug, Clone, Copy, PartialEq)]

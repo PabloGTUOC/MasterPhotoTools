@@ -418,9 +418,14 @@ try {
   }
   console.log(`  Plain drag panned = ${brushPanCheck.plainPanned}, Space-drag panned = ${spacePanCheck.didPan}`);
 
-  // Exit mask mode
+  // Exit mask mode: the first Escape stops painting, and the second leaves the mask (ED-20).
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(100);
+  if ((await page.locator('[data-testid="mask-editing"]').count()) !== 0) {
+    failures.push('Requirement 7 cleanup failed: mask-editing should be absent after exiting mask mode');
+  }
 
   // 8. With text focused, Z does nothing.
   console.log('Asserting 8: With text focused, Z does nothing...');

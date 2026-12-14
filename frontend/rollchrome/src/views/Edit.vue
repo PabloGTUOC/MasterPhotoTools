@@ -119,6 +119,9 @@ async function loadEditFolder(folderPath: string) {
     const entries = await desktop.listEditFolder(folderPath);
     if (currentToken !== thumbnailToken) return;
     folderEntries.value = entries;
+    if (entries.length > 0) {
+      isChangingSource.value = false;
+    }
 
     // Load thumbnails at most 2 at a time, latest folder wins
     const names = entries.map((e) => e.name);
@@ -152,6 +155,53 @@ async function loadEditFolder(folderPath: string) {
   }
 }
 
+const isChangingSource = ref(false);
+let suppressCollapseOnOpen = false;
+const isMounted = ref(false);
+const hasTopbarContext = ref(false);
+const sourceRowRef = ref<HTMLElement | null>(null);
+
+const isSourceOpen = computed(
+  () => !loading.value && (sessionId.value !== null || folderEntries.value.length > 0),
+);
+const showSourceRow = computed(() => !isSourceOpen.value || isChangingSource.value);
+const hasToolbarContent = computed(
+  () =>
+    showSourceRow.value ||
+    loading.value ||
+    Boolean(error.value) ||
+    openWarnings.value.length > 0 ||
+    isReadOnly.value,
+);
+
+const sourceChipLabel = computed(() => {
+  const trimmed = sourcePath.value.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  const parts = trimmed.split('/').filter(Boolean);
+  if (parts.length === 0) return trimmed;
+  if (isPhotoPath(trimmed) && parts.length >= 2) {
+    return `${parts[parts.length - 2]} · ${parts[parts.length - 1]}`;
+  }
+  return parts[parts.length - 1];
+});
+
+async function openChangeSource() {
+  isChangingSource.value = true;
+  await nextTick();
+  const input = sourceRowRef.value?.querySelector<HTMLInputElement>('input[type="text"]');
+  if (input) {
+    input.focus();
+    input.select();
+  }
+}
+
+function onSourceFieldEscape(e: KeyboardEvent) {
+  if (!isSourceOpen.value || !isChangingSource.value) return;
+  if (sourceRowRef.value?.querySelector('.path-field__popover')) return;
+  e.stopPropagation();
+  isChangingSource.value = false;
+}
+
 const strip = inject(STATUS_STRIP, null);
 
 const exportStatusLine = computed(() => {
@@ -175,8 +225,34 @@ const canvasRef = ref<HTMLCanvasElement | null>(null);
 const clipCanvasRef = ref<HTMLCanvasElement | null>(null);
 
 // ED-15: the histogram and clipping warnings describe the frame last painted.
+const STORAGE_KEY_HISTOGRAM_VISIBLE = 'rollchrome.edit.histogramVisible';
+
+function loadHistogramVisible(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_HISTOGRAM_VISIBLE);
+    if (raw !== null) return raw === 'true';
+  } catch {
+    // fallback
+  }
+  return true;
+}
+
+function saveHistogramVisible(visible: boolean) {
+  try {
+    localStorage.setItem(STORAGE_KEY_HISTOGRAM_VISIBLE, String(visible));
+  } catch {
+    // ignore
+  }
+}
+
 const histogram = ref<PreviewHistogram | null>(null);
 const histogramMode = ref<HistogramMode>('rgb');
+const histogramVisible = ref(loadHistogramVisible());
+
+function toggleHistogramVisible() {
+  histogramVisible.value = !histogramVisible.value;
+  saveHistogramVisible(histogramVisible.value);
+}
 const showShadowClip = ref(false);
 const showHighlightClip = ref(false);
 const clipOverlayActive = computed(() => showShadowClip.value || showHighlightClip.value);
@@ -2348,6 +2424,13 @@ function handleKeyDown(e: KeyboardEvent) {
     return;
   }
 
+  // H toggles the histogram overlay
+  if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    toggleHistogramVisible();
+    return;
+  }
+
   // Esc exits eyedropper mode
   if (e.key === 'Escape' && isEyedropperActive.value) {
     e.preventDefault();
@@ -2711,6 +2794,8 @@ function isPhotoPath(path: string): boolean {
 async function handlePathSubmit(rawPath?: string) {
   const input = (typeof rawPath === 'string' ? rawPath : sourcePath.value).trim();
   if (!input) return;
+  suppressCollapseOnOpen = false;
+  isChangingSource.value = false;
 
   if (isPhotoPath(input)) {
     await openImage(input);
@@ -2776,6 +2861,12 @@ async function openImage(path: string) {
       openWarnings.value = info.warnings;
     }
     sessionId.value = info.session_id;
+    if (suppressCollapseOnOpen) {
+      isChangingSource.value = true;
+      suppressCollapseOnOpen = false;
+    } else {
+      isChangingSource.value = false;
+    }
     orientation.value = info.orientation;
     deliveredOrientation.value = info.orientation;
     isReadOnly.value = info.read_only;
@@ -3193,12 +3284,9 @@ watch(selectedMaskId, async (id, previous) => {
   await nextTick();
   const panel = document.querySelector<HTMLElement>('.adjustment-panel');
   const block = document.querySelector<HTMLElement>('[data-testid="mask-editing"]');
-  const hist = document.querySelector<HTMLElement>('.adjustment-panel__histogram');
   if (!panel || !block) return;
   const gap = 8;
-  const offset =
-    block.getBoundingClientRect().top - panel.getBoundingClientRect().top -
-    (hist?.getBoundingClientRect().height ?? 0) - gap;
+  const offset = block.getBoundingClientRect().top - panel.getBoundingClientRect().top - gap;
   panel.scrollTop += offset;
 });
 
@@ -4243,11 +4331,14 @@ watch(sourcePath, (newPath) => {
   // A folder (no dot) is opened on Enter or from the picker, by handlePathSubmit. The test stays "has a
   // dot" rather than isPhotoPath: check:viewing relies on a typed path re-opening, which clears the mask.
   if (newPath && newPath !== pathOpenedByOpenImage && newPath.includes('.')) {
+    suppressCollapseOnOpen = Boolean(sourceRowRef.value?.contains(document.activeElement));
     openImage(newPath);
   }
 });
 
 onMounted(() => {
+  isMounted.value = true;
+  hasTopbarContext.value = Boolean(document.getElementById('topbar-context'));
   refreshLuts();
   refreshPresets();
   window.addEventListener('keydown', handleKeyDown);
@@ -4269,6 +4360,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  isMounted.value = false;
   window.clearTimeout(noticeTimer);
   window.removeEventListener('keydown', handleKeyDown);
   window.removeEventListener('keyup', handleKeyUp);
@@ -4442,19 +4534,35 @@ provide(EDIT_CONTEXT, {
 <template>
   <div class="edit-screen">
     <!-- Top toolbar: image path input, loading indicator, and card safety banner -->
-    <div class="edit-screen__toolbar">
-      <PathField
-        v-model="sourcePath"
-        label="Folder or photograph"
-        :roots="roots"
-        :roots-error="rootsError"
-        :list="listRoots"
-        placeholder="/path/to/image.jpg"
-        :selectable="['jpg', 'jpeg', 'tif', 'tiff', 'dng', 'nef', 'arw', 'cr2', 'raf', 'orf', 'rw2']"
-        :overlay="true"
-        @choose="handlePathSubmit"
-        @keydown.enter="handlePathSubmit()"
-      />
+    <div v-if="hasToolbarContent" class="edit-screen__toolbar">
+      <div
+        v-if="showSourceRow"
+        ref="sourceRowRef"
+        class="edit-screen__source-row"
+        @keydown.escape="onSourceFieldEscape"
+      >
+        <PathField
+          v-model="sourcePath"
+          label="Folder or photograph"
+          :roots="roots"
+          :roots-error="rootsError"
+          :list="listRoots"
+          placeholder="/path/to/image.jpg"
+          :selectable="['jpg', 'jpeg', 'tif', 'tiff', 'dng', 'nef', 'arw', 'cr2', 'raf', 'orf', 'rw2']"
+          :overlay="true"
+          @choose="handlePathSubmit"
+          @keydown.enter="handlePathSubmit()"
+        />
+        <button
+          v-if="isSourceOpen && isChangingSource"
+          type="button"
+          class="secondary folder-done-btn"
+          data-testid="folder-done"
+          @click="isChangingSource = false"
+        >
+          Done
+        </button>
+      </div>
 
       <div v-if="loading" class="edit-screen__loading" data-testid="edit-loading">
         Loading photograph<span class="edit-screen__cursor">_</span>
@@ -4485,6 +4593,20 @@ provide(EDIT_CONTEXT, {
       </div>
     </div>
 
+    <Teleport v-if="isMounted && !showSourceRow" to="#topbar-context" :disabled="!hasTopbarContext">
+      <div class="topbar-folder-chip" :class="{ 'topbar-folder-chip--inline': !hasTopbarContext }">
+        <span class="topbar-folder-chip__name" :title="sourcePath.trim()">{{ sourceChipLabel }}</span>
+        <button
+          type="button"
+          class="secondary folder-change-btn"
+          data-testid="folder-change"
+          @click="openChangeSource"
+        >
+          Change…
+        </button>
+      </div>
+    </Teleport>
+
     <!-- Workspace: canvas viewport on the left, divider, adjustment panel on the right -->
     <div class="edit-screen__workspace" :style="{ '--panel-width': `${panelWidth}px` }">
       <!-- Photograph Canvas Viewport -->
@@ -4509,6 +4631,16 @@ provide(EDIT_CONTEXT, {
           >
             Loading full resolution…
           </div>
+
+          <Histogram
+            v-show="histogramVisible && !isCropMode"
+            v-model:mode="histogramMode"
+            class="canvas-viewport__histogram"
+            :histogram="histogram"
+            :overlay="true"
+            @pointerdown.stop
+            @wheel.stop
+          />
 
           <!-- Side-by-side compare mode -->
           <template v-if="compareMode === 'side-by-side'">
@@ -4757,6 +4889,17 @@ provide(EDIT_CONTEXT, {
             ></span>
             Highlights
           </button>
+          <button
+            type="button"
+            class="secondary canvas-viewport__view-btn"
+            data-testid="histogram-toggle"
+            :class="{ active: histogramVisible }"
+            :aria-pressed="histogramVisible"
+            title="Histogram (H)"
+            @click="toggleHistogramVisible"
+          >
+            Histogram
+          </button>
         </div>
 
         <p v-if="folderError" class="folder-error" data-testid="edit-folder-error">{{ folderError }}</p>
@@ -4816,12 +4959,6 @@ provide(EDIT_CONTEXT, {
           @apply="applyPreset"
           @copy="copySettings"
           @paste="pasteSettings"
-        />
-
-        <Histogram
-          v-model:mode="histogramMode"
-          class="adjustment-panel__histogram"
-          :histogram="histogram"
         />
 
         <!-- ED-20: a selected mask takes the panel, as in every darkroom application, so its
@@ -5565,8 +5702,8 @@ provide(EDIT_CONTEXT, {
 
 <style scoped>
 .edit-screen {
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
   height: 100%;
   min-height: 0;
@@ -5605,6 +5742,52 @@ provide(EDIT_CONTEXT, {
 .edit-screen__toolbar {
   display: grid;
   gap: var(--space-2);
+  flex-shrink: 0;
+}
+
+.edit-screen__source-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.edit-screen__source-row > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.folder-done-btn,
+.folder-change-btn {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-label);
+  box-sizing: border-box;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.topbar-folder-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.topbar-folder-chip--inline {
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.topbar-folder-chip__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 .edit-screen__loading {
@@ -5650,6 +5833,7 @@ provide(EDIT_CONTEXT, {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 12px var(--panel-width, 380px);
   column-gap: 0;
+  flex: 1 1 0;
   min-height: 0;
   height: 100%;
 }
@@ -5737,6 +5921,14 @@ provide(EDIT_CONTEXT, {
   width: 100%;
   height: 100%;
   overflow: hidden;
+}
+
+.canvas-viewport__histogram {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  width: 280px;
+  z-index: var(--z-status);
 }
 
 .canvas-viewport__loading-indicator {
@@ -5871,7 +6063,7 @@ provide(EDIT_CONTEXT, {
 .canvas-viewport__overlay button {
   min-height: 40px;
   height: 40px;
-  padding: 0 var(--space-2);
+  padding: 0 6px;
   font-size: 11px;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -5880,7 +6072,7 @@ provide(EDIT_CONTEXT, {
 .canvas-viewport__before-btn {
   min-height: 40px;
   height: 40px;
-  padding: 0 var(--space-2);
+  padding: 0 6px;
   font-size: 11px;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -5952,20 +6144,6 @@ provide(EDIT_CONTEXT, {
   display: flex;
   justify-content: space-between;
   align-items: center;
-}
-
-/* The histogram stays in view while the sliders below it scroll: it is read
- * while a slider moves, and one that scrolls away with the Basic section is not
- * there when Curves or Colour is being adjusted. The negative offset cancels the
- * panel's padding, so nothing shows through above it. */
-.adjustment-panel__histogram {
-  position: relative;
-}
-
-.adjustment-panel__histogram.is-open {
-  position: sticky;
-  top: calc(-1 * var(--space-3));
-  z-index: var(--z-content);
 }
 
 .adjustment-panel__footer {

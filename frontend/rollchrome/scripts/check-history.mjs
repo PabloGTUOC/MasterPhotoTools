@@ -207,6 +207,7 @@ try {
   assertionsRun += 1;
   console.log('Asserting 2: Twenty input events and one release make exactly one step...');
   // Open fresh photograph
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/step2.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -274,6 +275,7 @@ try {
   assertionsRun += 1;
   console.log('Asserting 4: Cmd-Z with nothing to undo does nothing and sends nothing...');
   // Open fresh photograph
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/step4.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -300,6 +302,7 @@ try {
   // -------------------------------------------------------------------------
   assertionsRun += 1;
   console.log('Asserting 5: The list shows labels newest first, current marked, clicking older restores it...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/step5.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -363,6 +366,7 @@ try {
 
   // Helper to test an action produces a step with expected label, and Cmd-Z undoes it
   const testActionUndo = async (actionDesc, doAction, expectedLabelSubstring, verifyUndone) => {
+    await page.locator('[data-testid="folder-change"]').click();
     await pathInput.fill(`/Volumes/Photos/step6_${actionDesc}.jpg`);
     await pathInput.press('Enter');
     await page.waitForTimeout(300);
@@ -528,6 +532,7 @@ try {
   // -------------------------------------------------------------------------
   assertionsRun += 1;
   console.log('Asserting 7: Undoing the creation of selected mask deselects it...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/step7.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -562,6 +567,7 @@ try {
   // -------------------------------------------------------------------------
   assertionsRun += 1;
   console.log('Asserting 8: With a text field focused, Cmd-Z is not intercepted...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/step8.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -595,6 +601,7 @@ try {
   // -------------------------------------------------------------------------
   assertionsRun += 1;
   console.log('Asserting 9: In crop mode, Cmd-Z does nothing...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/step9.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -635,6 +642,7 @@ try {
   assertionsRun += 1;
   console.log('Asserting 10: Opening another photograph empties the list...');
   // Commit edits on photo A
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/photoA.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -651,6 +659,7 @@ try {
   }
 
   // Open photo B
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/photoB.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -668,6 +677,7 @@ try {
   // -------------------------------------------------------------------------
   assertionsRun += 1;
   console.log('Asserting 11: Snapshot save payload, restore as 1 step, undo restores recipe & keeps snapshot, delete removes from save...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/step11.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -764,6 +774,7 @@ try {
   await page.waitForTimeout(200);
 
   // Open fresh Photo C
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/photoC.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -786,6 +797,7 @@ try {
   await page.evaluate(() => {
     window.__STUB__.readOnly = true;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/readonly.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -874,6 +886,7 @@ try {
   assertionsRun += 1;
   console.log('Asserting 16: Every new control is at least 40 px; screenshot to layout-proof/...');
   // Load clean image and open both History and Snapshots
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/final_layout.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);

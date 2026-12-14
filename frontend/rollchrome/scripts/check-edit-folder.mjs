@@ -124,6 +124,10 @@ try {
       }
     });
 
+    const changeBtn = page.locator('[data-testid="folder-change"]');
+    if (await changeBtn.isVisible()) {
+      await changeBtn.click();
+    }
     const field = page.locator('input[placeholder="/path/to/image.jpg"]');
     await field.waitFor({ state: 'visible' });
 
@@ -286,6 +290,7 @@ try {
     );
 
     // 4. Fill the field with /Volumes/Photos/second.jpg: the same three cards, second.jpg active
+    await page.locator('[data-testid="folder-change"]').click();
     await field.fill('/Volumes/Photos/second.jpg');
     await field.press('Enter');
     await page.waitForTimeout(200);
@@ -337,6 +342,7 @@ try {
     console.log(`Wrote screenshot to layout-proof/edit-folder-${size.width}.png`);
 
     // 6. Fill the field with /Volumes/Photos/lensless.RW2: warning is visible without error; then /Volumes/Photos/sample.jpg: warning is gone
+    await page.locator('[data-testid="folder-change"]').click();
     await field.fill('/Volumes/Photos/lensless.RW2');
     await field.press('Enter');
 
@@ -354,6 +360,7 @@ try {
       `[${size.width}×${size.height}] [data-testid="edit-error"] is absent`
     );
 
+    await page.locator('[data-testid="folder-change"]').click();
     await field.fill('/Volumes/Photos/sample.jpg');
     await field.press('Enter');
 

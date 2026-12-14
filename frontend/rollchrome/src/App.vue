@@ -88,7 +88,7 @@ onUnmounted(() => {
         />
       </nav>
 
-      <div class="topbar__spacer" aria-hidden="true"></div>
+      <div id="topbar-context" class="topbar__context"></div>
     </header>
 
     <div class="main">
@@ -169,8 +169,12 @@ onUnmounted(() => {
   justify-content: center;
 }
 
-.topbar__spacer {
+.topbar__context {
   min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 /* --- main column --------------------------------------------------------- */

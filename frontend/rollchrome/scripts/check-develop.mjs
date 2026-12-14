@@ -426,16 +426,19 @@ try {
   await page.waitForSelector('#unmounted-marker', { timeout: 2000 });
 
   await page.evaluate(() => window.__remountDevelop());
-  await page.waitForSelector('[data-testid="develop-folder-input"]', { timeout: 2000 });
+  await page.waitForSelector('[data-testid="folder-change"]', { timeout: 2000 });
   await page.waitForSelector('.thumbnail-card:nth-child(6)', { timeout: 3000 });
   await page.waitForFunction(() => document.querySelectorAll('.thumb-img').length === 6, {
     timeout: 5000,
   });
 
+  await page.locator('[data-testid="folder-change"]').click();
+  await page.waitForSelector('[data-testid="develop-folder-input"]', { timeout: 2000 });
   const remountFolder = await folderInput.inputValue();
   if (remountFolder !== '/Volumes/Photos/RAW') {
     failures.push(`Expected folder "/Volumes/Photos/RAW" preserved, got: "${remountFolder}"`);
   }
+  await page.locator('[data-testid="folder-done"]').click();
 
   const remountCard1Look = await page
     .locator('.thumbnail-card[data-filename="DSCF0001.RAF"] .thumb-look')
@@ -555,6 +558,7 @@ try {
   // 11. Folder change clears assignments (RP-1 review item 2)
   // -------------------------------------------------------------------------
   console.log('11. Checking assignments cleared on folder change...');
+  await page.locator('[data-testid="folder-change"]').click();
   await folderInput.fill('/Volumes/Photos/folder2');
   await folderInput.press('Enter');
   await page.waitForSelector('.thumbnail-card:nth-child(2)', { timeout: 3000 });
@@ -570,6 +574,7 @@ try {
   }
 
   // Switch back to /Volumes/Photos/RAW
+  await page.locator('[data-testid="folder-change"]').click();
   await folderInput.fill('/Volumes/Photos/RAW');
   await folderInput.press('Enter');
   await page.waitForSelector('.thumbnail-card:nth-child(6)', { timeout: 3000 });
@@ -586,6 +591,7 @@ try {
   });
 
   // Trigger load by re-entering folder
+  await page.locator('[data-testid="folder-change"]').click();
   await folderInput.fill('/Volumes/Photos/RAW');
   await folderInput.press('Enter');
   await page.waitForTimeout(30);
@@ -628,7 +634,7 @@ try {
 
   // Remount
   await page.evaluate(() => window.__remountDevelop());
-  await page.waitForSelector('[data-testid="develop-folder-input"]', { timeout: 2000 });
+  await page.waitForSelector('[data-testid="folder-change"]', { timeout: 2000 });
 
   const jobSectionVisible = await page.locator('[data-testid="job-section"]').isVisible();
   if (!jobSectionVisible) {
@@ -2028,7 +2034,7 @@ try {
   await page.evaluate(() => window.__unmountDevelop());
   await page.waitForSelector('#unmounted-marker', { timeout: 2000 });
   await page.evaluate(() => window.__remountDevelop());
-  await page.waitForSelector('[data-testid="develop-folder-input"]', { timeout: 2000 });
+  await page.waitForSelector('[data-testid="folder-change"]', { timeout: 2000 });
   await page.waitForSelector('.thumbnail-card:nth-child(6)', { timeout: 3000 });
   await page.waitForTimeout(200);
   await assertActiveTabAndPanels('Output');
@@ -2121,8 +2127,8 @@ try {
   for (const tabName of ['Look', 'Light', 'Output']) {
     await tablist.getByRole('tab', { name: tabName }).click();
     await page.waitForTimeout(80);
-    const histVisible = await page.locator('[data-testid="histogram"]').isVisible();
-    const plotVisible = await page.locator('[data-testid="histogram-plot"]').isVisible();
+    const histVisible = await page.locator('.preview-display__histogram').isVisible();
+    const plotVisible = await page.locator('.preview-display__histogram [data-testid="histogram-plot"]').isVisible();
     if (!histVisible || !plotVisible) {
       failures.push(`Histogram must be visible on ${tabName} tab`);
     }
@@ -2260,6 +2266,9 @@ try {
   for (const tabName of ['Look', 'Light', 'Output']) {
     await tablist.getByRole('tab', { name: tabName }).click();
     await page.waitForTimeout(80);
+    if (!(await page.locator('.preview-display__histogram').isVisible())) {
+      failures.push(`Histogram must be visible on stage on ${tabName} tab at 1024x700`);
+    }
     const dryBox = await dryRunBtn.boundingBox();
     const devBox = await runBtn.boundingBox();
     if (!dryBox || dryBox.y < 0 || dryBox.y + dryBox.height > 700) {
@@ -2308,6 +2317,178 @@ try {
   if (!decoderErrors.magic) {
     failures.push('decodeDevelopFrame must throw on a wrong magic');
   }
+
+  // -------------------------------------------------------------------------
+  // 57. UI-16: folder row collapses when open, Change.../Done/Esc, empty/error row
+  // -------------------------------------------------------------------------
+  console.log('57. Checking UI-16 Develop folder row collapse and Change.../Done/Esc...');
+  const chipState = await page.evaluate(() => {
+    const name = document.querySelector('.topbar-folder-chip__name');
+    const row = document.querySelector('header.top-bar');
+    const count = document.querySelector('.photo-count')?.textContent?.trim();
+    return {
+      rowPresent: Boolean(row),
+      chipText: name?.textContent?.trim(),
+      chipTitle: name?.getAttribute('title'),
+      count,
+    };
+  });
+  if (
+    chipState.rowPresent ||
+    chipState.chipText !== 'RAW' ||
+    chipState.chipTitle !== '/Volumes/Photos/RAW' ||
+    chipState.count !== '6 photographs'
+  ) {
+    failures.push(`57: unexpected collapsed Develop chip state: ${JSON.stringify(chipState)}`);
+  }
+
+  await page.locator('[data-testid="folder-change"]').click();
+  await page.waitForSelector('header.top-bar', { timeout: 2000 });
+  const focus57 = await page.evaluate(() => {
+    const inp = document.querySelector('input[placeholder="/path/to/raw/photos"]');
+    return {
+      focused: document.activeElement === inp,
+      selectedLen: inp ? (inp.selectionEnd - inp.selectionStart) : 0,
+      valLen: inp ? inp.value.length : 0,
+    };
+  });
+  if (!focus57.focused || focus57.selectedLen !== focus57.valLen || focus57.valLen === 0) {
+    failures.push(`57: Change... must focus and select RAW folder input: ${JSON.stringify(focus57)}`);
+  }
+
+  await page.locator('[data-testid="folder-done"]').click();
+  await page.waitForTimeout(50);
+  if ((await page.locator('header.top-bar').count()) !== 0) {
+    failures.push('57: Done must collapse Develop folder row');
+  }
+
+  await page.locator('[data-testid="folder-change"]').click();
+  await page.waitForSelector('header.top-bar', { timeout: 2000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  if ((await page.locator('header.top-bar').count()) !== 0) {
+    failures.push('57: Esc in Develop folder field must collapse row');
+  }
+
+  await page.locator('[data-testid="folder-change"]').click();
+  await page.waitForSelector('header.top-bar', { timeout: 2000 });
+  await folderInput.fill('/Volumes/Photos/folder2');
+  await folderInput.press('Enter');
+  await page.waitForSelector('.thumbnail-card:nth-child(2)', { timeout: 3000 });
+  await page.waitForTimeout(150);
+  if ((await page.locator('header.top-bar').count()) !== 0) {
+    failures.push('57: Opening another folder must collapse Develop folder row');
+  }
+
+  // Empty folder keeps row open
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('header.top-bar', { timeout: 2000 });
+  if ((await page.locator('header.top-bar').count()) === 0) {
+    failures.push('57: Empty folder must keep row open');
+  }
+
+  // -------------------------------------------------------------------------
+  // 58. UI-16 Addendum E: Develop histogram on stage, H/button toggle, reload, number input guard, stage fit
+  // -------------------------------------------------------------------------
+  console.log('58. Checking UI-16 Develop stage histogram, H shortcut, reload, and stage fit...');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await folderInput.fill('/Volumes/Photos/RAW');
+  await folderInput.press('Enter');
+  await page.waitForSelector('.thumbnail-card:nth-child(6)', { timeout: 3000 });
+  await page.locator('.thumbnail-card:nth-child(1)').click();
+  await page.waitForSelector('[data-testid="preview-image"]', { timeout: 3000 });
+  await page.waitForTimeout(150);
+
+  const stageHistMetrics = await page.evaluate(() => {
+    const hist = document.querySelector('.preview-display__histogram');
+    const stage = document.querySelector('.preview-display');
+    const inPanel = document.querySelectorAll('.controls-panel [data-testid="histogram"]').length;
+    if (!hist || !stage) return null;
+    const h = hist.getBoundingClientRect();
+    const s = stage.getBoundingClientRect();
+    return {
+      width: h.width,
+      topOffset: h.top - s.top,
+      rightOffset: s.right - h.right,
+      inPanel,
+    };
+  });
+  if (
+    !stageHistMetrics ||
+    stageHistMetrics.inPanel !== 0 ||
+    Math.abs(stageHistMetrics.width - 280) > 1 ||
+    Math.abs(stageHistMetrics.topOffset - 12) > 2 ||
+    Math.abs(stageHistMetrics.rightOffset - 12) > 2
+  ) {
+    failures.push(`58: Develop stage histogram metrics unexpected: ${JSON.stringify(stageHistMetrics)}`);
+  }
+
+  // Stage fit & crop marks with histogram shown (QL-3b step 50)
+  const fitWithHist = await page.evaluate(() => {
+    const stage = document.querySelector('.preview-display')?.getBoundingClientRect();
+    const img = document.querySelector('[data-testid="preview-image"]')?.getBoundingClientRect();
+    const tl = document.querySelector('.crop-mark--tl')?.getBoundingClientRect();
+    const br = document.querySelector('.crop-mark--br')?.getBoundingClientRect();
+    if (!stage || !img || !tl || !br) return null;
+    const touchesH = Math.abs(img.left - stage.left) <= 2 && Math.abs(img.right - stage.right) <= 2;
+    const touchesV = Math.abs(img.top - stage.top) <= 2 && Math.abs(img.bottom - stage.bottom) <= 2;
+    const marksOk =
+      Math.abs(tl.left - img.left) <= 2 &&
+      Math.abs(tl.top - img.top) <= 2 &&
+      Math.abs(br.right - img.right) <= 2 &&
+      Math.abs(br.bottom - img.bottom) <= 2;
+    return { touchesTwo: touchesH || touchesV, marksOk };
+  });
+  if (!fitWithHist || !fitWithHist.touchesTwo || !fitWithHist.marksOk) {
+    failures.push(`58: Stage fit/crop marks failed with histogram shown: ${JSON.stringify(fitWithHist)}`);
+  }
+
+  // H toggles off and on
+  const devHistLoc = page.locator('.preview-display__histogram');
+  const devHistBtn = page.locator('[data-testid="histogram-toggle"]');
+  await page.keyboard.press('h');
+  await page.waitForTimeout(50);
+  if (await devHistLoc.isVisible()) {
+    failures.push('58: H should hide Develop stage histogram');
+  }
+  await page.keyboard.press('h');
+  await page.waitForTimeout(50);
+  if (!(await devHistLoc.isVisible())) {
+    failures.push('58: H should show Develop stage histogram again');
+  }
+
+  // Button toggles off and survives reload
+  await devHistBtn.click();
+  await page.waitForTimeout(50);
+  if ((await devHistLoc.isVisible()) || (await devHistBtn.getAttribute('aria-pressed')) !== 'false') {
+    failures.push('58: Histogram button should hide Develop histogram and set aria-pressed="false"');
+  }
+  await page.reload({ waitUntil: 'networkidle' });
+  await folderInput.fill('/Volumes/Photos/RAW');
+  await folderInput.press('Enter');
+  await page.waitForSelector('[data-testid="preview-image"]', { timeout: 3000 });
+  await page.waitForTimeout(100);
+  if (await devHistLoc.isVisible()) {
+    failures.push('58: Hidden histogram state must survive reload');
+  }
+
+  // Toggle back on via button, then test H in number input
+  await devHistBtn.click();
+  await page.waitForTimeout(50);
+  if (!(await devHistLoc.isVisible())) {
+    failures.push('58: Histogram button should show Develop histogram');
+  }
+  await tablist.getByRole('tab', { name: 'Output' }).click();
+  await page.waitForTimeout(80);
+  const numInput = page.locator('input[data-testid="long-edge-input"]');
+  await numInput.focus();
+  await page.keyboard.press('h');
+  await page.waitForTimeout(50);
+  if (!(await devHistLoc.isVisible())) {
+    failures.push('58: H typed in a number input must not toggle Develop histogram');
+  }
+  await numInput.blur();
+  await page.evaluate(() => localStorage.removeItem('rollchrome.develop.histogramVisible'));
 } catch (err) {
   failures.push(`Test execution threw: ${err instanceof Error ? err.stack : String(err)}`);
 } finally {
@@ -2322,5 +2503,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('\ncheck:develop PASSED: all 56 checks verified successfully.');
+  console.log('\ncheck:develop PASSED: all 58 checks verified successfully.');
 }

@@ -545,6 +545,7 @@ try {
     await page.waitForTimeout(200);
 
     // Open a fresh photo
+    await page.locator('[data-testid="folder-change"]').click();
     await pathInput.fill('/Volumes/Photos/fresh_target.jpg');
     await pathInput.press('Enter');
     await page.waitForTimeout(300);
@@ -616,6 +617,7 @@ try {
   assertionsRun++;
   try {
     // Open a photo to create a preset
+    await page.locator('[data-testid="folder-change"]').click();
     await pathInput.fill('/Volumes/Photos/preset_source.jpg');
     await pathInput.press('Enter');
     await page.waitForTimeout(300);
@@ -631,6 +633,7 @@ try {
     await page.waitForTimeout(300);
 
     // Open a fresh photo for testing preset application
+    await page.locator('[data-testid="folder-change"]').click();
     await pathInput.fill('/Volumes/Photos/preset_target.jpg');
     await pathInput.press('Enter');
     await page.waitForTimeout(300);

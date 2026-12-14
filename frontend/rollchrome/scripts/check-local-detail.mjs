@@ -426,12 +426,14 @@ try {
     await page.evaluate((p) => {
       window.__STUB__.recipesByPath[p] = { version: 2, masks: [] };
     }, otherPath);
+    await page.locator('[data-testid="folder-change"]').click();
     await pathInput.fill(otherPath);
     await pathInput.press('Enter');
     await page.waitForTimeout(300);
     await blurAll();
 
     // Reopen test photograph
+    await page.locator('[data-testid="folder-change"]').click();
     await pathInput.fill(testPhotoPath);
     await pathInput.press('Enter');
     await page.waitForTimeout(300);

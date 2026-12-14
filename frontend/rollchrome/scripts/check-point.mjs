@@ -191,6 +191,7 @@ try {
     window.__STUB__.renders = [];
     window.__STUB__.lastSavedRecipe = null;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/orient6.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(250);

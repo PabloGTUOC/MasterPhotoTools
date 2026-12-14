@@ -133,6 +133,7 @@ try {
     window.__STUB__.renders = [];
     window.__STUB__.lastSavedRecipe = null;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/orient1.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(250);
@@ -205,6 +206,7 @@ try {
     window.__STUB__.renders = [];
     window.__STUB__.lastSavedRecipe = null;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/orient6.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(250);
@@ -264,6 +266,7 @@ try {
     window.__STUB__.whiteBalanceResult = { temperature: 20, tint: -10, clamped: false };
     window.__STUB__.renders = [];
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/cropped.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(250);
@@ -400,6 +403,7 @@ try {
     window.__STUB__.whiteBalanceResult = { temperature: 100, tint: -25, clamped: true };
     window.__STUB__.whiteBalanceError = null;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/clamped_test.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(250);

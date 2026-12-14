@@ -132,7 +132,7 @@ try {
   await page.goto(`${base}/#/edit`, { waitUntil: 'networkidle' });
   await page.evaluate(() => {
     localStorage.removeItem('rollchrome.edit.panelWidth');
-    localStorage.removeItem('rollchrome.edit.histogramOpen');
+    localStorage.removeItem('rollchrome.edit.histogramVisible');
   });
 
   for (const size of SIZES) {
@@ -141,6 +141,10 @@ try {
 
     // 1. Open #/edit and load /Volumes/Photos/sample.jpg as check-shell.mjs does
     await page.goto(`${base}/#/edit`, { waitUntil: 'networkidle' });
+    const changeBtn = page.locator('[data-testid="folder-change"]');
+    if (await changeBtn.isVisible()) {
+      await changeBtn.click();
+    }
     const editPathInput = page.locator('input[placeholder="/path/to/image.jpg"]');
     await editPathInput.fill('/Volumes/Photos/sample.jpg');
     await editPathInput.press('Enter');
@@ -326,6 +330,10 @@ try {
   console.log('\nAsserting divider clamping and memory (f)...');
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${base}/#/edit`, { waitUntil: 'networkidle' });
+  const changeBtnF = page.locator('[data-testid="folder-change"]');
+  if (await changeBtnF.isVisible()) {
+    await changeBtnF.click();
+  }
   const pathInpF = page.locator('input[placeholder="/path/to/image.jpg"]');
   await pathInpF.fill('/Volumes/Photos/sample.jpg');
   await pathInpF.press('Enter');
@@ -376,6 +384,8 @@ try {
 
   // (g) Path field Choose... overlay assertion
   console.log('Asserting PathField overlay popover (g)...');
+  await page.locator('[data-testid="folder-change"]').click();
+  await page.waitForTimeout(50);
   const canvasTopBefore = await page.evaluate(() => {
     return document.querySelector('canvas[data-testid="edit-canvas"]')?.getBoundingClientRect().top ?? 0;
   });
@@ -399,11 +409,13 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForTimeout(100);
   assert(!(await pickerEl.isVisible()), 'FolderPicker should be closed after pressing Escape');
+  await page.locator('[data-testid="folder-done"]').click();
+  await page.waitForTimeout(50);
 
   // (h) Histogram toggle hides plot and survives reload
   console.log('Asserting Histogram toggle and memory (h)...');
   const histToggle = page.locator('[data-testid="histogram-toggle"]');
-  const histPlot = page.locator('.adjustment-panel__histogram [data-testid="histogram-plot"]');
+  const histPlot = page.locator('.canvas-viewport__histogram [data-testid="histogram-plot"]');
 
   assert(await histPlot.isVisible(), 'Histogram plot is visible initially');
 
@@ -419,11 +431,11 @@ try {
   await page.waitForSelector('canvas[data-testid="edit-canvas"]', { timeout: 10000 });
   await page.waitForTimeout(100);
 
-  const histPlotReload = page.locator('.adjustment-panel__histogram [data-testid="histogram-plot"]');
+  const histPlotReload = page.locator('.canvas-viewport__histogram [data-testid="histogram-plot"]');
   assert(!(await histPlotReload.isVisible()), 'Histogram plot remains hidden after reload');
 
   // Clear key at end
-  await page.evaluate(() => localStorage.removeItem('rollchrome.edit.histogramOpen'));
+  await page.evaluate(() => localStorage.removeItem('rollchrome.edit.histogramVisible'));
 
   // (i) UI-11: panel opens on Basic's first slider, preset block <= 100px, and "..." menu is an overlay
   console.log('Asserting UI-11 panel opening, preset block height, and preset menu overlay (i)...');
@@ -437,7 +449,7 @@ try {
 
   // Ensure histogram is open at 1280×800 and panel is scrolled to top
   assert(
-    await page.locator('.adjustment-panel__histogram [data-testid="histogram-plot"]').isVisible(),
+    await page.locator('.canvas-viewport__histogram [data-testid="histogram-plot"]').isVisible(),
     '[1280×800] Histogram is open on reload'
   );
   await page.evaluate(() => {
@@ -505,7 +517,7 @@ try {
   await page.locator('[data-testid="histogram-toggle"]').click();
   await page.waitForTimeout(50);
   assert(
-    !(await page.locator('.adjustment-panel__histogram [data-testid="histogram-plot"]').isVisible()),
+    !(await page.locator('.canvas-viewport__histogram [data-testid="histogram-plot"]').isVisible()),
     '[1024×700] Histogram is collapsed'
   );
   await page.evaluate(() => {
@@ -540,7 +552,135 @@ try {
   );
   await page.screenshot({ path: join(OUT, 'edit-panel-1024.png') });
 
-  await page.evaluate(() => localStorage.removeItem('rollchrome.edit.histogramOpen'));
+  await page.evaluate(() => localStorage.removeItem('rollchrome.edit.histogramVisible'));
+
+  // (j) UI-16: Edit row collapse/Change/Done/Esc & overlay histogram (top-right 280px, H shortcut, Crop hide, pointer passthrough)
+  console.log('Asserting UI-16 Edit row and overlay histogram (j)...');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload({ waitUntil: 'networkidle' });
+  const ui16Inp = page.locator('input[placeholder="/path/to/image.jpg"]');
+  await ui16Inp.fill('/Volumes/Photos/sample.jpg');
+  await ui16Inp.press('Enter');
+  await page.waitForSelector('canvas[data-testid="edit-canvas"]', { timeout: 10000 });
+  await page.waitForTimeout(150);
+
+  // Histogram overlay position, width 280, not in panel
+  const histPos = await page.evaluate(() => {
+    const hist = document.querySelector('.canvas-viewport__histogram');
+    const container = document.querySelector('.canvas-viewport__container');
+    const inPanel = document.querySelectorAll('.adjustment-panel [data-testid="histogram"]').length;
+    if (!hist || !container) return null;
+    const h = hist.getBoundingClientRect();
+    const c = container.getBoundingClientRect();
+    return {
+      width: h.width,
+      height: h.height,
+      topOffset: h.top - c.top,
+      rightOffset: c.right - h.right,
+      inPanel,
+    };
+  });
+  assert(
+    histPos &&
+      histPos.inPanel === 0 &&
+      Math.abs(histPos.width - 280) <= 1 &&
+      Math.abs(histPos.topOffset - 12) <= 2 &&
+      Math.abs(histPos.rightOffset - 12) <= 2,
+    `[UI-16] Histogram overlay metrics: ${JSON.stringify(histPos)}`
+  );
+
+  // H shortcut toggles histogram; H inside exposure number input does not
+  const overlayHist = page.locator('.canvas-viewport__histogram');
+  assert(await overlayHist.isVisible(), '[UI-16] Histogram overlay is shown by default');
+  await page.keyboard.press('h');
+  await page.waitForTimeout(50);
+  assert(!(await overlayHist.isVisible()), '[UI-16] H hides histogram overlay');
+  await page.keyboard.press('h');
+  await page.waitForTimeout(50);
+  assert(await overlayHist.isVisible(), '[UI-16] H shows histogram overlay again');
+
+  const expNum = page.locator('input[data-testid="exposure-number"]');
+  await expNum.focus();
+  await page.keyboard.press('h');
+  await page.waitForTimeout(50);
+  assert(await overlayHist.isVisible(), '[UI-16] H in exposure number input does not toggle histogram');
+  await expNum.blur();
+
+  // Crop mode hides histogram, leaving crop restores it
+  await page.locator('button[data-testid="section-geometry-toggle"]').click();
+  await page.waitForTimeout(50);
+  await page.locator('button[data-testid="crop-mode-toggle-btn"]').click();
+  await page.waitForTimeout(100);
+  assert(!(await overlayHist.isVisible()), '[UI-16] Histogram hides in Crop mode');
+  await page.locator('button[data-testid="crop-mode-toggle-btn"]').click();
+  await page.waitForTimeout(100);
+  assert(await overlayHist.isVisible(), '[UI-16] Histogram returns after leaving Crop mode');
+
+  // Click on canvas next to histogram (outside its 280px box) reaches canvas (eyedropper click)
+  const clickTarget = await page.evaluate(() => {
+    const hist = document.querySelector('.canvas-viewport__histogram')?.getBoundingClientRect();
+    const canvas = document.querySelector('canvas[data-testid="edit-canvas"]')?.getBoundingClientRect();
+    if (!hist || !canvas) return null;
+    // Pick a point on the canvas to the left of the histogram box
+    const x = Math.min(canvas.left + canvas.width * 0.25, hist.left - 30);
+    const y = Math.max(canvas.top + 20, hist.top + hist.height * 0.5);
+    return { x, y };
+  });
+  assert(clickTarget !== null, '[UI-16] Found click target on canvas outside histogram box');
+  if (clickTarget) {
+    await page.keyboard.press('w');
+    await page.waitForTimeout(50);
+    await page.mouse.click(clickTarget.x, clickTarget.y);
+    await page.waitForTimeout(100);
+    // Eyedropper exits after picking on canvas; if click didn't reach canvas, eyedropper stays active
+    const eyedropperActive = await page.evaluate(() =>
+      document.querySelector('canvas[data-testid="edit-canvas"]')?.classList.contains('cursor-crosshair') ?? false
+    );
+    assert(!eyedropperActive, '[UI-16] Click on canvas next to histogram reached canvas');
+  }
+
+  // Change... -> focused & selected -> Done collapses; Change... -> Esc collapses; Change... -> new photo collapses
+  await page.locator('[data-testid="folder-change"]').click();
+  await page.waitForTimeout(50);
+  const focusState = await page.evaluate(() => {
+    const inp = document.querySelector('input[placeholder="/path/to/image.jpg"]');
+    return {
+      focused: document.activeElement === inp,
+      selectedLen: inp ? (inp.selectionEnd - inp.selectionStart) : 0,
+      valLen: inp ? inp.value.length : 0,
+    };
+  });
+  assert(
+    focusState.focused && focusState.selectedLen === focusState.valLen && focusState.valLen > 0,
+    `[UI-16] Change... focuses and selects Edit path field: ${JSON.stringify(focusState)}`
+  );
+  await page.locator('[data-testid="folder-done"]').click();
+  await page.waitForTimeout(50);
+  assert(
+    (await page.locator('input[placeholder="/path/to/image.jpg"]').count()) === 0,
+    '[UI-16] Done collapses Edit path row'
+  );
+
+  await page.locator('[data-testid="folder-change"]').click();
+  await page.waitForTimeout(50);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  assert(
+    (await page.locator('input[placeholder="/path/to/image.jpg"]').count()) === 0,
+    '[UI-16] Esc collapses Edit path row'
+  );
+
+  await page.locator('[data-testid="folder-change"]').click();
+  await page.waitForTimeout(50);
+  await page.locator('input[placeholder="/path/to/image.jpg"]').fill('/Volumes/Photos/existing_edits.jpg');
+  await page.locator('input[placeholder="/path/to/image.jpg"]').press('Enter');
+  await page.waitForTimeout(150);
+  assert(
+    (await page.locator('input[placeholder="/path/to/image.jpg"]').count()) === 0,
+    '[UI-16] Opening another photograph collapses Edit path row'
+  );
+
+  await page.evaluate(() => localStorage.removeItem('rollchrome.edit.histogramVisible'));
 
 } catch (err) {
   failures.push(`Execution error: ${err.message}\n${err.stack}`);

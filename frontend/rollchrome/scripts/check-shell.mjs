@@ -201,6 +201,32 @@ try {
 
     await assertShellInvariants('Develop');
 
+    // UI-16: folder row collapsed, chip in #topbar-context right of switch, switch centred, topbar height preserved
+    const devTopbar = await page.evaluate(() => {
+      const topbar = document.querySelector('header.topbar')?.getBoundingClientRect();
+      const nav = document.querySelector('.topbar__nav')?.getBoundingClientRect();
+      const chip = document.querySelector('#topbar-context .topbar-folder-chip')?.getBoundingClientRect();
+      const rowCount = document.querySelectorAll('header.top-bar').length;
+      if (!topbar || !nav || !chip) return null;
+      return {
+        topbarHeight: topbar.height,
+        navCenter: nav.left + nav.width / 2,
+        navRight: nav.right,
+        chipLeft: chip.left,
+        chipRight: chip.right,
+        rowCount,
+      };
+    });
+    assert(
+      devTopbar !== null &&
+        devTopbar.rowCount === 0 &&
+        Math.abs(devTopbar.topbarHeight - 48) <= 1 &&
+        devTopbar.chipLeft >= devTopbar.navRight - 1 &&
+        devTopbar.chipRight <= size.width + 1 &&
+        Math.abs(devTopbar.navCenter - size.width / 2) <= 2,
+      `[Develop ${size.width}×${size.height}] Topbar context check failed: ${JSON.stringify(devTopbar)}`,
+    );
+
     // Filmstrip lies fully inside viewport (UI-7)
     const filmstripLoc = page.locator('[role="listbox"][aria-label="Photographs"]');
     const filmstripBox = await filmstripLoc.boundingBox();
@@ -266,6 +292,32 @@ try {
     await page.waitForTimeout(100);
 
     await assertShellInvariants('Edit');
+
+    // UI-16: folder row collapsed, chip in #topbar-context right of switch, switch centred, topbar height preserved
+    const editTopbar = await page.evaluate(() => {
+      const topbar = document.querySelector('header.topbar')?.getBoundingClientRect();
+      const nav = document.querySelector('.topbar__nav')?.getBoundingClientRect();
+      const chip = document.querySelector('#topbar-context .topbar-folder-chip')?.getBoundingClientRect();
+      const inputCount = document.querySelectorAll('input[placeholder="/path/to/image.jpg"]').length;
+      if (!topbar || !nav || !chip) return null;
+      return {
+        topbarHeight: topbar.height,
+        navCenter: nav.left + nav.width / 2,
+        navRight: nav.right,
+        chipLeft: chip.left,
+        chipRight: chip.right,
+        inputCount,
+      };
+    });
+    assert(
+      editTopbar !== null &&
+        editTopbar.inputCount === 0 &&
+        Math.abs(editTopbar.topbarHeight - 48) <= 1 &&
+        editTopbar.chipLeft >= editTopbar.navRight - 1 &&
+        editTopbar.chipRight <= size.width + 1 &&
+        Math.abs(editTopbar.navCenter - size.width / 2) <= 2,
+      `[Edit ${size.width}×${size.height}] Topbar context check failed: ${JSON.stringify(editTopbar)}`,
+    );
     await page.screenshot({ path: join(OUT, `shell-edit-${size.width}.png`) });
 
     // =========================================================================

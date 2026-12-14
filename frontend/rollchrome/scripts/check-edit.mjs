@@ -403,6 +403,7 @@ try {
 
   // 9. Assert saved recipe reloading and unreadable sidecar safety (Item 5)
   console.log('Asserting saved recipe reloading and unreadable sidecar safety (Item 5)...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/existing_edits.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);
@@ -424,6 +425,7 @@ try {
 
   // 9b. Assert recipe v2 loading with non-zero whites, blacks, brightness, hue (ED-9)
   console.log('Asserting recipe v2 loading (whites, blacks, brightness, hue)...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/v2_edits.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);
@@ -607,6 +609,7 @@ try {
   // 9e. Assert 8-band HSL selective adjustments panel (ED-11)
   console.log('Asserting 8-band HSL panel (swatches, oklch backgrounds, slider values, markers, and resets)...');
   // First load v2_edits.jpg so HSL has non-zero values
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/v2_edits.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);
@@ -739,6 +742,7 @@ try {
 
   // 9f. Assert 3-way Colour Grading panel (ED-12)
   console.log('Asserting 3-way Colour Grading panel (wheels, tabs, oklch hues, readouts, dots, and resets)...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/v2_edits.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);
@@ -886,6 +890,7 @@ try {
 
   // 9g. Assert Geometry panel (crop overlay, aspect select, straighten, rotation, flip, orientation baking) (ED-13)
   console.log('Asserting Geometry panel (crop overlay, aspect select, straighten, rotation, flip, and resets)...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/v2_edits.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);
@@ -967,6 +972,7 @@ try {
   await page.evaluate(() => {
     window.__STUB__.orientation = 6;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/orient_6.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);
@@ -1090,6 +1096,7 @@ try {
 
   // 9h. Assert Effects panel (Vignette: Amount, Midpoint, Roundness, Feather; Film Grain: Amount, Size, Roughness; double-click reset; section reset) (ED-14)
   console.log('Asserting Effects panel (loaded v2 vignette and grain, sliders, double-click reset, section reset)...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/v2_edits.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);
@@ -1189,6 +1196,7 @@ try {
 
   // 9i. Assert Look panel (Glow: Amount, Threshold, Radius; Halation: Amount, Threshold, Radius; Tone Mapper: Plain/Filmic toggle, advisory banner; double-click reset; section reset) (ED-16)
   console.log('Asserting Look panel (loaded v2 glow, halation, tone mapper, advisory banner, double-click reset, section reset)...');
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/v2_edits.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);
@@ -1481,22 +1489,28 @@ try {
     console.log('  Clipping warnings mark only clipped pixels, sit over the photograph without changing it, and issue no render.');
   }
 
-  // The histogram stays in view while the panel scrolls to the controls below it.
+  // The histogram sits in the top-right of the canvas viewport, unaffected when the panel scrolls.
   const stuck = await page.evaluate(async () => {
     const panel = document.querySelector('.adjustment-panel');
-    const hist = document.querySelector('[data-testid="histogram"]');
+    const hist = document.querySelector('.canvas-viewport__histogram');
+    const container = document.querySelector('.canvas-viewport__container');
+    const before = hist.getBoundingClientRect();
     panel.scrollTop = panel.scrollHeight;
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const p = panel.getBoundingClientRect();
-    const h = hist.getBoundingClientRect();
-    const result = { scrolled: panel.scrollTop, panelTop: p.top, histTop: h.top, histBottom: h.bottom };
+    const after = hist.getBoundingClientRect();
+    const c = container.getBoundingClientRect();
+    const result = {
+      scrolled: panel.scrollTop,
+      topDelta: Math.abs(after.top - before.top),
+      inTopRight: after.top >= c.top && after.right <= c.right + 1,
+    };
     panel.scrollTop = 0;
     return result;
   });
-  if (stuck.scrolled < 200 || Math.abs(stuck.histTop - stuck.panelTop) > 1.5) {
-    failures.push(`Histogram should stay pinned to the top of the scrolled panel; got ${JSON.stringify(stuck)}`);
+  if (stuck.scrolled < 200 || stuck.topDelta > 1.5 || !stuck.inTopRight) {
+    failures.push(`Histogram should stay pinned in the canvas top-right while the panel scrolls; got ${JSON.stringify(stuck)}`);
   } else {
-    console.log(`  Histogram stays pinned at the top of the panel scrolled ${Math.round(stuck.scrolled)} px.`);
+    console.log(`  Histogram stays pinned in canvas top-right while panel scrolled ${Math.round(stuck.scrolled)} px.`);
   }
 
   await page.screenshot({ path: join(OUT, 'edit-histogram.png'), fullPage: true });
@@ -1507,6 +1521,7 @@ try {
   // 9k. Presets, copy and paste of settings, and Undo (ED-17)
   console.log('Asserting presets, copy/paste of settings and Undo (ED-17)...');
   const openPhoto = async (p) => {
+    await page.locator('[data-testid="folder-change"]').click();
     await pathInput.fill(p);
     await pathInput.press('Enter');
     await page.waitForTimeout(150);
@@ -2137,12 +2152,11 @@ try {
       controlsAboveList:
         (box('[data-testid="mask-controls"]')?.top ?? 1e9) < (box('[data-testid="section-masks"]')?.top ?? 0),
       note: visible('[data-testid="global-put-away"]'),
-      // The header must be in view, below the pinned histogram, not scrolled out of sight.
+      // The header must be in view, at the top of the panel, not scrolled out of sight.
       headerInView: (() => {
         const h = box('[data-testid="mask-editing"]');
-        const hist = box('.adjustment-panel__histogram');
         const panel = box('.adjustment-panel');
-        return !!h && !!hist && !!panel && h.top >= hist.bottom - 1 && h.top < panel.bottom - 40;
+        return !!h && !!panel && h.top >= panel.top - 1 && h.top < panel.bottom - 40;
       })(),
     };
   });
@@ -2197,6 +2211,7 @@ try {
   if (!doneBox || doneBox.height < 39.5) failures.push('Mask controls must stay 40 px targets');
 
   // Corrupted sidecar
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/corrupted_sidecar.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);
@@ -2237,6 +2252,7 @@ try {
       window.__STUB__.orientation = orient;
     }, o);
 
+    await page.locator('[data-testid="folder-change"]').click();
     await pathInput.fill(`/Volumes/Photos/orient_${o}.jpg`);
     await pathInput.press('Enter');
     await page.waitForTimeout(100);
@@ -2303,6 +2319,7 @@ try {
   await page.evaluate(() => {
     window.__STUB__.orientation = 1;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/sample.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(100);

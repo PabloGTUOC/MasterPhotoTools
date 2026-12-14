@@ -510,6 +510,7 @@ try {
     };
     window.__STUB__.recipesByPath['/Volumes/Photos/old_photo.jpg'] = oldRecipe;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/old_photo.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(250);
@@ -663,6 +664,7 @@ try {
     window.__STUB__.modelsPresent = { subject: false, sky: false };
     window.__STUB__.autoMaskCalls = [];
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/download_bg_test.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(250);

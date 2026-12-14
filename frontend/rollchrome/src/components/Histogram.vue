@@ -34,9 +34,11 @@ const props = withDefaults(
     histogram: HistogramCounts | null;
     mode: HistogramMode;
     storageKey?: string;
+    overlay?: boolean;
   }>(),
   {
     storageKey: STORAGE_KEY_HISTOGRAM_OPEN,
+    overlay: false,
   },
 );
 
@@ -147,8 +149,16 @@ const label = computed(
 </script>
 
 <template>
-  <div class="histogram" data-testid="histogram" :class="{ 'is-open': isOpen, 'is-collapsed': !isOpen }">
-    <div class="histogram__header">
+  <div
+    class="histogram"
+    data-testid="histogram"
+    :class="{
+      'is-open': overlay || isOpen,
+      'is-collapsed': !overlay && !isOpen,
+      'histogram--overlay': overlay,
+    }"
+  >
+    <div v-if="!overlay" class="histogram__header">
       <button
         type="button"
         class="ghost histogram__toggle"
@@ -165,7 +175,7 @@ const label = computed(
       </button>
     </div>
 
-    <div v-show="isOpen" class="histogram__content">
+    <div v-show="overlay || isOpen" class="histogram__content">
       <div class="histogram__plot-wrap">
         <svg
           class="histogram__plot"
@@ -220,6 +230,12 @@ const label = computed(
   border: var(--border-hair);
   border-radius: var(--radius-md);
   background: var(--bg-panel);
+}
+
+.histogram--overlay {
+  gap: var(--space-1);
+  border-radius: var(--radius-none);
+  background: color-mix(in srgb, var(--void) 80%, transparent);
 }
 
 .histogram__header {

@@ -210,6 +210,7 @@ try {
     window.__STUB__.autoMaskCalls = [];
     window.__STUB__.lastSavedRecipe = null;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/check_people_dl.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(250);
@@ -294,6 +295,7 @@ try {
     window.__STUB__.autoMaskFails = 'no sky was found in this photograph';
     window.__STUB__.lastSavedRecipe = null;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/check_nosky.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(250);

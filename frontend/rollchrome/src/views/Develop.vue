@@ -77,6 +77,41 @@ const folder = ref(moduleFolder.value);
 const photos = ref<string[]>([]);
 const isFolderLoading = ref(false);
 const folderError = ref<string | null>(null);
+const isChangingFolder = ref(false);
+const isMounted = ref(false);
+const hasTopbarContext = ref(false);
+const folderBarRef = ref<HTMLElement | null>(null);
+
+const isFolderOpen = computed(
+  () => folder.value.trim().length > 0 && !isFolderLoading.value && photos.value.length > 0,
+);
+const showFolderRow = computed(() => !isFolderOpen.value || isChangingFolder.value);
+const hasFolderStatus = computed(
+  () => Boolean(folderError.value) || (!isFolderLoading.value && Boolean(folder.value.trim()) && photos.value.length === 0),
+);
+const folderChipLabel = computed(() => {
+  const trimmed = folder.value.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  const parts = trimmed.split('/');
+  return parts[parts.length - 1] || trimmed;
+});
+
+async function openChangeFolder() {
+  isChangingFolder.value = true;
+  await nextTick();
+  const input = folderBarRef.value?.querySelector<HTMLInputElement>('input[type="text"]');
+  if (input) {
+    input.focus();
+    input.select();
+  }
+}
+
+function onFolderFieldEscape(e: KeyboardEvent) {
+  if (!isFolderOpen.value || !isChangingFolder.value) return;
+  if (folderBarRef.value?.querySelector('.path-field__popover')) return;
+  e.stopPropagation();
+  isChangingFolder.value = false;
+}
 
 // Thumbnails
 const thumbnailUrls = ref<Record<string, string>>({});
@@ -105,12 +140,38 @@ const inspectorTab = computed<'look' | 'light' | 'output'>({
     moduleInspectorTab.value = tab;
   },
 });
+const STORAGE_KEY_HISTOGRAM_VISIBLE = 'rollchrome.develop.histogramVisible';
+
+function loadHistogramVisible(): boolean {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_HISTOGRAM_VISIBLE);
+    if (raw !== null) return raw === 'true';
+  } catch {
+    // fallback
+  }
+  return true;
+}
+
+function saveHistogramVisible(visible: boolean) {
+  try {
+    localStorage.setItem(STORAGE_KEY_HISTOGRAM_VISIBLE, String(visible));
+  } catch {
+    // ignore
+  }
+}
+
 const histogramMode = computed<HistogramMode>({
   get: () => moduleHistogramMode.value,
   set: (m) => {
     moduleHistogramMode.value = m;
   },
 });
+const histogramVisible = ref(loadHistogramVisible());
+
+function toggleHistogramVisible() {
+  histogramVisible.value = !histogramVisible.value;
+  saveHistogramVisible(histogramVisible.value);
+}
 
 // Looks library
 const builtinLooks = ref<BuiltinLookInfo[]>([]);
@@ -292,9 +353,34 @@ function onWindowPointerUp() {
   }
 }
 
+function isTextInputFocused(): boolean {
+  const active = document.activeElement;
+  if (!active) return false;
+  if ((active as HTMLElement).isContentEditable) return true;
+  const tag = active.tagName.toLowerCase();
+  if (tag === 'textarea' || tag === 'select') return true;
+  if (tag === 'input') {
+    const type = (active as HTMLInputElement).type.toLowerCase();
+    return (
+      type === 'text' ||
+      type === 'number' ||
+      type === 'search' ||
+      type === 'password' ||
+      type === 'email' ||
+      type === 'url'
+    );
+  }
+  return false;
+}
+
 function onWindowKeyDown(e: KeyboardEvent) {
   if (e.key === 'Escape' && isEnlarged.value) {
     isEnlarged.value = false;
+    return;
+  }
+  if ((e.key === 'h' || e.key === 'H') && !e.metaKey && !e.ctrlKey && !e.altKey && !isTextInputFocused()) {
+    e.preventDefault();
+    toggleHistogramVisible();
   }
 }
 
@@ -991,6 +1077,7 @@ async function loadFolder() {
   if (!currentPath) {
     photos.value = [];
     folderError.value = null;
+    isChangingFolder.value = false;
     return;
   }
 
@@ -1008,6 +1095,9 @@ async function loadFolder() {
     if (currentToken !== thumbnailToken) return;
 
     photos.value = names;
+    if (names.length > 0) {
+      isChangingFolder.value = false;
+    }
 
     // Initialize assignments for new photos
     const assignments = { ...moduleAssignments.value };
@@ -1049,6 +1139,7 @@ async function loadFolder() {
   } catch (err: unknown) {
     if (currentToken !== thumbnailToken) return;
     photos.value = [];
+    isChangingFolder.value = false;
     folderError.value = err instanceof Error ? err.message : String(err);
   } finally {
     if (currentToken === thumbnailToken) {
@@ -1463,6 +1554,7 @@ function handleJobDone() {
 // ---------------------------------------------------------------------------
 
 onBeforeUnmount(() => {
+  isMounted.value = false;
   stageObserver?.disconnect();
   stageObserver = null;
   insetObserver?.disconnect();
@@ -1485,6 +1577,8 @@ onBeforeUnmount(() => {
 });
 
 onMounted(async () => {
+  isMounted.value = true;
+  hasTopbarContext.value = Boolean(document.getElementById('topbar-context'));
   window.addEventListener('resize', onWindowResize);
   window.addEventListener('keydown', onWindowKeyDown);
   window.addEventListener('pointermove', onWindowPointerMove);
@@ -1534,30 +1628,60 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="develop-page">
+  <div class="develop-page" :class="{ 'develop-page--compact': !showFolderRow && !hasFolderStatus }">
 
     <!-- Top bar (one row): RAW folder field, photograph count, Select all button -->
-    <header class="top-bar">
-      <div class="top-bar__folder">
-        <PathField
-          v-model="folder"
-          label="RAW folder"
-          placeholder="/path/to/raw/photos"
-          :roots="roots"
-          :roots-error="rootsError"
-          :list="listRoots"
-          :disabled="isDeveloping || isPlanning"
-          :overlay="true"
-          data-testid="develop-folder-input"
-        />
-        <div v-if="folderError" class="error-line" role="alert">
-          {{ folderError }}
+    <div v-if="showFolderRow || hasFolderStatus" class="develop-top">
+      <header v-if="showFolderRow" ref="folderBarRef" class="top-bar">
+        <div class="top-bar__folder" @keydown.escape="onFolderFieldEscape">
+          <PathField
+            v-model="folder"
+            label="RAW folder"
+            placeholder="/path/to/raw/photos"
+            :roots="roots"
+            :roots-error="rootsError"
+            :list="listRoots"
+            :disabled="isDeveloping || isPlanning"
+            :overlay="true"
+            data-testid="develop-folder-input"
+          />
         </div>
-        <div v-else-if="!isFolderLoading && folder.trim() && photos.length === 0" class="muted-note">
-          No RAW files found in this folder.
+        <div v-if="photos.length > 0 || (isFolderOpen && isChangingFolder)" class="top-bar__actions">
+          <template v-if="photos.length > 0">
+            <span class="mono photo-count">{{ photos.length }} photographs</span>
+            <button
+              type="button"
+              class="secondary select-all-btn"
+              data-testid="select-all-button"
+              :disabled="isDeveloping"
+              @click="selectAll"
+            >
+              Select all
+            </button>
+          </template>
+          <button
+            v-if="isFolderOpen && isChangingFolder"
+            type="button"
+            class="secondary folder-done-btn"
+            data-testid="folder-done"
+            @click="isChangingFolder = false"
+          >
+            Done
+          </button>
         </div>
+      </header>
+
+      <div v-if="folderError" class="error-line" role="alert">
+        {{ folderError }}
       </div>
-      <div v-if="photos.length > 0" class="top-bar__actions">
+      <div v-else-if="!isFolderLoading && folder.trim() && photos.length === 0" class="muted-note">
+        No RAW files found in this folder.
+      </div>
+    </div>
+
+    <Teleport v-if="isMounted && !showFolderRow" to="#topbar-context" :disabled="!hasTopbarContext">
+      <div class="topbar-folder-chip" :class="{ 'topbar-folder-chip--inline': !hasTopbarContext }">
+        <span class="mono topbar-folder-chip__name" :title="folder.trim()">{{ folderChipLabel }}</span>
         <span class="mono photo-count">{{ photos.length }} photographs</span>
         <button
           type="button"
@@ -1568,8 +1692,17 @@ onMounted(async () => {
         >
           Select all
         </button>
+        <button
+          type="button"
+          class="secondary folder-change-btn"
+          data-testid="folder-change"
+          :disabled="isDeveloping || isPlanning"
+          @click="openChangeFolder"
+        >
+          Change…
+        </button>
       </div>
-    </header>
+    </Teleport>
 
     <!-- Main workspace: Preview + Divider + Controls & Filmstrip below preview -->
     <div
@@ -1598,6 +1731,17 @@ onMounted(async () => {
               >
                 Enlarge
               </button>
+              <button
+                type="button"
+                class="secondary preview-histogram-btn"
+                data-testid="histogram-toggle"
+                :class="{ active: histogramVisible }"
+                :aria-pressed="histogramVisible"
+                title="Histogram (H)"
+                @click="toggleHistogramVisible"
+              >
+                Histogram
+              </button>
             </div>
           </div>
 
@@ -1611,6 +1755,15 @@ onMounted(async () => {
           </p>
 
           <div ref="previewDisplayEl" class="preview-display">
+            <Histogram
+              v-show="histogramVisible && !isEnlarged"
+              v-model:mode="histogramMode"
+              class="preview-display__histogram"
+              :histogram="previewHistogram"
+              :overlay="true"
+              @pointerdown.stop
+              @wheel.stop
+            />
             <div v-if="previewUrl" class="preview-frame" :style="previewFrameStyle">
               <img
                 :src="previewUrl"
@@ -1668,12 +1821,6 @@ onMounted(async () => {
 
       <!-- Right: Floating inspector in three tabs (QL-3b) -->
       <aside ref="controlsPanelRef" class="controls-panel panel--floating">
-        <Histogram
-          v-model:mode="histogramMode"
-          :histogram="previewHistogram"
-          storage-key="rollchrome.develop.histogramOpen"
-        />
-
         <div class="inspector-tabs">
           <SegmentedControl
             v-model="inspectorTab"
@@ -2282,6 +2429,16 @@ onMounted(async () => {
   box-sizing: border-box;
 }
 
+.develop-page--compact {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.develop-top {
+  display: grid;
+  gap: var(--space-2);
+  flex-shrink: 0;
+}
+
 .top-bar {
   display: flex;
   align-items: flex-end;
@@ -2307,12 +2464,38 @@ onMounted(async () => {
   color: var(--text-muted);
 }
 
-.select-all-btn {
+.select-all-btn,
+.folder-done-btn,
+.folder-change-btn {
   min-height: 40px;
   height: 40px;
   padding: 0 var(--space-3);
   font-family: var(--font-label);
   box-sizing: border-box;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.topbar-folder-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.topbar-folder-chip--inline {
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.topbar-folder-chip__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 .workspace {
@@ -2379,12 +2562,18 @@ onMounted(async () => {
   gap: var(--space-3);
 }
 
-.preview-enlarge-btn {
+.preview-enlarge-btn,
+.preview-histogram-btn {
   min-height: 40px;
   height: 40px;
   padding: 0 var(--space-3);
   font-family: var(--font-label);
   font-size: 13px;
+}
+
+.preview-histogram-btn.active {
+  color: var(--accent);
+  border: var(--border-active);
 }
 
 .preview-title {
@@ -2399,6 +2588,7 @@ onMounted(async () => {
 }
 
 .preview-display {
+  position: relative;
   width: 100%;
   flex: 1;
   min-height: 0;
@@ -2409,6 +2599,14 @@ onMounted(async () => {
   border-radius: var(--radius-none);
   overflow: hidden;
   box-sizing: border-box;
+}
+
+.preview-display__histogram {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  width: 280px;
+  z-index: var(--z-status);
 }
 
 .preview-frame {

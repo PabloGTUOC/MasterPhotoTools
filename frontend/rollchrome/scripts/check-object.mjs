@@ -667,6 +667,7 @@ try {
     window.__STUB__.colourAtCalls = [];
     window.__STUB__.selectObjectCalls = [];
   }, rotatedToStored);
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/v2_edits.jpg'); // its recipe has rotate 90 and a crop
   await pathInput.press('Enter');
   await page.waitForTimeout(300);
@@ -721,6 +722,7 @@ try {
   await page.waitForTimeout(100);
   await page.mouse.click(cBox.x + cBox.width * 0.3, cBox.y + cBox.height * 0.3);
   await waitForSelectCalls(beforeOpen + 1);
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/another_photo.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(300);

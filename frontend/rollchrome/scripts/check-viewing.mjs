@@ -418,15 +418,21 @@ try {
   }
   console.log(`  Plain drag panned = ${brushPanCheck.plainPanned}, Space-drag panned = ${spacePanCheck.didPan}`);
 
-  // Exit mask mode
+  // Exit mask mode: the first Escape stops painting, and the second leaves the mask (ED-20).
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
   await page.keyboard.press('Escape');
   await page.waitForTimeout(100);
+  if ((await page.locator('[data-testid="mask-editing"]').count()) !== 0) {
+    failures.push('Requirement 7 cleanup failed: mask-editing should be absent after exiting mask mode');
+  }
 
   // 8. With text focused, Z does nothing.
   console.log('Asserting 8: With text focused, Z does nothing...');
   await page.click('button[data-testid="zoom-fit-btn"]');
   await page.waitForTimeout(100);
 
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.focus();
   await page.keyboard.press('KeyZ');
   await page.waitForTimeout(100);
@@ -441,6 +447,7 @@ try {
     failures.push('Requirement 8 failed: Z toggled zoom while text input was focused');
   }
   await pathInput.blur();
+  await page.locator('[data-testid="folder-done"]').click();
   console.log(`  Text focused Z check: Zoom stayed at fit = ${zTextCheck.isFit}`);
 
   // 9. Side-by-side: two canvases of equal CSS size fit the container. The before's request has identity adjustments and the recipe's geometry.
@@ -669,6 +676,7 @@ try {
     window.__STUB__.orientation = 6;
     window.__STUB__.renders = [];
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/orient6.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(200);
@@ -732,6 +740,7 @@ try {
   await page.evaluate(() => {
     window.__STUB__.orientation = 1;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/orient1_rot.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(200);
@@ -767,6 +776,7 @@ try {
     window.__STUB__.orientation = 1;
     window.__STUB__.renders = [];
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/crop_test.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(200);
@@ -805,6 +815,7 @@ try {
   await page.evaluate(() => {
     window.__STUB__.orientation = 6;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/orient6_pan.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(200);
@@ -873,6 +884,7 @@ try {
   await page.evaluate(() => {
     window.__STUB__.orientation = 1;
   });
+  await page.locator('[data-testid="folder-change"]').click();
   await pathInput.fill('/Volumes/Photos/brush_dblclick.jpg');
   await pathInput.press('Enter');
   await page.waitForTimeout(200);

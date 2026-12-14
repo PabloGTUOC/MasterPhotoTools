@@ -123,6 +123,42 @@ watch(previewUrl, (url) => {
 // Workspace sizing & divider (DV-17)
 const workspaceEl = ref<HTMLElement | null>(null);
 const previewDisplayEl = ref<HTMLElement | null>(null);
+const previewAspectRatio = ref<number | null>(null);
+const stageSize = ref<{ w: number; h: number }>({ w: 0, h: 0 });
+let stageObserver: ResizeObserver | null = null;
+
+function onPreviewImageLoad(e: Event) {
+  const img = e.target as HTMLImageElement | null;
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    previewAspectRatio.value = img.naturalWidth / img.naturalHeight;
+  }
+}
+
+function updateStageSize() {
+  const el = previewDisplayEl.value;
+  if (!el) return;
+  stageSize.value = { w: el.clientWidth, h: el.clientHeight };
+}
+
+watch(previewDisplayEl, (el) => {
+  stageObserver?.disconnect();
+  stageObserver = null;
+  if (!el) return;
+  updateStageSize();
+  if (typeof ResizeObserver !== 'undefined') {
+    stageObserver = new ResizeObserver(updateStageSize);
+    stageObserver.observe(el);
+  }
+});
+
+const previewFrameStyle = computed((): Record<string, string> => {
+  const ar = previewAspectRatio.value;
+  const { w, h } = stageSize.value;
+  if (!ar || w <= 0 || h <= 0) return {};
+  return w / h >= ar
+    ? { height: '100%', width: 'auto', aspectRatio: String(ar) }
+    : { width: '100%', height: 'auto', aspectRatio: String(ar) };
+});
 
 const MIN_SETTINGS_WIDTH = 320;
 const MAX_SETTINGS_WIDTH = 560;
@@ -1381,6 +1417,8 @@ function handleJobDone() {
 // ---------------------------------------------------------------------------
 
 onBeforeUnmount(() => {
+  stageObserver?.disconnect();
+  stageObserver = null;
   insetObserver?.disconnect();
   insetObserver = null;
   if (strip) strip.detailsInsetRight = 0;
@@ -1518,12 +1556,13 @@ onMounted(async () => {
           </div>
 
           <div ref="previewDisplayEl" class="preview-display">
-            <div v-if="previewUrl" class="preview-frame">
+            <div v-if="previewUrl" class="preview-frame" :style="previewFrameStyle">
               <img
                 :src="previewUrl"
                 :alt="lastClicked ?? 'Preview'"
                 class="preview-img"
                 data-testid="preview-image"
+                @load="onPreviewImageLoad"
               />
               <span class="crop-mark crop-mark--tl" aria-hidden="true" />
               <span class="crop-mark crop-mark--tr" aria-hidden="true" />
@@ -2311,10 +2350,8 @@ onMounted(async () => {
 
 .preview-img {
   display: block;
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   border-radius: var(--radius-none);
 }

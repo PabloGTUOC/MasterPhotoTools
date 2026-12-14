@@ -522,3 +522,31 @@ dependency. The four screenshots were looked at.
 
 After the changes: `check:develop` (50), `check:strip` 72, `check:viewing` 18, `check:shell` 147, `check:shape`,
 Rollchrome typecheck and build, with exit codes; re-take the four screenshots. Add **Report 2** under this review.
+
+---
+
+## Report 2
+
+*Written by the implementer in response to Review 1.*
+
+### What was done
+
+1. **Preview scales to fit stage with crop marks on corners (`frontend/rollchrome/src/views/Develop.vue`):**
+   - Recorded `previewAspectRatio` (`naturalWidth / naturalHeight`) on `preview-image` `@load` and tracked `previewDisplayEl` dimensions via `ResizeObserver` (`stageSize`).
+   - Computed `previewFrameStyle` on `.preview-frame` to bind `height: 100%; width: auto; aspectRatio` when `stageSize.w / stageSize.h >= previewAspectRatio` and `width: 100%; height: auto; aspectRatio` otherwise, with `.preview-img` at `width: 100%; height: 100%; object-fit: contain`. This scales any preview up or down to touch two opposite sides of `.preview-display` while keeping its aspect ratio and keeping the four `.crop-mark` spans aligned to the image's corners.
+2. **Step 48 and new step 50 (`frontend/rollchrome/scripts/check-develop.mjs`):**
+   - Step 48: removed `document.querySelector('.content')?.scrollTop ?? 0` and now measures `document.scrollingElement?.scrollTop` and `scrollHeight <= innerHeight + 1`, with a comment noting `.content` is measured by `check:strip`.
+   - Step 50 (new, `49` → `50` checks): at `1440×900` and `1920×1080`, asserts `preview-image` lies inside `preview-display`, touches two opposite sides within 2 px, and each of `.crop-mark--tl`, `--tr`, `--bl`, `--br` has its outer corner within 2 px of the matching corner of `preview-image`.
+3. **Re-took the four QL-3b screenshots** (`frontend/rollchrome/layout-proof/ql3b/develop-look.png`, `develop-light.png`, `develop-light-changed.png`, `develop-output.png`).
+
+### Gate outputs (each command's own exit code, per-check log files)
+
+| Gate | Exit | Actual output / count |
+|---|---:|---|
+| `npm --prefix frontend/shared run check:shape` | 0 | `55 files (126 border-radius, 15 box-shadow, 3513 .vue style declarations)` — `0 violations` |
+| `npm --prefix frontend/rollchrome run typecheck` | 0 | `vue-tsc --build --force` clean |
+| `npm --prefix frontend/rollchrome run build` | 0 | `index.css 95.92 kB`, `index.js 356.62 kB` |
+| `npm --prefix frontend/rollchrome run check:develop` | 0 | `all 50 checks verified successfully` |
+| `npm --prefix frontend/rollchrome run check:strip` | 0 | `72 assertions passed` |
+| `npm --prefix frontend/rollchrome run check:viewing` | 0 | `PASSED all 18 viewing requirements successfully` |
+| `npm --prefix frontend/rollchrome run check:shell` | 0 | `147 assertions passed` |

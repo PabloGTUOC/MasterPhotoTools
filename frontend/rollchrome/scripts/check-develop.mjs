@@ -2007,12 +2007,13 @@ try {
       if (!inVp(devBox)) {
         failures.push(`Develop button must be fully inside viewport at ${vp.width}x${vp.height} on ${tabName} tab, got ${JSON.stringify(devBox)}`);
       }
+      // The shell's .content is measured by check:strip; the Develop harness has only document.scrollingElement.
       const scrollMetrics = await page.evaluate(() => ({
-        contentScrollTop: document.querySelector('.content')?.scrollTop ?? 0,
+        scrollTop: document.scrollingElement?.scrollTop ?? 0,
         scrollHeight: document.scrollingElement?.scrollHeight ?? 0,
         innerHeight: window.innerHeight,
       }));
-      if (scrollMetrics.contentScrollTop !== 0 || scrollMetrics.scrollHeight > scrollMetrics.innerHeight + 1) {
+      if (scrollMetrics.scrollTop !== 0 || scrollMetrics.scrollHeight > scrollMetrics.innerHeight + 1) {
         failures.push(`Page must not scroll at ${vp.width}x${vp.height} on ${tabName} tab: ${JSON.stringify(scrollMetrics)}`);
       }
     }
@@ -2053,6 +2054,64 @@ try {
   await tablist.getByRole('tab', { name: 'Output' }).click();
   await page.waitForTimeout(150);
   await page.screenshot({ path: join(ql3bOut, 'develop-output.png') });
+
+  // -------------------------------------------------------------------------
+  // 50. Preview image scales to fit stage and crop marks sit on image corners (QL-3b review)
+  // -------------------------------------------------------------------------
+  console.log('50. Checking preview-image fills stage and crop marks align with image corners at 1440x900 and 1920x1080...');
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(150);
+    const imgBox = await page.locator('[data-testid="preview-image"]').boundingBox();
+    const dispBox = await page.locator('[data-testid="preview-container"] .preview-display').boundingBox();
+    if (!imgBox || !dispBox) {
+      failures.push(`Missing preview-image or preview-display boundingBox at ${vp.width}x${vp.height}`);
+      continue;
+    }
+    const inside =
+      imgBox.x >= dispBox.x - 2 &&
+      imgBox.y >= dispBox.y - 2 &&
+      imgBox.x + imgBox.width <= dispBox.x + dispBox.width + 2 &&
+      imgBox.y + imgBox.height <= dispBox.y + dispBox.height + 2;
+    const touchesHoriz =
+      Math.abs(imgBox.x - dispBox.x) <= 2 &&
+      Math.abs((imgBox.x + imgBox.width) - (dispBox.x + dispBox.width)) <= 2;
+    const touchesVert =
+      Math.abs(imgBox.y - dispBox.y) <= 2 &&
+      Math.abs((imgBox.y + imgBox.height) - (dispBox.y + dispBox.height)) <= 2;
+    if (!inside || (!touchesHoriz && !touchesVert)) {
+      failures.push(
+        `preview-image (${JSON.stringify(imgBox)}) must fit inside preview-display (${JSON.stringify(dispBox)}) and touch two opposite sides at ${vp.width}x${vp.height}`,
+      );
+    }
+
+    const tl = await page.locator('.crop-mark--tl').boundingBox();
+    const tr = await page.locator('.crop-mark--tr').boundingBox();
+    const bl = await page.locator('.crop-mark--bl').boundingBox();
+    const br = await page.locator('.crop-mark--br').boundingBox();
+    if (!tl || !tr || !bl || !br) {
+      failures.push(`Missing crop mark boundingBox at ${vp.width}x${vp.height}`);
+      continue;
+    }
+    const tol = 2;
+    if (
+      Math.abs(tl.x - imgBox.x) > tol ||
+      Math.abs(tl.y - imgBox.y) > tol ||
+      Math.abs((tr.x + tr.width) - (imgBox.x + imgBox.width)) > tol ||
+      Math.abs(tr.y - imgBox.y) > tol ||
+      Math.abs(bl.x - imgBox.x) > tol ||
+      Math.abs((bl.y + bl.height) - (imgBox.y + imgBox.height)) > tol ||
+      Math.abs((br.x + br.width) - (imgBox.x + imgBox.width)) > tol ||
+      Math.abs((br.y + br.height) - (imgBox.y + imgBox.height)) > tol
+    ) {
+      failures.push(
+        `Crop marks must align within 2px of preview-image corners at ${vp.width}x${vp.height}: img=${JSON.stringify(imgBox)}, tl=${JSON.stringify(tl)}, tr=${JSON.stringify(tr)}, bl=${JSON.stringify(bl)}, br=${JSON.stringify(br)}`,
+      );
+    }
+  }
 } catch (err) {
   failures.push(`Test execution threw: ${err instanceof Error ? err.stack : String(err)}`);
 } finally {
@@ -2067,5 +2126,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('\ncheck:develop PASSED: all 49 checks verified successfully.');
+  console.log('\ncheck:develop PASSED: all 50 checks verified successfully.');
 }

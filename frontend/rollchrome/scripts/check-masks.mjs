@@ -107,6 +107,7 @@ try {
   };
 
   const ensureMasksSectionOpen = async () => {
+    await page.getByRole('tab', { name: 'Masks' }).click();
     const section = page.locator('[data-testid="section-masks"]');
     await section.waitFor({ state: 'visible' });
     const isOpen = await section.evaluate((el) => el.classList.contains('is-open'));
@@ -745,6 +746,72 @@ try {
     failures.push(`Assertion 13: Expected Sky auto component inside Background mask, got components: ${JSON.stringify(bgMaskWithSkyComp?.components)}`);
   }
 
+  // -------------------------------------------------------------------------
+  // 14. UI-17: Selecting a mask switches to Masks, shows mask-editing & global-put-away,
+  //     disables other 4 tabs (click & ArrowRight skip), deselecting re-enables them.
+  // -------------------------------------------------------------------------
+  assertionsRun += 1;
+  console.log('Asserting 14: UI-17 mask-tab lock, disabled tabs, and deselect recovery...');
+  await page.locator('button[data-testid="mask-done"]').click();
+  await page.waitForTimeout(100);
+  // Add a radial mask (which places a clickable pin on the photograph), then exit mask editing and switch to Light
+  await page.locator('button[data-testid="add-radial-mask"]').click();
+  await page.waitForTimeout(100);
+  await page.locator('button[data-testid="mask-done"]').click();
+  await page.waitForTimeout(100);
+  await page.locator('#edit-tab-light').click();
+  await page.waitForTimeout(50);
+  if ((await page.locator('#edit-tab-light').getAttribute('aria-selected')) !== 'true') {
+    failures.push('Assertion 14: Light tab should be active before selecting mask pin');
+  }
+
+  // Select the radial mask via its pin on the photograph while Light tab is active -> must switch to Masks
+  await page.locator('[data-testid^="mask-pin-"]').first().click();
+  await page.waitForTimeout(100);
+
+  const masksTabSelected = await page.locator('#edit-tab-masks').getAttribute('aria-selected');
+  const editingVisible = await page.locator('#edit-tab-masks-panel [data-testid="mask-editing"]').isVisible();
+  const putAwayVisible = await page.locator('#edit-tab-masks-panel [data-testid="global-put-away"]').isVisible();
+  if (masksTabSelected !== 'true' || !editingVisible || !putAwayVisible) {
+    failures.push(`Assertion 14: Mask selection must keep Masks tab active and show mask-editing & global-put-away (${JSON.stringify({ masksTabSelected, editingVisible, putAwayVisible })})`);
+  }
+
+  for (const tabVal of ['light', 'colour', 'detail', 'history']) {
+    const tabBtn = page.locator(`#edit-tab-${tabVal}`);
+    const ariaDisabled = await tabBtn.getAttribute('aria-disabled');
+    const titleAttr = await tabBtn.getAttribute('title');
+    if (ariaDisabled !== 'true' || titleAttr !== 'Finish editing the mask first') {
+      failures.push(`Assertion 14: Tab ${tabVal} must have aria-disabled="true" and title="Finish editing the mask first", got ariaDisabled=${ariaDisabled}, title=${titleAttr}`);
+    }
+    // Clicking a disabled tab must do nothing
+    await tabBtn.click({ force: true });
+    await page.waitForTimeout(50);
+    if ((await page.locator('#edit-tab-masks').getAttribute('aria-selected')) !== 'true') {
+      failures.push(`Assertion 14: Clicking disabled tab ${tabVal} must not switch away from Masks`);
+    }
+  }
+
+  // ArrowRight from Masks must skip disabled tabs
+  await page.locator('#edit-tab-masks').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(50);
+  if ((await page.locator('#edit-tab-masks').getAttribute('aria-selected')) !== 'true') {
+    failures.push('Assertion 14: ArrowRight while mask is selected must skip disabled tabs');
+  }
+
+  // Deselecting re-enables all tabs and leaves Masks active
+  await page.locator('button[data-testid="mask-done"]').click();
+  await page.waitForTimeout(100);
+  if ((await page.locator('#edit-tab-masks').getAttribute('aria-selected')) !== 'true') {
+    failures.push('Assertion 14: Deselecting mask must leave Masks tab active');
+  }
+  for (const tabVal of ['light', 'colour', 'detail', 'history']) {
+    const tabBtn = page.locator(`#edit-tab-${tabVal}`);
+    if ((await tabBtn.isDisabled()) || (await tabBtn.getAttribute('aria-disabled')) === 'true') {
+      failures.push(`Assertion 14: Tab ${tabVal} must be re-enabled after deselecting mask`);
+    }
+  }
+
 } catch (err) {
   failures.push(`Unexpected error during check:masks execution: ${err.message}\n${err.stack}`);
 } finally {
@@ -753,9 +820,9 @@ try {
 }
 
 console.log('\n--- check:masks Summary ---');
-console.log(`Assertions executed: ${assertionsRun}/13`);
+console.log(`Assertions executed: ${assertionsRun}/14`);
 if (failures.length === 0) {
-  console.log('ALL 13 ASSERTIONS PASSED');
+  console.log('ALL 14 ASSERTIONS PASSED');
   process.exit(0);
 } else {
   console.error(`FAILURES (${failures.length}):`);

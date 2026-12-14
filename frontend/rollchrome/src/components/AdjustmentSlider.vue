@@ -112,17 +112,20 @@ function resetToDefault() {
     :class="{ 'adjustment-slider--disabled': props.disabled }"
     :title="props.title"
   >
-    <div class="adjustment-slider__header">
+    <div
+      class="adjustment-slider__label-col"
+      :title="props.unit ? `${props.label} ${props.unit}` : props.label"
+    >
       <span
         class="adjustment-slider__label"
         role="button"
         tabindex="0"
-        :title="`Double-click to reset to ${props.defaultValue}`"
+        :title="props.unit ? `${props.label} ${props.unit}` : props.label"
         :data-testid="props.testId ? `${props.testId}-label` : undefined"
         @dblclick="resetToDefault"
         @keydown.enter="resetToDefault"
       >
-        {{ props.label }}
+        {{ props.label }}<span v-if="props.unit" class="adjustment-slider__unit">{{ props.unit }}</span>
       </span>
       <span
         v-if="props.tag"
@@ -131,57 +134,58 @@ function resetToDefault() {
       >
         {{ props.tag }}
       </span>
-      <span v-if="props.unit" class="adjustment-slider__unit">{{ props.unit }}</span>
     </div>
 
-    <div class="adjustment-slider__controls">
-      <div class="adjustment-slider__range-wrap">
-        <span
-          v-if="markerLeft !== null"
-          class="adjustment-slider__marker"
-          :style="{ left: markerLeft }"
-          :data-testid="props.testId ? `${props.testId}-marker` : undefined"
-          aria-hidden="true"
-        />
-        <input
-          type="range"
-          class="adjustment-slider__range"
-          :class="`adjustment-slider__range--${props.track}`"
-          :style="{ '--slider-progress': progressPct }"
-          :value="props.modelValue"
-          :min="props.min"
-          :max="props.max"
-          :step="props.step"
-          :disabled="props.disabled"
-          :data-testid="props.testId ? `${props.testId}-slider` : undefined"
-          :title="props.title ?? `Double-click to reset to ${props.defaultValue}`"
-          @dblclick="resetToDefault"
-          @input="onSliderInput"
-          @change="onSliderChange"
-        />
-      </div>
-
+    <div class="adjustment-slider__range-wrap">
+      <span
+        v-if="markerLeft !== null"
+        class="adjustment-slider__marker"
+        :style="{ left: markerLeft }"
+        :data-testid="props.testId ? `${props.testId}-marker` : undefined"
+        aria-hidden="true"
+      />
       <input
-        type="number"
-        class="adjustment-slider__number"
-        :class="{ 'is-changed': isChanged }"
-        :value="formattedValue"
+        type="range"
+        class="adjustment-slider__range"
+        :class="`adjustment-slider__range--${props.track}`"
+        :style="{ '--slider-progress': progressPct }"
+        :value="props.modelValue"
         :min="props.min"
         :max="props.max"
         :step="props.step"
         :disabled="props.disabled"
-        :data-testid="props.testId ? `${props.testId}-number` : undefined"
-        @input="onNumberInput"
-        @change="onNumberChange"
+        :data-testid="props.testId ? `${props.testId}-slider` : undefined"
+        :title="props.title ?? `Double-click to reset to ${props.defaultValue}`"
+        @dblclick="resetToDefault"
+        @input="onSliderInput"
+        @change="onSliderChange"
       />
     </div>
+
+    <input
+      type="number"
+      class="adjustment-slider__number"
+      :class="{ 'is-changed': isChanged }"
+      :value="formattedValue"
+      :min="props.min"
+      :max="props.max"
+      :step="props.step"
+      :disabled="props.disabled"
+      :data-testid="props.testId ? `${props.testId}-number` : undefined"
+      @input="onNumberInput"
+      @change="onNumberChange"
+    />
   </div>
 </template>
 
 <style scoped>
 .adjustment-slider {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: 104px minmax(0, 1fr) 56px;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 32px;
+  height: 32px;
 }
 
 .adjustment-slider--disabled {
@@ -189,17 +193,22 @@ function resetToDefault() {
   pointer-events: none;
 }
 
-.adjustment-slider__header {
+.adjustment-slider__label-col {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .adjustment-slider__label {
-  font-family: var(--font-label);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-body);
   font-size: 13px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  line-height: 1.2;
   color: var(--text-muted);
   cursor: pointer;
   user-select: none;
@@ -211,28 +220,23 @@ function resetToDefault() {
 }
 
 .adjustment-slider__tag {
-  margin-left: auto;
+  flex-shrink: 0;
   padding: 1px var(--space-1);
   border: var(--border-hair);
   border-radius: var(--radius-sm);
   font-family: var(--font-label);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: 10px;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .adjustment-slider__unit {
+  margin-left: var(--space-1);
   font-family: var(--font-body);
   font-size: 11px;
   color: var(--text-disabled);
-}
-
-.adjustment-slider__controls {
-  display: grid;
-  grid-template-columns: 1fr 76px;
-  gap: var(--space-2);
-  align-items: center;
 }
 
 .adjustment-slider__range-wrap {
@@ -240,6 +244,8 @@ function resetToDefault() {
   display: flex;
   align-items: center;
   width: 100%;
+  min-width: 0;
+  height: 32px;
 }
 
 .adjustment-slider__marker {
@@ -256,14 +262,14 @@ function resetToDefault() {
 
 .adjustment-slider__range {
   --slider-track-size: 4px;
-  --slider-thumb-size: 16px;
+  --slider-thumb-size: 14px;
   position: relative;
   z-index: 1;
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 44px;
-  min-height: 44px;
+  height: 32px;
+  min-height: 32px;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -348,19 +354,26 @@ function resetToDefault() {
 }
 
 .adjustment-slider__number {
-  width: 100%;
-  min-height: 44px;
-  height: 44px;
+  width: 56px;
+  min-height: 28px;
+  height: 28px;
   font-family: var(--font-body);
-  font-size: 16px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
-  padding: var(--space-2) var(--space-2);
+  padding: 0 var(--space-1);
   border: var(--border-hair);
   border-radius: var(--radius-sm);
   background: var(--bg-panel);
   color: var(--text);
   text-align: right;
+  box-sizing: border-box;
   -moz-appearance: textfield;
+}
+
+.adjustment-slider__number::-webkit-inner-spin-button,
+.adjustment-slider__number::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .adjustment-slider__number.is-changed {

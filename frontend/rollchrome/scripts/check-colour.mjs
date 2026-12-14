@@ -23,6 +23,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { chromium } from 'playwright';
+import { measureControl } from './lib/control-size.mjs';
 
 function preinstalledChromium() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
@@ -572,6 +573,7 @@ try {
   await blurAll();
 
   // Ensure Colour / HSL section is expanded
+  await page.getByRole('tab', { name: 'Colour' }).click();
   const hslPanel = page.locator('[data-testid="hsl-panel"]');
   if (!(await hslPanel.isVisible())) {
     await page.locator('button[data-testid="section-hsl-toggle"]').click();
@@ -715,6 +717,7 @@ try {
   // -------------------------------------------------------------------------
   assertionsRun += 1;
   console.log('Asserting 11: Every new control is at least 40 px. Screenshot to layout-proof/...');
+  await page.getByRole('tab', { name: 'Light' }).click();
   const controlsToCheck = [
     'eyedropper-btn',
     'auto-tone-btn',
@@ -724,9 +727,9 @@ try {
   for (const id of controlsToCheck) {
     const loc = page.locator(`button[data-testid="${id}"]`);
     if (await loc.isVisible()) {
-      const box = await loc.boundingBox();
-      if (!box || box.width < 39.5 || box.height < 39.5) {
-        failures.push(`Assertion 11: Control ${id} touch target is under 40px (${box?.width.toFixed(1)}x${box?.height.toFixed(1)})`);
+      const box = await measureControl(loc);
+      if (!box || box.width < box.minSize || box.height < box.minSize) {
+        failures.push(`Assertion 11: Control ${id} touch target is under ${box?.minSize}px (${box?.width.toFixed(1)}x${box?.height.toFixed(1)})`);
       }
     }
   }
@@ -735,12 +738,13 @@ try {
   await blurAll();
   await page.keyboard.press('v');
   await page.waitForTimeout(100);
+  await page.getByRole('tab', { name: 'Colour' }).click();
 
   const bwResetBtn = page.locator('button[data-testid="bw-mix-reset-btn"]');
   if (await bwResetBtn.isVisible()) {
-    const box = await bwResetBtn.boundingBox();
-    if (!box || box.width < 39.5 || box.height < 39.5) {
-      failures.push(`Assertion 11: B&W mix reset button touch target is under 40px (${box?.width.toFixed(1)}x${box?.height.toFixed(1)})`);
+    const box = await measureControl(bwResetBtn);
+    if (!box || box.width < box.minSize || box.height < box.minSize) {
+      failures.push(`Assertion 11: B&W mix reset button touch target is under ${box?.minSize}px (${box?.width.toFixed(1)}x${box?.height.toFixed(1)})`);
     }
   }
 

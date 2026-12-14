@@ -104,6 +104,7 @@ try {
   };
 
   const ensureMasksSectionOpen = async () => {
+    await page.getByRole('tab', { name: 'Masks' }).click();
     const section = page.locator('[data-testid="section-masks"]');
     await section.waitFor({ state: 'visible' });
     const isOpen = await section.evaluate((el) => el.classList.contains('is-open'));

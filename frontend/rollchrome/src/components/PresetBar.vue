@@ -23,6 +23,7 @@ const props = defineProps<{
   selected: string | null;
   canPaste: boolean;
   disabled?: boolean;
+  showResetAll?: boolean;
   save: (name: string, overwrite: boolean) => Promise<void>;
   rename: (from: string, to: string) => Promise<void>;
   remove: (name: string) => Promise<void>;
@@ -32,6 +33,7 @@ const emit = defineEmits<{
   apply: [name: string];
   copy: [];
   paste: [];
+  resetAll: [];
 }>();
 
 type Dialog =
@@ -202,7 +204,7 @@ const submitLabel = computed(() => {
 
 <template>
   <div class="preset-bar" data-testid="preset-bar">
-    <label class="preset-bar__label" for="preset-select">Preset</label>
+    <label class="sr-only" for="preset-select">Preset</label>
     <div ref="menuWrap" class="preset-bar__row">
       <select
         id="preset-select"
@@ -215,6 +217,27 @@ const submitLabel = computed(() => {
         <option value="" disabled>{{ presets.length ? 'Apply a preset…' : 'No presets saved yet' }}</option>
         <option v-for="p in presets" :key="p" :value="p">{{ p }}</option>
       </select>
+
+      <button
+        type="button"
+        class="ghost preset-bar__clipboard-btn"
+        data-testid="copy-settings-btn"
+        title="Copy settings (⌘C)"
+        :disabled="disabled"
+        @click="emit('copy')"
+      >
+        Copy
+      </button>
+      <button
+        type="button"
+        class="ghost preset-bar__clipboard-btn"
+        data-testid="paste-settings-btn"
+        title="Paste settings (⌘V)"
+        :disabled="disabled || !canPaste"
+        @click="emit('paste')"
+      >
+        Paste
+      </button>
 
       <button
         ref="menuBtn"
@@ -270,30 +293,18 @@ const submitLabel = computed(() => {
         >
           Delete…
         </button>
+        <button
+          v-if="showResetAll"
+          type="button"
+          class="ghost preset-bar__menu-item"
+          role="menuitem"
+          data-testid="reset-all-btn"
+          :disabled="disabled"
+          @click="closeMenu(false); emit('resetAll')"
+        >
+          Reset all adjustments
+        </button>
       </div>
-    </div>
-
-    <div class="preset-bar__actions preset-bar__actions--clipboard">
-      <button
-        type="button"
-        class="ghost"
-        data-testid="copy-settings-btn"
-        title="Copy settings (⌘C)"
-        :disabled="disabled"
-        @click="emit('copy')"
-      >
-        Copy settings
-      </button>
-      <button
-        type="button"
-        class="ghost"
-        data-testid="paste-settings-btn"
-        title="Paste settings (⌘V)"
-        :disabled="disabled || !canPaste"
-        @click="emit('paste')"
-      >
-        Paste settings
-      </button>
     </div>
 
     <p v-if="unreadable.length" class="preset-bar__unreadable" data-testid="preset-unreadable">
@@ -372,13 +383,16 @@ const submitLabel = computed(() => {
   gap: var(--space-1);
 }
 
-.preset-bar__label {
-  font-family: var(--font-label);
-  font-size: 11px;
-  line-height: 1;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .preset-bar__row {
@@ -386,25 +400,37 @@ const submitLabel = computed(() => {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  min-height: 32px;
 }
 
 .preset-bar__select {
   flex: 1;
   min-width: 0;
-  height: 40px;
-  min-height: 40px;
+  height: 32px;
+  min-height: 32px;
   padding: 0 var(--space-2);
   line-height: 1.2;
   box-sizing: border-box;
-  font-size: 16px;
+  font-size: 13px;
+}
+
+.preset-bar__clipboard-btn {
+  flex: 0 0 auto;
+  height: 32px;
+  min-height: 32px;
+  min-width: 48px;
+  padding: 0 var(--space-2);
+  box-sizing: border-box;
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .preset-bar__menu-btn {
-  flex: 0 0 40px;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
+  flex: 0 0 32px;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
   padding: 0;
   font-size: 16px;
   line-height: 1;
@@ -418,7 +444,7 @@ const submitLabel = computed(() => {
   top: calc(100% + var(--space-1));
   right: 0;
   z-index: var(--z-modal);
-  min-width: 180px;
+  min-width: 200px;
   display: grid;
   padding: var(--space-1);
   background: var(--bg-elevated);
@@ -428,30 +454,12 @@ const submitLabel = computed(() => {
 
 .preset-bar__menu-item {
   width: 100%;
-  min-height: 40px;
+  min-height: 32px;
   padding: 0 var(--space-2);
   font-size: 13px;
   text-align: left;
   justify-content: flex-start;
   white-space: nowrap;
-}
-
-.preset-bar__actions {
-  display: grid;
-  grid-template-columns: 1.6fr 1fr 1fr;
-  gap: var(--space-1);
-}
-
-.preset-bar__actions--clipboard {
-  grid-template-columns: 1fr 1fr;
-}
-
-.preset-bar__actions button {
-  height: 40px;
-  min-height: 40px;
-  box-sizing: border-box;
-  padding: 0 var(--space-1);
-  font-size: 12px;
 }
 
 .preset-bar__unreadable {

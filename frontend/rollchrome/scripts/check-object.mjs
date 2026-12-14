@@ -112,6 +112,7 @@ try {
   };
 
   const ensureMasksSectionOpen = async () => {
+    await page.getByRole('tab', { name: 'Masks' }).click();
     const section = page.locator('[data-testid="section-masks"]');
     await section.waitFor({ state: 'visible' });
     const isOpen = await section.evaluate((el) => el.classList.contains('is-open'));
@@ -398,6 +399,7 @@ try {
     window.__STUB__.lastSavedRecipe.masks = [];
   });
   // Reset all adjustments
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
   await page.locator('button[data-testid="reset-all-btn"]').click();
   await page.waitForTimeout(200);
   await ensureMasksSectionOpen();
@@ -578,6 +580,7 @@ try {
   assertionsRun += 1;
   console.log('Asserting 14: Undoing mask creation leaves the mode...');
   // Reset masks, add new Object mask
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
   await page.locator('button[data-testid="reset-all-btn"]').click();
   await page.waitForTimeout(200);
   await ensureMasksSectionOpen();

@@ -116,6 +116,7 @@ try {
   };
 
   const setSliderValue = async (testId, value) => {
+    await page.getByRole('tab', { name: 'Light' }).click();
     const input = page.locator(`input[data-testid="${testId}-number"]`);
     await input.fill(String(value));
     await input.dispatchEvent('change');
@@ -123,6 +124,7 @@ try {
   };
 
   const openVersionsSection = async () => {
+    await page.getByRole('tab', { name: 'History' }).click();
     const secHeader = page.locator('[data-testid="section-versions"] .collapsible-section__header');
     const panel = page.locator('[data-testid="versions-panel"]');
     if (!(await panel.isVisible())) {
@@ -132,6 +134,7 @@ try {
   };
 
   const openSnapshotsSection = async () => {
+    await page.getByRole('tab', { name: 'History' }).click();
     const snapSecHeader = page.locator('[data-testid="section-snapshots"] .collapsible-section__header');
     const snapPanel = page.locator('[data-testid="snapshots-panel"]');
     if (!(await snapPanel.isVisible())) {
@@ -141,6 +144,7 @@ try {
   };
 
   const openHistorySection = async () => {
+    await page.getByRole('tab', { name: 'History' }).click();
     const histSecHeader = page.locator('[data-testid="section-history"] .collapsible-section__header');
     const histPanel = page.locator('[data-testid="history-panel"]');
     if (!(await histPanel.isVisible())) {
@@ -185,6 +189,7 @@ try {
     // Modify exposure on Main first
     await setSliderValue('exposure', 0.5);
     await page.waitForTimeout(400);
+    await openVersionsSection();
 
     // Create a new version
     const nameInput = page.locator('input[data-testid="version-name-input"]');
@@ -218,6 +223,7 @@ try {
     // Edit the new version B&W Contrast
     await setSliderValue('contrast', 40.0);
     await page.waitForTimeout(400);
+    await openVersionsSection();
 
     const renderCountBefore = await page.evaluate(() => window.__STUB__.renders.length);
     const saveCountBefore = await page.evaluate(() => window.__STUB__.saveCalls.length);
@@ -262,6 +268,7 @@ try {
     // Edit Main: temperature = 25
     await setSliderValue('temperature', 25.0);
     await page.waitForTimeout(400);
+    await openVersionsSection();
 
     // Switch to B&W Contrast
     const switchBwBtn = page.locator('button[data-testid="version-switch-B&W Contrast"]');

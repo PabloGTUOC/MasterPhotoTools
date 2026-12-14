@@ -25,6 +25,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { chromium } from 'playwright';
+import { measureControl } from './lib/control-size.mjs';
 
 function preinstalledChromium() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
@@ -111,6 +112,7 @@ try {
   };
 
   const openDetailSection = async () => {
+    await page.getByRole('tab', { name: 'Detail' }).click();
     const toggleBtn = page.locator('button[data-testid="section-detail-toggle"]');
     const panel = page.locator('[data-testid="detail-panel"]');
     if (!(await panel.isVisible())) {
@@ -120,6 +122,7 @@ try {
   };
 
   const openPresenceSection = async () => {
+    await page.getByRole('tab', { name: 'Light' }).click();
     const toggleBtn = page.locator('button[data-testid="section-presence-toggle"]');
     const panel = page.locator('[data-testid="presence-panel"]');
     if (!(await panel.isVisible())) {
@@ -129,6 +132,7 @@ try {
   };
 
   const openHistorySection = async () => {
+    await page.getByRole('tab', { name: 'History' }).click();
     const histSecHeader = page.locator('[data-testid="section-history"] .collapsible-section__header');
     const histPanel = page.locator('[data-testid="history-panel"]');
     if (!(await histPanel.isVisible())) {
@@ -181,6 +185,7 @@ try {
     assert.equal(isActive, false, 'Remove hot pixels toggle must default to inactive');
 
     // Trigger an initial save via non-detail slider (e.g. exposure nudge or save trigger)
+    await page.getByRole('tab', { name: 'Light' }).click();
     const expInput = page.locator('input[data-testid="exposure-number"]');
     await expInput.fill('0.1');
     await expInput.dispatchEvent('change');
@@ -205,6 +210,7 @@ try {
   console.log('Asserting 2: Moving slider sends Drag renders carrying detail; releasing at fit sends Settle...');
   try {
     assertionsRun++;
+    await openDetailSection();
     // Clear renders
     await page.evaluate(() => {
       window.__STUB__.renders = [];
@@ -338,11 +344,13 @@ try {
   console.log('Asserting 5: Section reset returns all six to defaults and is one history step...');
   try {
     assertionsRun++;
+    await openDetailSection();
     await openHistorySection();
     const historyBeforeCount = await page.evaluate(() => {
       return document.querySelectorAll('[data-testid^="history-item-"]').length;
     });
 
+    await openDetailSection();
     // Make sure several detail controls are non-default
     const toggleBtn = page.locator('button[data-testid="detail-hot-pixels-toggle"]');
     if (!(await toggleBtn.evaluate((el) => el.classList.contains('active')))) {
@@ -391,6 +399,7 @@ try {
   console.log('Asserting 6: A change has the history label Detail, and Cmd-Z takes it back...');
   try {
     assertionsRun++;
+    await openDetailSection();
     const maskingInput = page.locator('input[data-testid="detail-sharpen-masking-number"]');
     await maskingInput.fill('75');
     await maskingInput.dispatchEvent('change');
@@ -421,6 +430,7 @@ try {
   console.log('Asserting 7: The toggle commits, and reaches the save payload...');
   try {
     assertionsRun++;
+    await openDetailSection();
     await page.evaluate(() => {
       window.__STUB__.lastSavedRecipe = null;
     });
@@ -470,15 +480,15 @@ try {
     for (const ctrl of controls) {
       const el = page.locator(ctrl.selector).first();
       assert.ok(await el.isVisible(), `${ctrl.name} must be visible`);
-      const box = await el.boundingBox();
+      const box = await measureControl(el);
       assert.ok(box, `${ctrl.name} bounding box must exist`);
       assert.ok(
-        box.height >= 39.5,
-        `${ctrl.name} height must be at least 40px, got ${box.height}px`
+        box.height >= box.minSize,
+        `${ctrl.name} height must be at least ${box.minSize}px, got ${box.height}px`
       );
       assert.ok(
-        box.width >= 39.5,
-        `${ctrl.name} width must be at least 40px, got ${box.width}px`
+        box.width >= box.minSize,
+        `${ctrl.name} width must be at least ${box.minSize}px, got ${box.width}px`
       );
     }
 
@@ -737,15 +747,15 @@ try {
     for (const ctrl of controls) {
       const el = page.locator(ctrl.selector).first();
       assert.ok(await el.isVisible(), `${ctrl.name} must be visible`);
-      const box = await el.boundingBox();
+      const box = await measureControl(el);
       assert.ok(box, `${ctrl.name} bounding box must exist`);
       assert.ok(
-        box.height >= 39.5,
-        `${ctrl.name} height must be at least 40px, got ${box.height}px`
+        box.height >= box.minSize,
+        `${ctrl.name} height must be at least ${box.minSize}px, got ${box.height}px`
       );
       assert.ok(
-        box.width >= 39.5,
-        `${ctrl.name} width must be at least 40px, got ${box.width}px`
+        box.width >= box.minSize,
+        `${ctrl.name} width must be at least ${box.minSize}px, got ${box.width}px`
       );
     }
 

@@ -26,6 +26,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { chromium } from 'playwright';
+import { measureControl } from './lib/control-size.mjs';
 
 function preinstalledChromium() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
@@ -124,6 +125,7 @@ try {
 
   // Helper to set a slider value via its number field and fire change
   const setSliderValue = async (testId, value) => {
+    await page.getByRole('tab', { name: 'Light' }).click();
     const input = page.locator(`input[data-testid="${testId}-number"]`);
     await input.fill(String(value));
     await input.dispatchEvent('change');
@@ -226,6 +228,7 @@ try {
   await page.waitForTimeout(400);
 
   // Open history section if closed
+  await page.getByRole('tab', { name: 'History' }).click();
   const historySecHeader = page.locator('[data-testid="section-history"] .collapsible-section__header');
   const historyPanel = page.locator('[data-testid="history-panel"]');
   if (!(await historyPanel.isVisible())) {
@@ -314,6 +317,7 @@ try {
   await setSliderValue('contrast', 15);
   await page.waitForTimeout(400);
 
+  await page.getByRole('tab', { name: 'History' }).click();
   if (!(await historyPanel.isVisible())) {
     await historySecHeader.click();
     await page.waitForTimeout(100);
@@ -372,6 +376,7 @@ try {
     await page.waitForTimeout(300);
     await blurAll();
 
+    await page.getByRole('tab', { name: 'History' }).click();
     if (!(await historyPanel.isVisible())) {
       await historySecHeader.click();
       await page.waitForTimeout(100);
@@ -380,6 +385,7 @@ try {
     await doAction();
     await page.waitForTimeout(450);
 
+    await page.getByRole('tab', { name: 'History' }).click();
     const items = page.locator('.history-item');
     const count = await items.count();
     if (count !== 1) {
@@ -425,6 +431,7 @@ try {
   await testActionUndo(
     'crop',
     async () => {
+      await page.getByRole('tab', { name: 'Detail' }).click();
       const geomHeader = page.locator('[data-testid="section-geometry"] .collapsible-section__header');
       if (!(await page.locator('button[data-testid="crop-mode-toggle-btn"]').isVisible())) {
         await geomHeader.click();
@@ -448,6 +455,7 @@ try {
   await testActionUndo(
     'mask',
     async () => {
+      await page.getByRole('tab', { name: 'Masks' }).click();
       const masksPanel = page.locator('[data-testid="masks-panel"]');
       if (!(await masksPanel.isVisible())) {
         await page.locator('[data-testid="section-masks"] .collapsible-section__header').click();
@@ -455,6 +463,8 @@ try {
       }
       const addRadialBtn = page.locator('button[data-testid="add-radial-mask"]');
       await addRadialBtn.click();
+      await page.waitForTimeout(100);
+      await page.locator('button[data-testid="mask-done"]').click();
     },
     'mask',
     async () => {
@@ -472,6 +482,7 @@ try {
       await page.evaluate(() => {
         window.__STUB__.autoToneResult = { exposure: 0.75, whites: 12, blacks: -10 };
       });
+      await page.getByRole('tab', { name: 'Light' }).click();
       const autoBtn = page.locator('button[data-testid="auto-tone-btn"]');
       await autoBtn.click();
     },
@@ -539,6 +550,7 @@ try {
   await blurAll();
 
   // Add mask
+  await page.getByRole('tab', { name: 'Masks' }).click();
   const masksPanel7 = page.locator('[data-testid="masks-panel"]');
   if (!(await masksPanel7.isVisible())) {
     await page.locator('[data-testid="section-masks"] .collapsible-section__header').click();
@@ -577,6 +589,7 @@ try {
   await page.waitForTimeout(400);
 
   // Focus snapshot name input and type
+  await page.getByRole('tab', { name: 'History' }).click();
   const snapSecHeader = page.locator('[data-testid="section-snapshots"] .collapsible-section__header');
   const snapPanel = page.locator('[data-testid="snapshots-panel"]');
   if (!(await snapPanel.isVisible())) {
@@ -611,6 +624,7 @@ try {
   await page.waitForTimeout(400);
 
   // Enter crop mode
+  await page.getByRole('tab', { name: 'Detail' }).click();
   const geomHeader9 = page.locator('[data-testid="section-geometry"] .collapsible-section__header');
   if (!(await page.locator('button[data-testid="crop-mode-toggle-btn"]').isVisible())) {
     await geomHeader9.click();
@@ -649,6 +663,7 @@ try {
   await setSliderValue('exposure', 1.2);
   await page.waitForTimeout(400);
 
+  await page.getByRole('tab', { name: 'History' }).click();
   if (!(await historyPanel.isVisible())) {
     await historySecHeader.click();
     await page.waitForTimeout(100);
@@ -688,6 +703,7 @@ try {
   }
 
   // Save snapshot "StateA" (identity)
+  await page.getByRole('tab', { name: 'History' }).click();
   await snapInput.fill('StateA');
   await page.locator('button[data-testid="snapshot-save-btn"]').click();
   await page.waitForTimeout(450);
@@ -703,6 +719,7 @@ try {
   await page.waitForTimeout(400);
 
   // Restore snapshot StateA
+  await page.getByRole('tab', { name: 'History' }).click();
   const restoreBtn = page.locator('button[data-testid="snapshot-restore-StateA"]');
   await restoreBtn.click();
   await page.waitForTimeout(450);
@@ -898,6 +915,7 @@ try {
   await page.waitForTimeout(400);
 
   // Add a snapshot
+  await page.getByRole('tab', { name: 'History' }).click();
   if (!(await snapPanel.isVisible())) {
     await snapSecHeader.click();
     await page.waitForTimeout(100);
@@ -911,6 +929,7 @@ try {
     await page.waitForTimeout(100);
   }
 
+  await page.getByRole('tab', { name: 'History' }).click();
   const controlsToCheck = [
     { name: 'History section header', selector: '[data-testid="section-history"] .collapsible-section__header' },
     { name: 'History item', selector: '.history-item' },
@@ -923,16 +942,17 @@ try {
 
   for (const ctrl of controlsToCheck) {
     const el = page.locator(ctrl.selector).first();
-    const box = await el.boundingBox();
-    if (!box) {
+    const isVis = await el.isVisible();
+    if (!isVis) {
       failures.push(`Assertion 16: ${ctrl.name} not found or not visible`);
       continue;
     }
-    if (box.height < 39.5) {
-      failures.push(`Assertion 16: ${ctrl.name} height (${box.height.toFixed(1)}px) is under 40px`);
+    const box = await measureControl(el);
+    if (box.height < box.minSize) {
+      failures.push(`Assertion 16: ${ctrl.name} height (${box.height.toFixed(1)}px) is under ${box.minSize}px`);
     }
-    if (box.width < 39.5) {
-      failures.push(`Assertion 16: ${ctrl.name} width (${box.width.toFixed(1)}px) is under 40px`);
+    if (box.width < box.minSize) {
+      failures.push(`Assertion 16: ${ctrl.name} width (${box.width.toFixed(1)}px) is under ${box.minSize}px`);
     }
   }
 

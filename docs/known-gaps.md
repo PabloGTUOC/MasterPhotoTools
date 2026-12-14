@@ -56,6 +56,14 @@ resolved date is right anyway, this stays a limitation; if it is not, it becomes
 
 ## Seams that work but grate
 
+### Develop's film credit names the wrong engine for Qlick Lab's stocks
+
+Found in QL-3b's review (2026-12-14). The credit line in Develop's Look tab reads *"Film simulation: spektrafilm
+(GPL-3.0) · film data CC BY-SA 4.0."* for every film look. Since QL-1b, 40 of the 53 stocks run on Qlick Lab's
+engine and profiles (GPL-3.0-only), so for those the credit is wrong. It is hard-coded in `Develop.vue`; fixing it
+needs the stock's engine in `BuiltinLookInfo` (`FilmStockInfo::engine` exists in `rollchrome-core`), a small step
+of its own.
+
 ### No session discovery
 
 **Closed 2026-11-14 by RS-1:** sessions went with Google Photos publishing

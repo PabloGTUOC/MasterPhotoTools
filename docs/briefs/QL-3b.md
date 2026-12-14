@@ -1,6 +1,6 @@
 # `QL-3b` · Develop re-laid: a floating inspector in three tabs
 
-> **Status:** briefed
+> **Status:** approved 2026-12-14
 > **Plan:** [`docs/rollchrome/qlick-lab-plan.md`](../rollchrome/qlick-lab-plan.md), step `QL-3b` · **Branch:** `ql-3b`,
 > cut from `main` after this brief
 
@@ -138,11 +138,11 @@ architect raises them with the owner:
 
 ### Acceptance
 
-- [ ] **`check:develop` passes with every existing assertion kept**, and grows by the new ones below. The only edits
+- [x] **`check:develop` passes with every existing assertion kept**, and grows by the new ones below. The only edits
   allowed to existing steps are a tab click inserted before a step that uses a control on another tab (for example
   `await page.getByRole('tab', { name: 'Light' }).click()` before the noise slider). Show the diff of
   `check-develop.mjs` in the report and the count before (44) and after.
-- [ ] New assertions in `check-develop.mjs`:
+- [x] New assertions in `check-develop.mjs`:
   - the tab list has three tabs, Look · Light · Output; `aria-selected` follows a click; ArrowRight moves to the
     next tab and shows its panel;
   - with each tab active, its panel is visible and the other two are not (`toBeHidden` equivalent);
@@ -153,12 +153,12 @@ architect raises them with the owner:
   - `section-white-balance`'s dot is absent at defaults, present after moving Temperature, and absent again after
     resetting it; the same for `section-tone` with Contrast;
   - the tab survives a trip to Edit and back.
-- [ ] **Every other check passes unchanged**: `check:shell` 147, `check:strip` 72, `check:viewing` 18,
+- [x] **Every other check passes unchanged**: `check:shell` 147, `check:strip` 72, `check:viewing` 18,
   `check:edit-layout` 61, `check:batch-layout` 64, `check:edit-folder` 42, and the rest of Rollchrome's list in
   `CLAUDE.md`. If `check:strip` or `check:viewing` reaches a Develop control on a hidden tab, the same tab-click rule
   applies and the diff is shown.
-- [ ] `check:shape`: 0 violations. No raw hex in `Develop.vue`.
-- [ ] **Screenshots for the owner** in `frontend/rollchrome/layout-proof/ql3b/`: Develop at 1440×900 with each tab
+- [x] `check:shape`: 0 violations. No raw hex in `Develop.vue`.
+- [x] **Screenshots for the owner** in `frontend/rollchrome/layout-proof/ql3b/`: Develop at 1440×900 with each tab
   active (`develop-look.png`, `develop-light.png`, `develop-output.png`), and Light with a changed value showing a
   dot (`develop-light-changed.png`). Name them in the report.
 
@@ -550,3 +550,25 @@ Rollchrome typecheck and build, with exit codes; re-take the four screenshots. A
 | `npm --prefix frontend/rollchrome run check:strip` | 0 | `72 assertions passed` |
 | `npm --prefix frontend/rollchrome run check:viewing` | 0 | `PASSED all 18 viewing requirements successfully` |
 | `npm --prefix frontend/rollchrome run check:shell` | 0 | `147 assertions passed` |
+
+### Review 2 — 2026-12-14 · **Approved**
+
+Both items done (`4fdb3f0`), in `Develop.vue` and `check-develop.mjs` only.
+
+1. The preview frame takes the image's aspect ratio and fits the stage (height- or width-bound by a
+   `ResizeObserver` on the stage); the image is `width/height: 100%`. **Step 50 was proven against the old code**:
+   with `Develop.vue` from `f2279b0` put back, `check:develop` fails step 50 (a 64×64 image in a 1032×588 stage at
+   1440×900, and 64×64 in 1512×768 at 1920×1080), exit 1; with `4fdb3f0` it passes. `develop-look.png` shows the
+   photograph filling the stage with the marks on its corners.
+2. Step 48 now measures `document.scrollingElement`, which the harness has, with a comment pointing at
+   `check:strip` for the shell's `.content`.
+
+Re-run by the architect on `4fdb3f0`, each with its own exit code: `check:shape` 0 violations; Rollchrome typecheck
+and build; `check:develop` **50**, `check:shell` 147, `check:strip` 72, `edit-layout` 61, `batch-layout` 64,
+`edit-folder` 42, `edit`, `bulk-lut`, `viewing` 18, `colour` 11, `history` 16, `versions` 14, `detail` 13, `export`
+11, `point` 11, `masks` 13, `local-detail` 8, `object` 15, `people` 7; web and desktop typecheck; `cargo build
+--workspace`. All exit 0.
+
+Found on the way, **not this step's**: the film credit line in the Look tab says "spektrafilm (GPL-3.0)" for every
+film look, including the 40 stocks on Qlick Lab's engine since QL-1b. It is hard-coded; fixing it needs the
+engine in `BuiltinLookInfo`. Recorded in `docs/known-gaps.md`.

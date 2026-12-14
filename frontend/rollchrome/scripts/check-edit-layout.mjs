@@ -789,6 +789,21 @@ try {
   await exportToggle.click();
   await page.waitForTimeout(80);
   assert(await exportPopover.isVisible(), '[UI-17] Export popover opens on toggle click');
+  const exportSurface = await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="export-settings-popover"]');
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    return {
+      bg: cs.backgroundColor,
+      backdropFilter: cs.backdropFilter || cs.webkitBackdropFilter || 'none',
+    };
+  });
+  const bgMatch = exportSurface?.bg?.match(/^rgba?\(([^)]+)\)$/);
+  const bgAlpha = bgMatch ? (bgMatch[1].split(',').length === 4 ? Number(bgMatch[1].split(',')[3].trim()) : 1) : 0;
+  assert(
+    exportSurface && bgAlpha === 1 && exportSurface.backdropFilter === 'none',
+    `[UI-17] Export popover must have opaque background (alpha=1) and no backdrop-filter, got ${JSON.stringify(exportSurface)}`
+  );
   await page.screenshot({ path: join(ui17Dir, 'edit-export-menu-1280.png') });
 
   // Esc closes

@@ -6335,6 +6335,10 @@ provide(EDIT_CONTEXT, {
   overflow-y: auto;
   padding: var(--space-3);
   box-sizing: border-box;
+  background: var(--bg-elevated);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--border-strong);
 }
 
 .adjustment-panel__export-settings {

@@ -754,13 +754,19 @@ try {
   console.log('Asserting 14: UI-17 mask-tab lock, disabled tabs, and deselect recovery...');
   await page.locator('button[data-testid="mask-done"]').click();
   await page.waitForTimeout(100);
+  // Add a radial mask (which places a clickable pin on the photograph), then exit mask editing and switch to Light
+  await page.locator('button[data-testid="add-radial-mask"]').click();
+  await page.waitForTimeout(100);
+  await page.locator('button[data-testid="mask-done"]').click();
+  await page.waitForTimeout(100);
   await page.locator('#edit-tab-light').click();
   await page.waitForTimeout(50);
+  if ((await page.locator('#edit-tab-light').getAttribute('aria-selected')) !== 'true') {
+    failures.push('Assertion 14: Light tab should be active before selecting mask pin');
+  }
 
-  // Select the Background mask via Masks tab -> row click
-  await page.getByRole('tab', { name: 'Masks' }).click();
-  await page.waitForTimeout(50);
-  await page.locator('.mask-row button.mask-row__name').first().click();
+  // Select the radial mask via its pin on the photograph while Light tab is active -> must switch to Masks
+  await page.locator('[data-testid^="mask-pin-"]').first().click();
   await page.waitForTimeout(100);
 
   const masksTabSelected = await page.locator('#edit-tab-masks').getAttribute('aria-selected');

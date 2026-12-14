@@ -125,7 +125,7 @@ function resetToDefault() {
         @dblclick="resetToDefault"
         @keydown.enter="resetToDefault"
       >
-        {{ props.label }}<span v-if="props.unit" class="adjustment-slider__unit"> {{ props.unit }}</span>
+        {{ props.label }}<span v-if="props.unit" class="adjustment-slider__unit">{{ props.unit }}</span>
       </span>
       <span
         v-if="props.tag"
@@ -233,6 +233,7 @@ function resetToDefault() {
 }
 
 .adjustment-slider__unit {
+  margin-left: var(--space-1);
   font-family: var(--font-body);
   font-size: 11px;
   color: var(--text-disabled);

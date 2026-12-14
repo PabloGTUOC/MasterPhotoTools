@@ -235,6 +235,14 @@ for (const route of ROUTES) {
 
   const laptop = await page.evaluate((w) => {
     const bar = document.querySelector('.tabs-wrap');
+    const topbar = document.querySelector('.topbar');
+    const sidebar = document.querySelector('aside.sidebar');
+    const navItems = Array.from(document.querySelectorAll('aside.sidebar .nav-item'));
+    const activeItems = navItems.filter((el) => el.classList.contains('router-link-exact-active'));
+    const activeItem = activeItems[0] ?? null;
+    const footerSession = document.querySelector('aside.sidebar .sidebar__footer .session');
+    const nav = document.querySelector('aside.sidebar nav');
+
     const results = document.querySelector('.tool__results');
     const form = document.querySelector('.tool > form, .tool > div');
     const previewBtn = Array.from(document.querySelectorAll('.actions button')).find((b) =>
@@ -243,11 +251,26 @@ for (const route of ROUTES) {
     const rr = results?.getBoundingClientRect();
     const fr = form?.getBoundingClientRect();
     const pr = previewBtn?.getBoundingClientRect();
+    const sr = sidebar?.getBoundingClientRect();
+    const fsr = footerSession?.getBoundingClientRect();
+    const nr = nav?.getBoundingClientRect();
+
     return {
       docWidth: document.documentElement.scrollWidth,
       docHeight: document.documentElement.scrollHeight,
       hasLeft: bar?.classList.contains('has-left') ?? false,
       hasRight: bar?.classList.contains('has-right') ?? false,
+      topbarDisplay: topbar ? getComputedStyle(topbar).display : null,
+      tabsDisplay: bar ? getComputedStyle(bar).display : null,
+      sidebarLeft: sr?.left ?? null,
+      sidebarWidth: sr?.width ?? 0,
+      steps: navItems.map((el) => el.querySelector('.nav-item__step')?.textContent?.trim() ?? ''),
+      firstLabel: navItems[0]?.textContent?.replace(/^\d+/, '').trim() ?? '',
+      activeCount: activeItems.length,
+      activeHref: activeItem?.getAttribute('href') ?? null,
+      activeBorderLeft: activeItem ? getComputedStyle(activeItem).borderLeftColor : null,
+      footerVisible: Boolean(fsr && fsr.height > 0 && nr && fsr.top > nr.bottom),
+      footerText: footerSession?.textContent?.trim() ?? '',
       hasResults: Boolean(results),
       resultsRightOfForm: rr && fr ? rr.left >= fr.right - 1 : false,
       resultsLeft: rr?.left ?? null,
@@ -264,6 +287,39 @@ for (const route of ROUTES) {
   laptopAssertions++;
   if (laptop.hasLeft || laptop.hasRight) {
     failures.push(`${route} at 1440px: tab bar should have no fade`);
+  }
+  laptopAssertions++;
+  const expectedSteps = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'];
+  if (
+    laptop.sidebarLeft !== 0 ||
+    laptop.sidebarWidth <= 0 ||
+    laptop.firstLabel !== 'Home' ||
+    laptop.steps.join(',') !== expectedSteps.join(',')
+  ) {
+    failures.push(
+      `${route} at 1440px: sidebar links mismatch (first=${laptop.firstLabel}, steps=${laptop.steps.join(',')})`,
+    );
+  }
+  laptopAssertions++;
+  if (
+    laptop.activeCount !== 1 ||
+    laptop.activeHref !== route ||
+    !laptop.activeBorderLeft ||
+    laptop.activeBorderLeft === 'rgba(0, 0, 0, 0)'
+  ) {
+    failures.push(
+      `${route} at 1440px: active route not highlighted (count=${laptop.activeCount}, href=${laptop.activeHref})`,
+    );
+  }
+  laptopAssertions++;
+  if (!laptop.footerVisible || !laptop.footerText) {
+    failures.push(`${route} at 1440px: session missing at bottom of sidebar`);
+  }
+  laptopAssertions++;
+  if (laptop.topbarDisplay !== 'none' || laptop.tabsDisplay !== 'none') {
+    failures.push(
+      `${route} at 1440px: topbar (${laptop.topbarDisplay}) and tabs (${laptop.tabsDisplay}) must be display:none`,
+    );
   }
 
   if (route !== '/') {
@@ -313,7 +369,89 @@ for (const route of ROUTES) {
     await page.screenshot({ path: join(OUT, `${name}-1440-after.png`), fullPage: true });
   }
 }
-console.log(`Laptop (1440x900): ${ROUTES.length} routes checked, ${laptopAssertions} assertions.`);
+console.log(`Laptop (1440x900): ${ROUTES.length} routes checked, ${laptopAssertions} assertions (was 31).`);
+
+// UI-18: run every route at 1024×768 (the sidebar breakpoint)
+const TABLET_W = 1024;
+const TABLET_H = 768;
+await page.setViewportSize({ width: TABLET_W, height: TABLET_H });
+let tabletAssertions = 0;
+
+for (const route of ROUTES) {
+  await page.goto(`${base}${route}`, { waitUntil: 'networkidle' });
+  await page.waitForTimeout(150);
+
+  const tablet = await page.evaluate(() => {
+    const bar = document.querySelector('.tabs-wrap');
+    const topbar = document.querySelector('.topbar');
+    const sidebar = document.querySelector('aside.sidebar');
+    const navItems = Array.from(document.querySelectorAll('aside.sidebar .nav-item'));
+    const activeItems = navItems.filter((el) => el.classList.contains('router-link-exact-active'));
+    const activeItem = activeItems[0] ?? null;
+    const footerSession = document.querySelector('aside.sidebar .sidebar__footer .session');
+    const nav = document.querySelector('aside.sidebar nav');
+    const sr = sidebar?.getBoundingClientRect();
+    const fsr = footerSession?.getBoundingClientRect();
+    const nr = nav?.getBoundingClientRect();
+
+    return {
+      docWidth: document.documentElement.scrollWidth,
+      topbarDisplay: topbar ? getComputedStyle(topbar).display : null,
+      tabsDisplay: bar ? getComputedStyle(bar).display : null,
+      sidebarLeft: sr?.left ?? null,
+      sidebarWidth: sr?.width ?? 0,
+      steps: navItems.map((el) => el.querySelector('.nav-item__step')?.textContent?.trim() ?? ''),
+      firstLabel: navItems[0]?.textContent?.replace(/^\d+/, '').trim() ?? '',
+      activeCount: activeItems.length,
+      activeHref: activeItem?.getAttribute('href') ?? null,
+      activeBorderLeft: activeItem ? getComputedStyle(activeItem).borderLeftColor : null,
+      footerVisible: Boolean(fsr && fsr.height > 0 && nr && fsr.top > nr.bottom),
+      footerText: footerSession?.textContent?.trim() ?? '',
+    };
+  });
+
+  tabletAssertions++;
+  if (tablet.docWidth > TABLET_W) {
+    failures.push(`${route} at 1024px: horizontal scroll (${tablet.docWidth}px > ${TABLET_W}px)`);
+  }
+  tabletAssertions++;
+  const expectedSteps = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10'];
+  if (
+    tablet.sidebarLeft !== 0 ||
+    tablet.sidebarWidth <= 0 ||
+    tablet.firstLabel !== 'Home' ||
+    tablet.steps.join(',') !== expectedSteps.join(',')
+  ) {
+    failures.push(
+      `${route} at 1024px: sidebar links mismatch (first=${tablet.firstLabel}, steps=${tablet.steps.join(',')})`,
+    );
+  }
+  tabletAssertions++;
+  if (
+    tablet.activeCount !== 1 ||
+    tablet.activeHref !== route ||
+    !tablet.activeBorderLeft ||
+    tablet.activeBorderLeft === 'rgba(0, 0, 0, 0)'
+  ) {
+    failures.push(
+      `${route} at 1024px: active route not highlighted (count=${tablet.activeCount}, href=${tablet.activeHref})`,
+    );
+  }
+  tabletAssertions++;
+  if (!tablet.footerVisible || !tablet.footerText) {
+    failures.push(`${route} at 1024px: session missing at bottom of sidebar`);
+  }
+  tabletAssertions++;
+  if (tablet.topbarDisplay !== 'none' || tablet.tabsDisplay !== 'none') {
+    failures.push(
+      `${route} at 1024px: topbar (${tablet.topbarDisplay}) and tabs (${tablet.tabsDisplay}) must be display:none`,
+    );
+  }
+
+  const name = route === '/' ? 'home' : route.slice(1);
+  await page.screenshot({ path: join(OUT, `${name}-1024.png`), fullPage: true });
+}
+console.log(`Breakpoint (1024x768): ${ROUTES.length} routes checked, ${tabletAssertions} assertions.`);
 
 await browser.close();
 server.close();

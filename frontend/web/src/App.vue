@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { sharedToolLinks } from '@ui/routes';
+import AppSidebar from '@ui/components/AppSidebar.vue';
+import { sharedToolLinks, stepLabel } from '@ui/routes';
 import { refreshRoots } from '@ui/useRoots';
 import { authReady, initAuth, isConfigured, signIn, signOutOfPhotoTools, user } from './auth';
 
@@ -27,8 +28,13 @@ async function signOutAndRefresh() {
  * is not here. Home is the dashboard rather than a step, so it carries no
  * number.
  */
-const links = [
+const tabLinks = [
   { to: '/', label: 'Home', step: '' },
+  ...sharedToolLinks,
+];
+
+const sidebarLinks = [
+  { to: '/', label: 'Home', step: stepLabel(1) },
   ...sharedToolLinks,
 ];
 
@@ -86,6 +92,27 @@ onUnmounted(() => {
 
 <template>
   <div class="shell crt-boot">
+    <AppSidebar
+      class="desktop-sidebar"
+      brand="PHOTOTOOLS"
+      sub="// ARCHIVE"
+      :links="sidebarLinks"
+    >
+      <template #footer>
+        <div class="session session--sidebar">
+          <template v-if="!authReady"><span class="cursor">_</span></template>
+          <template v-else-if="!isConfigured">
+            <span class="badge badge--warn">NO AUTH</span>
+          </template>
+          <template v-else-if="user">
+            <span class="session__who">{{ user.email }}</span>
+            <button type="button" class="ghost" @click="signOutAndRefresh">Sign out</button>
+          </template>
+          <button v-else type="button" class="primary" @click="signInAndRefresh">Sign in</button>
+        </div>
+      </template>
+    </AppSidebar>
+
     <header class="topbar">
       <RouterLink to="/" class="brand">
         <span class="brand__text">
@@ -109,32 +136,34 @@ onUnmounted(() => {
 
     <div class="tabs-wrap" :class="{ 'has-left': canScrollLeft, 'has-right': canScrollRight }">
       <nav ref="tabsRef" class="tabs" aria-label="Tools" @scroll="updateTabFades">
-        <RouterLink v-for="link in links" :key="link.to" :to="link.to" class="tab">
+        <RouterLink v-for="link in tabLinks" :key="link.to" :to="link.to" class="tab">
           <span v-if="link.step" class="tab__step">{{ link.step }}</span>{{ link.label }}
         </RouterLink>
       </nav>
     </div>
 
-    <main class="content">
-      <div v-if="authReady && !isConfigured" class="notice">
-        <span class="notice__title">// NO SIGN-IN CONFIGURED //</span>
-        <p>This build has no Firebase configuration, so it cannot sign in. Requests are refused
-          until these four are set and it is rebuilt:</p>
-        <ul class="notice__vars">
-          <li>VITE_FIREBASE_API_KEY</li>
-          <li>VITE_FIREBASE_AUTH_DOMAIN</li>
-          <li>VITE_FIREBASE_PROJECT_ID</li>
-          <li>VITE_FIREBASE_APP_ID</li>
-        </ul>
-      </div>
-      <RouterView />
-    </main>
+    <div class="main">
+      <main class="content">
+        <div v-if="authReady && !isConfigured" class="notice">
+          <span class="notice__title">// NO SIGN-IN CONFIGURED //</span>
+          <p>This build has no Firebase configuration, so it cannot sign in. Requests are refused
+            until these four are set and it is rebuilt:</p>
+          <ul class="notice__vars">
+            <li>VITE_FIREBASE_API_KEY</li>
+            <li>VITE_FIREBASE_AUTH_DOMAIN</li>
+            <li>VITE_FIREBASE_PROJECT_ID</li>
+            <li>VITE_FIREBASE_APP_ID</li>
+          </ul>
+        </div>
+        <RouterView />
+      </main>
 
-    <footer class="statusbar">
-      <span class="statusbar__zone">● ZONE: ARCHIVE</span>
-      <span class="statusbar__mid">PHOTOTOOLS v0.1.0</span>
-      <span class="statusbar__right">USER: {{ who }} // {{ clock }}</span>
-    </footer>
+      <footer class="statusbar">
+        <span class="statusbar__zone">● ZONE: ARCHIVE</span>
+        <span class="statusbar__mid">PHOTOTOOLS v0.1.0</span>
+        <span class="statusbar__right">USER: {{ who }} // {{ clock }}</span>
+      </footer>
+    </div>
   </div>
 </template>
 
@@ -145,7 +174,7 @@ onUnmounted(() => {
   /* The status bar is the last row rather than fixed: a fixed bar overlaps the
      final control on a short phone viewport, which check:layout would pass and
      a thumb would not. */
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto 1fr;
   /* `minmax(0, 1fr)`, not the implicit `auto`. An `auto` column grows to the widest
      row's minimum width, and the status bar's is one unbreakable line of Orbitron —
      a proportional face, so it even changes width as the clock ticks. It sat 13–18px
@@ -154,6 +183,16 @@ onUnmounted(() => {
      With a zero minimum the column is the screen, and the status bar's own ellipsis
      (`.statusbar__right`) does the work it was written for. */
   grid-template-columns: minmax(0, 1fr);
+}
+
+.desktop-sidebar {
+  display: none;
+}
+
+.main {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
 }
 
 /* --- top bar (§5.1) ------------------------------------------------------ */
@@ -208,6 +247,14 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.session--sidebar {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.session--sidebar .session__who {
+  max-width: 100%;
 }
 
 /* --- tabs (§5.1): terminal mode selectors -------------------------------- */
@@ -363,6 +410,27 @@ onUnmounted(() => {
 @media (min-width: 768px) {
   .statusbar__mid {
     display: inline;
+  }
+}
+
+@media (min-width: 1024px) {
+  .shell {
+    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-rows: 1fr;
+    min-height: 100vh;
+  }
+  .desktop-sidebar {
+    display: flex;
+  }
+  .topbar,
+  .tabs-wrap {
+    display: none;
+  }
+  .main {
+    min-height: 100vh;
+  }
+  .content {
+    padding: var(--space-5) var(--space-6) var(--space-7);
   }
 }
 </style>

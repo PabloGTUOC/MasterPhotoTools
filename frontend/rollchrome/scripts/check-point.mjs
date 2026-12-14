@@ -21,6 +21,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { chromium } from 'playwright';
+import { measureControl } from './lib/control-size.mjs';
 
 function preinstalledChromium() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
@@ -107,6 +108,7 @@ try {
   };
 
   const ensureHslSectionOpen = async () => {
+    await page.getByRole('tab', { name: 'Colour' }).click();
     const section = page.locator('[data-testid="section-hsl"]');
     await section.waitFor({ state: 'visible' });
     const isOpen = await section.evaluate((el) => el.classList.contains('is-open'));
@@ -326,6 +328,7 @@ try {
   await page.waitForTimeout(400); // allow save debounce
 
   // Ensure History section is open to inspect items
+  await page.getByRole('tab', { name: 'History' }).click();
   const historySec = page.locator('[data-testid="section-history"]');
   if (await historySec.isVisible()) {
     const isHistoryOpen = await historySec.evaluate((el) => el.classList.contains('is-open'));
@@ -533,9 +536,9 @@ try {
   for (const id of controlsToCheck) {
     const loc = page.locator(`[data-testid="${id}"]`);
     if (await loc.isVisible()) {
-      const box = await loc.boundingBox();
-      if (!box || box.width < 39.5 || box.height < 39.5) {
-        failures.push(`Assertion 11: Control ${id} touch target is under 40px (${box?.width?.toFixed(1)}x${box?.height?.toFixed(1)})`);
+      const box = await measureControl(loc);
+      if (!box || box.width < box.minSize || box.height < box.minSize) {
+        failures.push(`Assertion 11: Control ${id} touch target is under ${box?.minSize}px (${box?.width?.toFixed(1)}x${box?.height?.toFixed(1)})`);
       }
     } else {
       failures.push(`Assertion 11: Control ${id} is not visible to check size`);
@@ -551,9 +554,9 @@ try {
   for (const id of sliderIds) {
     const loc = page.locator(`[data-testid="${id}"]`);
     if (await loc.isVisible()) {
-      const box = await loc.boundingBox();
-      if (!box || box.height < 39.5) {
-        failures.push(`Assertion 11: Slider ${id} height is under 40px (${box?.height?.toFixed(1)})`);
+      const box = await measureControl(loc);
+      if (!box || box.height < box.minSize) {
+        failures.push(`Assertion 11: Slider ${id} height is under ${box?.minSize}px (${box?.height?.toFixed(1)})`);
       }
     } else {
       failures.push(`Assertion 11: Slider ${id} is not visible to check size`);

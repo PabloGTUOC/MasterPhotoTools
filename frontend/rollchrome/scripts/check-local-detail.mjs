@@ -19,6 +19,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { chromium } from 'playwright';
+import { measureControl } from './lib/control-size.mjs';
 
 function preinstalledChromium() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
@@ -102,6 +103,7 @@ try {
   };
 
   const ensureMasksSectionOpen = async () => {
+    await page.getByRole('tab', { name: 'Masks' }).click();
     const section = page.locator('[data-testid="section-masks"]');
     await section.waitFor({ state: 'visible' });
     const isOpen = await section.evaluate((el) => el.classList.contains('is-open'));
@@ -284,6 +286,7 @@ try {
     await page.waitForTimeout(150);
 
     // Open history section if closed
+    await page.getByRole('tab', { name: 'History' }).click();
     const historySecHeader = page.locator('[data-testid="section-history"] .collapsible-section__header');
     const historyPanel = page.locator('[data-testid="history-panel"]');
     if (!(await historyPanel.isVisible())) {
@@ -478,15 +481,15 @@ try {
     for (const ctrl of requiredControls) {
       const el = page.locator(ctrl.selector).first();
       assert.ok(await el.isVisible(), `${ctrl.name} (${ctrl.selector}) must be visible`);
-      const box = await el.boundingBox();
+      const box = await measureControl(el);
       assert.ok(box, `${ctrl.name} bounding box must exist`);
       assert.ok(
-        box.height >= 40,
-        `${ctrl.name} height must be at least 40px, got ${box.height}px`
+        box.height >= box.minSize,
+        `${ctrl.name} height must be at least ${box.minSize}px, got ${box.height}px`
       );
       assert.ok(
-        box.width >= 40,
-        `${ctrl.name} width must be at least 40px, got ${box.width}px`
+        box.width >= box.minSize,
+        `${ctrl.name} width must be at least ${box.minSize}px, got ${box.width}px`
       );
     }
 

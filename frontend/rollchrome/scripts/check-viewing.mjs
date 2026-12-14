@@ -351,6 +351,7 @@ try {
   // 7. With a mask brush active, a plain drag paints and does not pan; with Space held it pans and paints nothing.
   console.log('Asserting 7: Brush plain drag paints without panning; Space+drag pans without painting...');
   // Add a mask
+  await page.getByRole('tab', { name: 'Masks' }).click();
   const masksToggle = page.locator('button[data-testid="section-masks-toggle"]');
   await masksToggle.click();
   await page.waitForTimeout(100);
@@ -586,6 +587,7 @@ try {
   // 12. Entering crop mode turns compare off and zoom to fit.
   console.log('Asserting 12: Entering crop mode turns compare off and zoom to fit...');
   // Click crop button
+  await page.getByRole('tab', { name: 'Detail' }).click();
   const geoToggle = page.locator('button[data-testid="section-geometry-toggle"]');
   await geoToggle.click();
   await page.waitForTimeout(100);
@@ -713,6 +715,7 @@ try {
   // 15. Orientation 6 with a geometry present, and orientation 1 with rotate: 90: at 100% the visible canvas is 2000 × 3000 ± 1.
   console.log('Asserting 15: Orientation 6 with geometry, and orientation 1 with rotate: 90: visible canvas is 2000 × 3000 ± 1...');
   // (a) Orientation 6 with geometry present (straighten = 1.0)
+  await page.getByRole('tab', { name: 'Detail' }).click();
   const geomToggle15 = page.locator('button[data-testid="section-geometry-toggle"]');
   if (!(await page.locator('input[data-testid="geometry-straighten-number"]').isVisible())) {
     await geomToggle15.click();
@@ -892,7 +895,10 @@ try {
 
   // Add brush mask and make paint active
   if (!(await page.locator('[data-testid="add-brush-mask"]').isVisible())) {
-    await page.locator('button[data-testid="section-masks-toggle"]').click();
+    await page.getByRole('tab', { name: 'Masks' }).click();
+    if (!(await page.locator('button[data-testid="add-brush-mask"]').isVisible())) {
+      await page.locator('button[data-testid="section-masks-toggle"]').click();
+    }
     await page.waitForTimeout(100);
   }
   await page.click('button[data-testid="add-brush-mask"]');

@@ -267,11 +267,12 @@ try {
 
     // Expand every collapsible section inside the adjustments panel (do NOT click Choose…)
     while (true) {
-      const collapsibles = page.locator('.adjustment-panel button[aria-expanded="false"]');
+      const collapsibles = page.locator('.adjustment-panel button.collapsible-section__toggle[aria-expanded="false"]');
       const count = await collapsibles.count();
       let clickedOne = false;
       for (let i = 0; i < count; i++) {
         const btn = collapsibles.nth(i);
+        if (!(await btn.isVisible())) continue;
         const text = (await btn.textContent()) || '';
         if (text.includes('Choose')) continue;
         await btn.click();
@@ -458,6 +459,27 @@ try {
         (await switchButtons.nth(0).getAttribute('aria-checked')) === 'true',
       `[Nav ${size.width}×${size.height}] ArrowLeft from Edit did not return to Develop`
     );
+
+    if (size.width === 1280) {
+      // UI-17: Edit's active tab survives a trip to Develop and back; also capture Develop's Light tab at 1280x800
+      await switchButtons.nth(1).click();
+      await page.waitForTimeout(100);
+      await page.locator('#edit-tab-colour').click();
+      await page.waitForTimeout(50);
+      await switchButtons.nth(0).click();
+      await page.waitForTimeout(100);
+      await page.locator('#develop-tab-light').click();
+      await page.waitForTimeout(100);
+      const ui17Dir = join(OUT, 'ui17');
+      mkdirSync(ui17Dir, { recursive: true });
+      await page.screenshot({ path: join(ui17Dir, 'develop-light-1280.png') });
+      await switchButtons.nth(1).click();
+      await page.waitForTimeout(100);
+      assert(
+        (await page.locator('#edit-tab-colour').getAttribute('aria-selected')) === 'true',
+        '[UI-17] Edit active tab (Colour) survives a trip to Develop and back'
+      );
+    }
   }
 } catch (err) {
   failures.push(`Unexpected error: ${err.message}\n${err.stack}`);

@@ -103,6 +103,21 @@ try {
   const formatSelect = page.locator('[data-testid="export-format-select"]');
   const sizeSelect = page.locator('[data-testid="export-size-select"]');
   const exportBtn = page.locator('[data-testid="export-btn"]');
+  const exportToggle = page.locator('[data-testid="export-settings-toggle"]');
+  const exportPopover = page.locator('[data-testid="export-settings-popover"]');
+
+  const ensureExportMenuOpen = async () => {
+    if (!(await exportPopover.isVisible())) {
+      await exportToggle.click();
+      await page.waitForTimeout(100);
+    }
+  };
+  const closeExportMenu = async () => {
+    if (await exportPopover.isVisible()) {
+      await exportToggle.click();
+      await page.waitForTimeout(100);
+    }
+  };
 
   // Helper to clear recorded export calls in stub
   const resetExportCalls = async () => {
@@ -124,6 +139,7 @@ try {
   console.log('Asserting 1: At the defaults, the call sends the default options, and the section shows Full, As source...');
   assertionsRun++;
   try {
+    await ensureExportMenuOpen();
     const formatVal = await formatSelect.inputValue();
     const sizeVal = await sizeSelect.inputValue();
     assert.equal(formatVal, 'AsSource', 'Format select must default to AsSource');
@@ -157,6 +173,7 @@ try {
   console.log('Asserting 2: Each format sends its own form: JPEG with quality, TIFF and PNG with bits, WebP, AVIF with quality...');
   assertionsRun++;
   try {
+    await ensureExportMenuOpen();
     // JPEG with quality 85
     await formatSelect.selectOption('Jpeg');
     const qualityInput = page.locator('[data-testid="export-quality-input"]');
@@ -168,6 +185,7 @@ try {
     assert.deepEqual(call.options.format, { Jpeg: { quality: 85 } }, 'JPEG sends quality');
 
     // TIFF with bits 8
+    await ensureExportMenuOpen();
     await formatSelect.selectOption('Tiff');
     const bitsSelect = page.locator('[data-testid="export-bits-select"]');
     await bitsSelect.selectOption('8');
@@ -178,6 +196,7 @@ try {
     assert.deepEqual(call.options.format, { Tiff: { bits: 8 } }, 'TIFF sends bits');
 
     // PNG with bits 16
+    await ensureExportMenuOpen();
     await formatSelect.selectOption('Png');
     await bitsSelect.selectOption('16');
     await resetExportCalls();
@@ -187,6 +206,7 @@ try {
     assert.deepEqual(call.options.format, { Png: { bits: 16 } }, 'PNG sends bits');
 
     // WebP
+    await ensureExportMenuOpen();
     await formatSelect.selectOption('Webp');
     await resetExportCalls();
     await exportBtn.click();
@@ -195,6 +215,7 @@ try {
     assert.equal(call.options.format, 'Webp', 'WebP sends Webp');
 
     // AVIF with quality 65
+    await ensureExportMenuOpen();
     await formatSelect.selectOption('Avif');
     await qualityInput.fill('65');
     await resetExportCalls();
@@ -213,6 +234,7 @@ try {
   console.log('Asserting 3: The quality control appears only for JPEG and AVIF, the bits control only for TIFF and PNG...');
   assertionsRun++;
   try {
+    await ensureExportMenuOpen();
     const qualityInput = page.locator('[data-testid="export-quality-input"]');
     const bitsSelect = page.locator('[data-testid="export-bits-select"]');
 
@@ -256,6 +278,7 @@ try {
   console.log('Asserting 4: WebP says it is lossless...');
   assertionsRun++;
   try {
+    await ensureExportMenuOpen();
     await formatSelect.selectOption('Webp');
     const notice = page.locator('[data-testid="export-webp-notice"]');
     assert.ok(await notice.isVisible(), 'WebP notice must be visible');
@@ -272,6 +295,7 @@ try {
   console.log('Asserting 5: Long edge and Megapixels send their number; an empty or zero number disables Export with a reason...');
   assertionsRun++;
   try {
+    await ensureExportMenuOpen();
     const sizeInput = page.locator('[data-testid="export-size-input"]');
     const sizeError = page.locator('[data-testid="export-size-error"]');
 
@@ -286,6 +310,7 @@ try {
     assert.deepEqual(call.options.resize, { LongEdge: 1600 }, 'Long edge sends its number');
 
     // Megapixels with 12
+    await ensureExportMenuOpen();
     await sizeSelect.selectOption('Megapixels');
     await sizeInput.fill('12');
     await resetExportCalls();
@@ -295,6 +320,7 @@ try {
     assert.deepEqual(call.options.resize, { Megapixels: 12 }, 'Megapixels sends its number');
 
     // Empty number disables export
+    await ensureExportMenuOpen();
     await sizeInput.fill('');
     assert.ok(await exportBtn.isDisabled(), 'Export button must be disabled when size input is empty');
     assert.ok(await sizeError.isVisible(), 'Size error reason must be visible when empty');
@@ -318,6 +344,7 @@ try {
   console.log('Asserting 6: Output sharpening and metadata send their choices...');
   assertionsRun++;
   try {
+    await ensureExportMenuOpen();
     const sharpSelect = page.locator('[data-testid="export-sharpening-select"]');
     const metaSelect = page.locator('[data-testid="export-metadata-select"]');
 
@@ -330,6 +357,7 @@ try {
     assert.equal(call.options.output_sharpening, 'Screen');
     assert.equal(call.options.metadata, 'NoLocation');
 
+    await ensureExportMenuOpen();
     await sharpSelect.selectOption('Print');
     await metaSelect.selectOption('None');
     await resetExportCalls();
@@ -349,6 +377,9 @@ try {
   console.log('Asserting 7: A template is sent, and the example shows the substituted name, using the current version...');
   assertionsRun++;
   try {
+    await closeExportMenu();
+    await page.getByRole('tab', { name: 'History' }).click();
+    await page.waitForTimeout(100);
     // Open versions section and create version "BW-Print"
     const secHeader = page.locator('[data-testid="section-versions"] .collapsible-section__header');
     const panel = page.locator('[data-testid="versions-panel"]');
@@ -360,6 +391,7 @@ try {
     await versionNameInput.fill('BW-Print');
     await page.locator('button[data-testid="version-create-btn"]').click();
     await page.waitForTimeout(200);
+    await ensureExportMenuOpen();
 
     const templateInput = page.locator('[data-testid="export-template-input"]');
     const nameExample = page.locator('[data-testid="export-name-example"]');
@@ -387,6 +419,7 @@ try {
   console.log('Asserting 8: A refused template from the stub is shown...');
   assertionsRun++;
   try {
+    await ensureExportMenuOpen();
     const templateInput = page.locator('[data-testid="export-template-input"]');
     await templateInput.fill('...');
     await exportBtn.click();
@@ -407,6 +440,7 @@ try {
   console.log('Asserting 9: Leaving the tab and returning keeps the settings...');
   assertionsRun++;
   try {
+    await ensureExportMenuOpen();
     // Set distinctive options
     await formatSelect.selectOption('Avif');
     await sizeSelect.selectOption('Megapixels');
@@ -433,6 +467,7 @@ try {
     await pathInput.fill('/Volumes/Photos/IMG_0001.jpg');
     await pathInput.press('Enter');
     await page.waitForTimeout(300);
+    await ensureExportMenuOpen();
 
     // Verify settings retained
     assert.equal(await page.locator('[data-testid="export-format-select"]').inputValue(), 'Avif');
@@ -452,6 +487,9 @@ try {
   console.log('Asserting 10: Export all sends the same options for each version...');
   assertionsRun++;
   try {
+    await closeExportMenu();
+    await page.getByRole('tab', { name: 'History' }).click();
+    await page.waitForTimeout(100);
     // Ensure multiple versions exist
     const secHeader = page.locator('[data-testid="section-versions"] .collapsible-section__header');
     const panel = page.locator('[data-testid="versions-panel"]');
@@ -487,6 +525,7 @@ try {
   console.log('Asserting 11: Every new control is at least 40 px. Screenshot to layout-proof/...');
   assertionsRun++;
   try {
+    await ensureExportMenuOpen();
     const controls = [
       '[data-testid="export-format-select"]',
       '[data-testid="export-quality-input"]',

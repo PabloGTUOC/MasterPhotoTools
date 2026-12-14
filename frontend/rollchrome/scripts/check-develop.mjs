@@ -45,6 +45,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { chromium } from 'playwright';
+import { measureControl } from './lib/control-size.mjs';
 
 function preinstalledChromium() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
@@ -468,12 +469,12 @@ try {
   for (const handle of interactiveHandles) {
     const isVisible = await handle.isVisible();
     if (!isVisible) continue;
-    const box = await handle.boundingBox();
-    if (box && box.height < 39.5) {
+    const box = await measureControl(handle);
+    if (box && box.height < box.minSize) {
       const tag = await handle.evaluate(
         (el) => `${el.tagName.toLowerCase()}${el.className ? '.' + el.className : ''}`,
       );
-      console.warn(`Control under 40px: <${tag}> height=${box.height}px`);
+      console.warn(`Control under ${box.minSize}px: <${tag}> height=${box.height}px`);
       under40Count++;
     }
   }

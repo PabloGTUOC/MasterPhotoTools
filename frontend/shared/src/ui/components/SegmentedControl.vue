@@ -19,6 +19,7 @@ export interface SegmentedOption {
   value: string;
   label: string;
   disabled?: boolean;
+  title?: string;
 }
 
 const props = withDefaults(
@@ -142,6 +143,8 @@ function onKeyDown(e: KeyboardEvent, index: number) {
       :aria-controls="props.idPrefix && isTabs ? `${props.idPrefix}-${option.value}-panel` : undefined"
       :tabindex="index === tabbableIndex ? 0 : -1"
       :disabled="option.disabled"
+      :aria-disabled="option.disabled ? 'true' : undefined"
+      :title="option.title"
       @click="selectOption(option)"
       @keydown="onKeyDown($event, index)"
     >

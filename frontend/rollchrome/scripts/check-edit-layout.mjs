@@ -154,7 +154,7 @@ try {
 
     // 2. Expand every section: click .adjustment-panel .collapsible-section__toggle[aria-expanded="false"] until none left
     while (true) {
-      const collapsibles = page.locator('.adjustment-panel .collapsible-section__toggle[aria-expanded="false"]');
+      const collapsibles = page.locator('.adjustment-panel .collapsible-section__toggle[aria-expanded="false"]:visible');
       const count = await collapsibles.count();
       if (count === 0) break;
       await collapsibles.first().click();
@@ -607,6 +607,7 @@ try {
   await expNum.blur();
 
   // Crop mode hides histogram, leaving crop restores it
+  await page.getByRole('tab', { name: 'Detail' }).click();
   await page.locator('button[data-testid="section-geometry-toggle"]').click();
   await page.waitForTimeout(50);
   await page.locator('button[data-testid="crop-mode-toggle-btn"]').click();
@@ -681,6 +682,164 @@ try {
   );
 
   await page.evaluate(() => localStorage.removeItem('rollchrome.edit.histogramVisible'));
+
+  // (k) UI-17: 5 tabs, visible Basic slider counts (1024/1280/1920), 32px slider rows,
+  //     Export settings popover (open, Esc, outside click, not clipped at 1024, size error),
+  //     Reset all from ⋯ menu, and UI-17 screenshots.
+  console.log('Asserting UI-17 tabs, slider counts, 32px rows, export popover, and reset-all...');
+  const ui17Dir = join(OUT, 'ui17');
+  mkdirSync(ui17Dir, { recursive: true });
+
+  await page.getByRole('tab', { name: 'Light', exact: true }).click();
+  await page.waitForTimeout(50);
+
+  const countVisibleBasicSliders = async () => {
+    return page.evaluate(() => {
+      const panel = document.querySelector('#edit-tab-light-panel');
+      const sliders = Array.from(document.querySelectorAll('[data-testid="section-basic"] .adjustment-slider'));
+      if (!panel) return { total: sliders.length, visible: 0, heights: [] };
+      panel.scrollTop = 0;
+      const pr = panel.getBoundingClientRect();
+      const visible = sliders.filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && r.top >= pr.top - 1 && r.bottom <= pr.bottom + 1;
+      }).length;
+      const heights = sliders.map((el) => Number(el.getBoundingClientRect().height.toFixed(1)));
+      return { total: sliders.length, visible, heights };
+    });
+  };
+
+  const sliderCounts = {};
+  for (const vp of [
+    { name: '1024x700', width: 1024, height: 700 },
+    { name: '1280x800', width: 1280, height: 800 },
+    { name: '1920x1080', width: 1920, height: 1080 },
+  ]) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.waitForTimeout(80);
+    const res = await countVisibleBasicSliders();
+    sliderCounts[vp.name] = res.visible;
+    console.log(`  [${vp.name}] Basic sliders visible without scrolling: ${res.visible}/${res.total}`);
+    for (const h of res.heights) {
+      assert(Math.abs(h - 32) <= 1, `[UI-17 ${vp.name}] Slider row height ${h}px must be 32px (±1)`);
+    }
+  }
+  assert(
+    sliderCounts['1280x800'] >= 8,
+    `[UI-17 1280x800] Expected >= 8 Basic sliders visible without scrolling, got ${sliderCounts['1280x800']}`
+  );
+
+  // Five tabs, aria-selected follows click & ArrowRight, each tab shows its sections and hides others
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(80);
+  const tabExpectations = [
+    { value: 'light', label: 'Light', shown: '[data-testid="section-basic"]', hidden: '[data-testid="section-hsl"]' },
+    { value: 'colour', label: 'Colour', shown: '[data-testid="section-hsl"]', hidden: '[data-testid="section-basic"]' },
+    { value: 'detail', label: 'Detail', shown: '[data-testid="section-detail"]', hidden: '[data-testid="section-hsl"]' },
+    { value: 'masks', label: 'Masks', shown: '[data-testid="section-masks"]', hidden: '[data-testid="section-detail"]' },
+    { value: 'history', label: 'History', shown: '[data-testid="section-history"]', hidden: '[data-testid="section-masks"]' },
+  ];
+  for (const t of tabExpectations) {
+    await page.locator(`#edit-tab-${t.value}`).click();
+    await page.waitForTimeout(80);
+    assert(
+      (await page.locator(`#edit-tab-${t.value}`).getAttribute('aria-selected')) === 'true',
+      `[UI-17] Tab ${t.label} aria-selected is true`
+    );
+    assert(await page.locator(t.shown).isVisible(), `[UI-17] Tab ${t.label} shows ${t.shown}`);
+    assert(!(await page.locator(t.hidden).isVisible()), `[UI-17] Tab ${t.label} hides ${t.hidden}`);
+    await page.screenshot({ path: join(ui17Dir, `edit-${t.value}-1280.png`) });
+  }
+
+  // ArrowRight wraps from History -> Light
+  await page.locator('#edit-tab-history').focus();
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(50);
+  assert(
+    (await page.locator('#edit-tab-light').getAttribute('aria-selected')) === 'true',
+    '[UI-17] ArrowRight from History moves to Light'
+  );
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(50);
+  assert(
+    (await page.locator('#edit-tab-colour').getAttribute('aria-selected')) === 'true',
+    '[UI-17] ArrowRight from Light moves to Colour'
+  );
+  await page.locator('#edit-tab-light').click();
+  await page.waitForTimeout(50);
+
+  // Screenshot with a mask selected at 1280x800
+  await page.locator('#edit-tab-masks').click();
+  await page.waitForTimeout(50);
+  if (!(await page.locator('button[data-testid="add-radial-mask"]').isVisible())) {
+    await page.locator('button[data-testid="section-masks-toggle"]').click();
+    await page.waitForTimeout(50);
+  }
+  await page.locator('button[data-testid="add-radial-mask"]').click();
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: join(ui17Dir, 'edit-mask-selected-1280.png') });
+  await page.locator('button[data-testid="mask-done"]').click();
+  await page.waitForTimeout(80);
+  await page.locator('#edit-tab-light').click();
+  await page.waitForTimeout(50);
+
+  // Export menu opens & closes (button, Esc, outside click), not clipped at 1024x700, holds fields, size error under Export
+  const exportToggle = page.locator('[data-testid="export-settings-toggle"]');
+  const exportPopover = page.locator('[data-testid="export-settings-popover"]');
+  await exportToggle.click();
+  await page.waitForTimeout(80);
+  assert(await exportPopover.isVisible(), '[UI-17] Export popover opens on toggle click');
+  await page.screenshot({ path: join(ui17Dir, 'edit-export-menu-1280.png') });
+
+  // Esc closes
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  assert(!(await exportPopover.isVisible()), '[UI-17] Export popover closes on Esc');
+
+  // Toggle again -> outside click closes
+  await exportToggle.click();
+  await page.waitForTimeout(80);
+  await page.mouse.click(100, 100);
+  await page.waitForTimeout(50);
+  assert(!(await exportPopover.isVisible()), '[UI-17] Export popover closes on outside click');
+
+  // Not clipped at 1024x700 & size error under Export with menu closed
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await exportToggle.click();
+  await page.waitForTimeout(80);
+  const popClipped = await page.evaluate(() => {
+    const p = document.querySelector('[data-testid="export-settings-popover"]');
+    if (!p) return true;
+    const r = p.getBoundingClientRect();
+    return r.top < 0 || r.left < 0 || r.bottom > window.innerHeight || r.right > window.innerWidth;
+  });
+  assert(!popClipped, '[UI-17 1024x700] Export popover is not clipped by viewport');
+  await page.locator('[data-testid="export-size-select"]').selectOption('LongEdge');
+  await page.locator('[data-testid="export-size-input"]').fill('0');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  assert(
+    !(await exportPopover.isVisible()) && (await page.locator('[data-testid="export-size-error"]').isVisible()),
+    '[UI-17] Export size error shows under Export with menu closed'
+  );
+  // Restore valid size
+  await exportToggle.click();
+  await page.locator('[data-testid="export-size-select"]').selectOption('Full');
+  await exportToggle.click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // Reset all from ⋯ menu resets adjustments
+  await page.locator('input[data-testid="exposure-number"]').fill('1.5');
+  await page.locator('input[data-testid="exposure-number"]').press('Enter');
+  await page.waitForTimeout(80);
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
+  await page.waitForTimeout(50);
+  await page.locator('button[data-testid="reset-all-btn"]').click();
+  await page.waitForTimeout(100);
+  assert(
+    Number(await page.locator('input[data-testid="exposure-number"]').inputValue()) === 0,
+    '[UI-17] Reset all from ⋯ menu resets exposure to 0'
+  );
 
 } catch (err) {
   failures.push(`Execution error: ${err.message}\n${err.stack}`);

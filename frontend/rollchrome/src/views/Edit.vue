@@ -1,3 +1,13 @@
+<script lang="ts">
+import { ref as vueRef } from 'vue';
+
+export type EditInspectorTab = 'light' | 'colour' | 'detail' | 'masks' | 'history';
+
+// Kept at module level (like Develop's moduleInspectorTab) so the active tab
+// survives navigating to Develop and back within a session without saving to disk.
+const moduleEditTab = vueRef<EditInspectorTab>('light');
+</script>
+
 <script setup lang="ts">
 /**
  * Single-image editor view (ED-7).
@@ -60,7 +70,7 @@ import type {
 } from '@host/api';
 import { desktop } from '@host/api';
 import AdjustmentSlider from '../components/AdjustmentSlider.vue';
-import CollapsibleSection from '../components/CollapsibleSection.vue';
+import SegmentedControl, { type SegmentedOption } from '@ui/components/SegmentedControl.vue';
 import CropOverlay from '../components/CropOverlay.vue';
 import Filmstrip, { type FilmstripItem } from '../components/Filmstrip.vue';
 import Histogram, { type HistogramMode } from '../components/Histogram.vue';
@@ -71,6 +81,79 @@ import { exportState, buildExportOptions, isResizeValid, resizeInvalidReason } f
 import { EditHistory } from '../editHistory';
 import PathField from '@ui/components/PathField.vue';
 import { useRoots } from '@ui/useRoots';
+
+// Export settings popover (UI-17)
+const exportMenuOpen = ref(false);
+const exportSettingsBtnRef = ref<HTMLButtonElement | null>(null);
+const exportPopoverRef = ref<HTMLDivElement | null>(null);
+const exportPopoverPos = ref({ bottom: 0, right: 0 });
+const masksTabPanelRef = ref<HTMLDivElement | null>(null);
+
+const editTabOptions = computed<SegmentedOption[]>(() => {
+  const maskActive = selectedMask.value !== null;
+  return [
+    {
+      value: 'light',
+      label: 'Light',
+      disabled: maskActive,
+      title: maskActive ? 'Finish editing the mask first' : undefined,
+    },
+    {
+      value: 'colour',
+      label: 'Colour',
+      disabled: maskActive,
+      title: maskActive ? 'Finish editing the mask first' : undefined,
+    },
+    {
+      value: 'detail',
+      label: 'Detail',
+      disabled: maskActive,
+      title: maskActive ? 'Finish editing the mask first' : undefined,
+    },
+    { value: 'masks', label: 'Masks' },
+    {
+      value: 'history',
+      label: 'History',
+      disabled: maskActive,
+      title: maskActive ? 'Finish editing the mask first' : undefined,
+    },
+  ];
+});
+
+function updateExportPopoverPos() {
+  const btn = exportSettingsBtnRef.value;
+  if (!btn) return;
+  const rect = btn.getBoundingClientRect();
+  exportPopoverPos.value = {
+    bottom: Math.max(8, window.innerHeight - rect.top + 8),
+    right: Math.max(8, window.innerWidth - rect.right),
+  };
+}
+
+function toggleExportMenu() {
+  if (exportMenuOpen.value) {
+    exportMenuOpen.value = false;
+    return;
+  }
+  updateExportPopoverPos();
+  exportMenuOpen.value = true;
+}
+
+function onDocumentPointerDown(e: PointerEvent) {
+  if (!exportMenuOpen.value) return;
+  const target = e.target as Node | null;
+  if (!target) return;
+  if (exportPopoverRef.value?.contains(target) || exportSettingsBtnRef.value?.contains(target)) {
+    return;
+  }
+  exportMenuOpen.value = false;
+}
+
+function onWindowResize() {
+  if (exportMenuOpen.value) {
+    updateExportPopoverPos();
+  }
+}
 
 const sourcePath = ref('');
 const exportDir = ref('');
@@ -2360,6 +2443,12 @@ function textIsInPlay(): boolean {
 
 function handleKeyDown(e: KeyboardEvent) {
   if (e.key === 'Alt') altHeld.value = true;
+  if (e.key === 'Escape' && exportMenuOpen.value) {
+    e.preventDefault();
+    exportMenuOpen.value = false;
+    void nextTick(() => exportSettingsBtnRef.value?.focus());
+    return;
+  }
   if (e.code === 'Space' && !textIsInPlay() && !e.repeat) {
     spaceHeld.value = true;
     if (e.target === document.body || (e.target as HTMLElement)?.closest('.canvas-viewport')) {
@@ -3277,12 +3366,12 @@ watch(selectedMaskId, async (id, previous) => {
     painting.value = false;
     return;
   }
-  // The mask's controls appear at the top of the panel; when it was chosen from further down
-  // (the list, a pin on the photograph, + Radial), bring them into view just below the pinned
-  // histogram, or the person would not see them arrive.
+  moduleEditTab.value = 'masks';
+  // The mask's controls appear at the top of the Masks panel; when it was chosen from further
+  // down (the list, a pin on the photograph, + Radial), bring them into view.
   if (id === previous) return;
   await nextTick();
-  const panel = document.querySelector<HTMLElement>('.adjustment-panel');
+  const panel = masksTabPanelRef.value;
   const block = document.querySelector<HTMLElement>('[data-testid="mask-editing"]');
   if (!panel || !block) return;
   const gap = 8;
@@ -4345,6 +4434,8 @@ onMounted(() => {
   window.addEventListener('keyup', handleKeyUp);
   window.addEventListener('pointermove', onWindowPointerMove);
   window.addEventListener('pointerup', onWindowPointerUp);
+  window.addEventListener('resize', onWindowResize);
+  document.addEventListener('pointerdown', onDocumentPointerDown);
 
   if (viewportContainerRef.value) {
     resizeObserver = new ResizeObserver((entries) => {
@@ -4366,6 +4457,8 @@ onUnmounted(() => {
   window.removeEventListener('keyup', handleKeyUp);
   window.removeEventListener('pointermove', onWindowPointerMove);
   window.removeEventListener('pointerup', onWindowPointerUp);
+  window.removeEventListener('resize', onWindowResize);
+  document.removeEventListener('pointerdown', onDocumentPointerDown);
 
   if (resizeObserver) {
     resizeObserver.disconnect();
@@ -4935,17 +5028,7 @@ provide(EDIT_CONTEXT, {
 
       <!-- Side panel: Parametric adjustments & LUT grading -->
       <aside class="adjustment-panel">
-        <div class="adjustment-panel__header">
-          <h2 class="adjustment-panel__title">Adjustments</h2>
-          <button
-            type="button"
-            class="ghost adjustment-panel__reset-btn"
-            data-testid="reset-all-btn"
-            @click="resetAll"
-          >
-            Reset all
-          </button>
-        </div>
+        <h2 class="sr-only">Adjustments</h2>
 
         <PresetBar
           :presets="presetNames"
@@ -4953,17 +5036,77 @@ provide(EDIT_CONTEXT, {
           :selected="selectedPreset"
           :can-paste="copiedSettings !== null"
           :disabled="!sessionId"
+          :show-reset-all="true"
           :save="savePreset"
           :rename="renamePreset"
           :remove="deletePreset"
           @apply="applyPreset"
           @copy="copySettings"
           @paste="pasteSettings"
+          @reset-all="resetAll"
         />
 
-        <!-- ED-20: a selected mask takes the panel, as in every darkroom application, so its
-             sliders cannot be mistaken for the whole photograph's. -->
-        <section v-if="selectedMask" class="mask-editing" data-testid="mask-editing">
+        <SegmentedControl
+          v-model="moduleEditTab"
+          :options="editTabOptions"
+          role="tabs"
+          size="sm"
+          label="Tools"
+          id-prefix="edit-tab"
+          class="adjustment-panel__tabs"
+        />
+
+        <div
+          v-show="moduleEditTab === 'light'"
+          id="edit-tab-light-panel"
+          role="tabpanel"
+          aria-labelledby="edit-tab-light"
+          class="adjustment-panel__tabpanel"
+        >
+          <BasicSection />
+          <PresenceSection />
+          <ToneCurveSection />
+        </div>
+
+        <div
+          v-show="moduleEditTab === 'colour'"
+          id="edit-tab-colour-panel"
+          role="tabpanel"
+          aria-labelledby="edit-tab-colour"
+          class="adjustment-panel__tabpanel"
+        >
+          <HslSection />
+          <ColourGradingSection />
+          <LookSection />
+        </div>
+
+        <div
+          v-show="moduleEditTab === 'detail'"
+          id="edit-tab-detail-panel"
+          role="tabpanel"
+          aria-labelledby="edit-tab-detail"
+          class="adjustment-panel__tabpanel"
+        >
+          <DetailSection />
+          <GeometrySection />
+          <EffectsSection />
+        </div>
+
+        <div
+          v-show="moduleEditTab === 'masks'"
+          id="edit-tab-masks-panel"
+          ref="masksTabPanelRef"
+          role="tabpanel"
+          aria-labelledby="edit-tab-masks"
+          class="adjustment-panel__tabpanel"
+        >
+          <p v-if="selectedMask" class="mask-note" data-testid="global-put-away">
+            The whole photograph's adjustments are put away while a mask is edited.
+          </p>
+
+          <!-- ED-20: a selected mask takes the panel, as in every darkroom application, so its
+               sliders cannot be mistaken for the whole photograph's. -->
+          <section v-if="selectedMask" class="mask-editing" data-testid="mask-editing">
           <header class="mask-editing__head">
             <span class="mask-editing__title">
               Editing mask <strong data-testid="mask-editing-name">{{ selectedMask.name }}</strong>
@@ -5403,227 +5546,22 @@ provide(EDIT_CONTEXT, {
         </div>
         </section>
 
-        <div class="adjustment-panel__sections">
-          <!-- 1. Basic -->
-          <BasicSection />
-
-          <!-- Presence (RP-8) -->
-          <PresenceSection />
-
-          <!-- 1b. Masks (ED-20) -->
-          <MasksSection />
-
-          <p v-if="selectedMask" class="mask-note" data-testid="global-put-away">
-            The whole photograph's adjustments are put away while a mask is edited.
-          </p>
-
-          <!-- 2. Tone Curve -->
-          <ToneCurveSection />
-
-          <!-- 3. Colour / HSL -->
-          <HslSection />
-
-          <!-- 4. Colour Grading -->
-          <ColourGradingSection />
-
-          <!-- 5. Look -->
-          <LookSection />
-
-          <!-- Detail (RP-7) -->
-          <DetailSection />
-
-          <!-- 6. Geometry -->
-          <GeometrySection />
-
-          <!-- 7. Effects -->
-          <EffectsSection />
-
-          <!-- 8. History (RP-5) -->
-          <HistorySection />
-
-          <!-- 9. Snapshots (RP-5) -->
-          <SnapshotsSection />
-
-          <!-- 10. Versions (RP-6) -->
-          <VersionsSection />
-
-          <!-- Export Settings Collapsible Section (UI-2) -->
-          <CollapsibleSection
-            title="Export"
-            test-id="section-export"
-            :default-open="true"
-            :show-reset="false"
-          >
-            <div class="adjustment-panel__export-settings">
-              <PathField
-                v-model="exportDir"
-                label="Destination folder"
-                :roots="roots"
-                :roots-error="rootsError"
-                :list="listRoots"
-                placeholder="/path/to/output_folder"
-                :overlay="true"
-              />
-
-              <!-- Format selection -->
-              <div class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">Format</label>
-                <select
-                  v-model="exportState.formatKind"
-                  class="adjustment-panel__export-select"
-                  data-testid="export-format-select"
-                >
-                  <option value="AsSource">As source</option>
-                  <option value="Jpeg">JPEG</option>
-                  <option value="Tiff">TIFF</option>
-                  <option value="Png">PNG</option>
-                  <option value="Webp">WebP</option>
-                  <option value="Avif">AVIF</option>
-                </select>
-              </div>
-
-              <!-- Quality for JPEG -->
-              <div v-if="exportState.formatKind === 'Jpeg'" class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">Quality (1–100)</label>
-                <input
-                  v-model.number="exportState.jpegQuality"
-                  type="number"
-                  min="1"
-                  max="100"
-                  class="adjustment-panel__export-input"
-                  data-testid="export-quality-input"
-                />
-              </div>
-
-              <!-- Quality for AVIF -->
-              <div v-if="exportState.formatKind === 'Avif'" class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">Quality (1–100)</label>
-                <input
-                  v-model.number="exportState.avifQuality"
-                  type="number"
-                  min="1"
-                  max="100"
-                  class="adjustment-panel__export-input"
-                  data-testid="export-quality-input"
-                />
-              </div>
-
-              <!-- Bits for TIFF -->
-              <div v-if="exportState.formatKind === 'Tiff'" class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">Bit depth</label>
-                <select
-                  v-model.number="exportState.tiffBits"
-                  class="adjustment-panel__export-select"
-                  data-testid="export-bits-select"
-                >
-                  <option :value="8">8-bit</option>
-                  <option :value="16">16-bit</option>
-                </select>
-              </div>
-
-              <!-- Bits for PNG -->
-              <div v-if="exportState.formatKind === 'Png'" class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">Bit depth</label>
-                <select
-                  v-model.number="exportState.pngBits"
-                  class="adjustment-panel__export-select"
-                  data-testid="export-bits-select"
-                >
-                  <option :value="8">8-bit</option>
-                  <option :value="16">16-bit</option>
-                </select>
-              </div>
-
-              <!-- WebP notice -->
-              <div v-if="exportState.formatKind === 'Webp'" class="adjustment-panel__export-notice" data-testid="export-webp-notice">
-                WebP is lossless.
-              </div>
-
-              <!-- Size options -->
-              <div class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">Size</label>
-                <select
-                  v-model="exportState.resizeKind"
-                  class="adjustment-panel__export-select"
-                  data-testid="export-size-select"
-                >
-                  <option value="Full">Full</option>
-                  <option value="LongEdge">Long edge</option>
-                  <option value="Megapixels">Megapixels</option>
-                </select>
-              </div>
-
-              <!-- Numeric input for LongEdge or Megapixels -->
-              <div v-if="exportState.resizeKind !== 'Full'" class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">
-                  {{ exportState.resizeKind === 'LongEdge' ? 'Long edge (px)' : 'Megapixels (MP)' }}
-                </label>
-                <input
-                  v-model="exportState.resizeValue"
-                  type="number"
-                  min="1"
-                  class="adjustment-panel__export-input"
-                  data-testid="export-size-input"
-                />
-              </div>
-
-              <!-- Output sharpening -->
-              <div class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">Output sharpening</label>
-                <select
-                  v-model="exportState.outputSharpening"
-                  class="adjustment-panel__export-select"
-                  data-testid="export-sharpening-select"
-                >
-                  <option value="Off">Off</option>
-                  <option value="Screen">Screen</option>
-                  <option value="Print">Print</option>
-                </select>
-              </div>
-
-              <!-- Name template -->
-              <div class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">File name template</label>
-                <input
-                  v-model="exportState.nameTemplate"
-                  type="text"
-                  placeholder="{name}{edit}"
-                  class="adjustment-panel__export-input"
-                  data-testid="export-template-input"
-                />
-                <span class="adjustment-panel__export-tokens" data-testid="export-template-tokens">
-                  Tokens: {name}, {version}, {date}, {edit}
-                </span>
-              </div>
-
-              <!-- Live example -->
-              <div class="adjustment-panel__export-example" data-testid="export-name-example">
-                Example: {{ liveExampleName }}
-              </div>
-
-              <!-- Metadata policy -->
-              <div class="adjustment-panel__export-row">
-                <label class="adjustment-panel__export-label">Metadata</label>
-                <select
-                  v-model="exportState.metadataPolicy"
-                  class="adjustment-panel__export-select"
-                  data-testid="export-metadata-select"
-                >
-                  <option value="All">All</option>
-                  <option value="NoLocation">No location</option>
-                  <option value="None">None</option>
-                </select>
-              </div>
-
-              <!-- Size validation error message -->
-              <div v-if="!isResizeValid" class="adjustment-panel__export-size-error" data-testid="export-size-error">
-                {{ resizeInvalidReason }}
-              </div>
-            </div>
-          </CollapsibleSection>
+        <MasksSection />
         </div>
 
-        <!-- Fixed footer (UI-2) -->
+        <div
+          v-show="moduleEditTab === 'history'"
+          id="edit-tab-history-panel"
+          role="tabpanel"
+          aria-labelledby="edit-tab-history"
+          class="adjustment-panel__tabpanel"
+        >
+          <HistorySection />
+          <SnapshotsSection />
+          <VersionsSection />
+        </div>
+
+        <!-- Fixed footer (UI-2, UI-17) -->
         <footer class="adjustment-panel__footer">
           <!-- Save Status Line -->
           <div class="adjustment-panel__status" data-testid="save-status">
@@ -5633,15 +5571,30 @@ provide(EDIT_CONTEXT, {
           </div>
 
           <div class="adjustment-panel__export-actions">
-            <button
-              type="button"
-              class="primary adjustment-panel__export-btn"
-              data-testid="export-btn"
-              :disabled="!sessionId || !exportDir || isExportingAll || !isResizeValid"
-              @click="handleExport"
-            >
-              Export render
-            </button>
+            <div class="adjustment-panel__export-primary-row">
+              <button
+                type="button"
+                class="primary adjustment-panel__export-btn"
+                data-testid="export-btn"
+                :disabled="!sessionId || !exportDir || isExportingAll || !isResizeValid"
+                @click="handleExport"
+              >
+                Export render
+              </button>
+              <button
+                ref="exportSettingsBtnRef"
+                type="button"
+                class="ghost adjustment-panel__export-toggle"
+                data-testid="export-settings-toggle"
+                aria-haspopup="dialog"
+                :aria-expanded="exportMenuOpen"
+                aria-controls="export-settings-popover"
+                title="Export settings"
+                @click="toggleExportMenu"
+              >
+                ▾
+              </button>
+            </div>
             <button
               v-if="hasOtherVersions"
               type="button"
@@ -5652,6 +5605,11 @@ provide(EDIT_CONTEXT, {
             >
               {{ isExportingAll ? exportAllProgressText : 'Export all versions' }}
             </button>
+          </div>
+
+          <!-- Size validation error message shown under Export even with menu closed -->
+          <div v-if="!isResizeValid" class="adjustment-panel__export-size-error" data-testid="export-size-error">
+            {{ resizeInvalidReason }}
           </div>
 
           <div v-if="exportAllSummary" class="adjustment-panel__export-all-summary" data-testid="export-all-summary">
@@ -5666,6 +5624,185 @@ provide(EDIT_CONTEXT, {
             {{ exportError }}
           </div>
         </footer>
+
+        <!-- Export Settings Popover (UI-17) -->
+        <div
+          v-if="exportMenuOpen"
+          id="export-settings-popover"
+          ref="exportPopoverRef"
+          class="panel--floating adjustment-panel__export-popover"
+          role="dialog"
+          aria-label="Export settings"
+          data-testid="export-settings-popover"
+          :style="{ bottom: `${exportPopoverPos.bottom}px`, right: `${exportPopoverPos.right}px` }"
+        >
+          <div class="adjustment-panel__export-settings">
+            <PathField
+              v-model="exportDir"
+              label="Destination folder"
+              :roots="roots"
+              :roots-error="rootsError"
+              :list="listRoots"
+              placeholder="/path/to/output_folder"
+              :overlay="true"
+            />
+
+            <!-- Format selection -->
+            <div class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">Format</label>
+              <select
+                v-model="exportState.formatKind"
+                class="adjustment-panel__export-select"
+                data-testid="export-format-select"
+              >
+                <option value="AsSource">As source</option>
+                <option value="Jpeg">JPEG</option>
+                <option value="Tiff">TIFF</option>
+                <option value="Png">PNG</option>
+                <option value="Webp">WebP</option>
+                <option value="Avif">AVIF</option>
+              </select>
+            </div>
+
+            <!-- Quality for JPEG -->
+            <div v-if="exportState.formatKind === 'Jpeg'" class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">Quality (1–100)</label>
+              <input
+                v-model.number="exportState.jpegQuality"
+                type="number"
+                min="1"
+                max="100"
+                class="adjustment-panel__export-input"
+                data-testid="export-quality-input"
+              />
+            </div>
+
+            <!-- Quality for AVIF -->
+            <div v-if="exportState.formatKind === 'Avif'" class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">Quality (1–100)</label>
+              <input
+                v-model.number="exportState.avifQuality"
+                type="number"
+                min="1"
+                max="100"
+                class="adjustment-panel__export-input"
+                data-testid="export-quality-input"
+              />
+            </div>
+
+            <!-- Bits for TIFF -->
+            <div v-if="exportState.formatKind === 'Tiff'" class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">Bit depth</label>
+              <select
+                v-model.number="exportState.tiffBits"
+                class="adjustment-panel__export-select"
+                data-testid="export-bits-select"
+              >
+                <option :value="8">8-bit</option>
+                <option :value="16">16-bit</option>
+              </select>
+            </div>
+
+            <!-- Bits for PNG -->
+            <div v-if="exportState.formatKind === 'Png'" class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">Bit depth</label>
+              <select
+                v-model.number="exportState.pngBits"
+                class="adjustment-panel__export-select"
+                data-testid="export-bits-select"
+              >
+                <option :value="8">8-bit</option>
+                <option :value="16">16-bit</option>
+              </select>
+            </div>
+
+            <!-- WebP notice -->
+            <div v-if="exportState.formatKind === 'Webp'" class="adjustment-panel__export-notice" data-testid="export-webp-notice">
+              WebP is lossless.
+            </div>
+
+            <!-- Size options -->
+            <div class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">Size</label>
+              <select
+                v-model="exportState.resizeKind"
+                class="adjustment-panel__export-select"
+                data-testid="export-size-select"
+              >
+                <option value="Full">Full</option>
+                <option value="LongEdge">Long edge</option>
+                <option value="Megapixels">Megapixels</option>
+              </select>
+            </div>
+
+            <!-- Numeric input for LongEdge or Megapixels -->
+            <div v-if="exportState.resizeKind !== 'Full'" class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">
+                {{ exportState.resizeKind === 'LongEdge' ? 'Long edge (px)' : 'Megapixels (MP)' }}
+              </label>
+              <input
+                v-model="exportState.resizeValue"
+                type="number"
+                min="1"
+                class="adjustment-panel__export-input"
+                data-testid="export-size-input"
+              />
+            </div>
+
+            <!-- Output sharpening -->
+            <div class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">Output sharpening</label>
+              <select
+                v-model="exportState.outputSharpening"
+                class="adjustment-panel__export-select"
+                data-testid="export-sharpening-select"
+              >
+                <option value="Off">Off</option>
+                <option value="Screen">Screen</option>
+                <option value="Print">Print</option>
+              </select>
+            </div>
+
+            <!-- Name template -->
+            <div class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">File name template</label>
+              <input
+                v-model="exportState.nameTemplate"
+                type="text"
+                placeholder="{name}{edit}"
+                class="adjustment-panel__export-input"
+                data-testid="export-template-input"
+              />
+              <span class="adjustment-panel__export-tokens" data-testid="export-template-tokens">
+                Tokens: {name}, {version}, {date}, {edit}
+              </span>
+            </div>
+
+            <!-- Live example -->
+            <div class="adjustment-panel__export-example" data-testid="export-name-example">
+              Example: {{ liveExampleName }}
+            </div>
+
+            <!-- Metadata policy -->
+            <div class="adjustment-panel__export-row">
+              <label class="adjustment-panel__export-label">Metadata</label>
+              <select
+                v-model="exportState.metadataPolicy"
+                class="adjustment-panel__export-select"
+                data-testid="export-metadata-select"
+              >
+                <option value="All">All</option>
+                <option value="NoLocation">No location</option>
+                <option value="None">None</option>
+              </select>
+            </div>
+
+            <!-- Size validation error inside popover (footer carries data-testid="export-size-error") -->
+            <div v-if="!isResizeValid" class="adjustment-panel__export-size-error">
+              {{ resizeInvalidReason }}
+            </div>
+          </div>
+        </div>
       </aside>
     </div>
     <div v-if="notice" class="edit-notice" role="status" data-testid="edit-notice">
@@ -6127,33 +6264,61 @@ provide(EDIT_CONTEXT, {
 
 /* --- Adjustment Sidebar Panel ------------------------------------------- */
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .adjustment-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-2);
   padding: var(--space-3);
   background: var(--bg-elevated);
   border: var(--border-hair);
   border-radius: var(--radius-md);
-  overflow-y: auto;
+  overflow: hidden;
   min-height: 0;
   height: 100%;
 }
 
-.adjustment-panel__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.adjustment-panel__tabs {
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.adjustment-panel__tabs :deep(.segmented__option) {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--space-1);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.adjustment-panel__tabpanel {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: var(--space-2);
 }
 
 .adjustment-panel__footer {
-  position: sticky;
-  bottom: calc(-1 * var(--space-3));
+  flex-shrink: 0;
   margin-top: auto;
   margin-left: calc(-1 * var(--space-3));
   margin-right: calc(-1 * var(--space-3));
   margin-bottom: calc(-1 * var(--space-3));
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
   background: var(--bg-elevated);
   border-top: var(--border-hair);
   z-index: var(--z-content);
@@ -6162,21 +6327,19 @@ provide(EDIT_CONTEXT, {
   gap: var(--space-2);
 }
 
+.adjustment-panel__export-popover {
+  position: fixed;
+  z-index: var(--z-modal);
+  width: min(340px, calc(100vw - var(--space-4)));
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  padding: var(--space-3);
+  box-sizing: border-box;
+}
+
 .adjustment-panel__export-settings {
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-}
-
-.adjustment-panel__title {
-  font-size: 20px;
-  font-family: var(--font-display);
-}
-
-.adjustment-panel__reset-btn {
-  min-height: 40px;
-  padding: var(--space-1) var(--space-2);
-  font-size: 12px;
+  gap: var(--space-2);
 }
 
 .adjustment-panel__group {
@@ -6271,9 +6434,29 @@ provide(EDIT_CONTEXT, {
   color: var(--danger);
 }
 
+.adjustment-panel__export-primary-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .adjustment-panel__export-btn {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 44px;
+}
+
+.adjustment-panel__export-toggle {
+  flex: 0 0 40px;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
 }
 
 .adjustment-panel__export-success {

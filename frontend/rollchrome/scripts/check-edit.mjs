@@ -24,6 +24,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { createServer } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { chromium } from 'playwright';
+import { minSizeFor, controlBoxFor } from './lib/control-size.mjs';
 
 function preinstalledChromium() {
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ?? '/opt/pw-browsers';
@@ -291,21 +292,27 @@ try {
   }
   console.log(`  Stacking check passed: 0 offending ancestors, canvas z-index = ${stackingResult.canvasZ}`);
 
-  // 6. Interactive controls size check (>= 40px)
-  console.log('Asserting interactive controls meet touch target budget (>= 40px)...');
-  const controlSizeResults = await page.evaluate(() => {
-    const small = [];
-    const elements = document.querySelectorAll('button, input, select, textarea, a');
-    for (const el of elements) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) continue;
-      const height = rect.height;
-      if (height < 39.5) {
-        small.push(`${el.tagName.toLowerCase()}.${el.className || '(no class)'} [${el.type || ''}]: ${height.toFixed(1)}px`);
+  // 6. Interactive controls size check (>= 32px in panels, >= 40px outside)
+  console.log('Asserting interactive controls meet touch target budget (32px in panels, 40px outside)...');
+  const controlSizeResults = await page.evaluate(
+    ({ minFn, boxFn }) => {
+      const minSizeFor = new Function(`return (${minFn})`)();
+      const controlBoxFor = new Function(`return (${boxFn})`)();
+      const small = [];
+      const elements = document.querySelectorAll('button, input, select, textarea, a');
+      for (const el of elements) {
+        const rawRect = el.getBoundingClientRect();
+        if (rawRect.width === 0 && rawRect.height === 0) continue;
+        const rect = controlBoxFor(el);
+        const minSize = minSizeFor(el);
+        if (rect.height < minSize) {
+          small.push(`${el.tagName.toLowerCase()}.${el.className || '(no class)'} [${el.type || ''}]: ${rect.height.toFixed(1)}px < ${minSize}px`);
+        }
       }
-    }
-    return small;
-  });
+      return small;
+    },
+    { minFn: minSizeFor.toString(), boxFn: controlBoxFor.toString() },
+  );
 
   if (controlSizeResults.length > 0) {
     for (const sm of controlSizeResults) {
@@ -394,7 +401,12 @@ try {
     failures.push(`Double-clicking the exposure bar should reset it to 0 and settle; got value ${exposureAfterBar}, last render ${JSON.stringify(lastBarRender)}`);
   }
   // A slider whose neutral value is not 0 returns to its own default.
+  await page.getByRole('tab', { name: 'Colour' }).click();
+  if (!(await page.locator('input[data-testid="glow-threshold-slider"]').isVisible())) {
+    await page.locator('button[data-testid="section-look-toggle"]').click();
+  }
   const thresholdAfterBar = await dblclickBar('glow-threshold');
+  await page.getByRole('tab', { name: 'Light' }).click();
   if (thresholdAfterBar !== 70) {
     failures.push(`Double-clicking the glow threshold bar should reset it to its default 70; got ${thresholdAfterBar}`);
   } else if (exposureAfterBar === 0) {
@@ -615,6 +627,7 @@ try {
   await page.waitForTimeout(100);
 
   // Expand Colour / HSL section
+  await page.getByRole('tab', { name: 'Colour' }).click();
   const hslToggle = page.locator('button[data-testid="section-hsl-toggle"]');
   await hslToggle.click();
   await page.waitForTimeout(50);
@@ -896,6 +909,7 @@ try {
   await page.waitForTimeout(100);
 
   // Expand Geometry section
+  await page.getByRole('tab', { name: 'Detail' }).click();
   const geomToggle = page.locator('button[data-testid="section-geometry-toggle"]');
   await geomToggle.click();
   await page.waitForTimeout(50);
@@ -978,6 +992,7 @@ try {
   await page.waitForTimeout(100);
 
   // Ensure geometry section is open
+  await page.getByRole('tab', { name: 'Detail' }).click();
   const isGeomOpen = await page.evaluate(() => Boolean(document.querySelector('[data-testid="geometry-panel"]')));
   if (!isGeomOpen) {
     await page.locator('button[data-testid="section-geometry-toggle"]').click();
@@ -1102,6 +1117,7 @@ try {
   await page.waitForTimeout(100);
 
   // Expand Effects section
+  await page.getByRole('tab', { name: 'Detail' }).click();
   const effectsToggle = page.locator('button[data-testid="section-effects-toggle"]');
   await effectsToggle.click();
   await page.waitForTimeout(50);
@@ -1234,6 +1250,7 @@ try {
 
   // Double-click reset test:
   // Double-click Glow Amount label -> resets to 0
+  await page.getByRole('tab', { name: 'Colour' }).click();
   const glowAmountLabel = page.locator('[data-testid="glow-amount-label"]');
   await glowAmountLabel.dblclick();
   await page.waitForTimeout(50);
@@ -1280,6 +1297,7 @@ try {
   }
 
   // Section reset for Look
+  await page.getByRole('tab', { name: 'Colour' }).click();
   const lookResetBtn = page.locator('button[data-testid="section-look-reset"]');
   await lookResetBtn.click();
   await page.waitForTimeout(100);
@@ -1491,7 +1509,10 @@ try {
 
   // The histogram sits in the top-right of the canvas viewport, unaffected when the panel scrolls.
   const stuck = await page.evaluate(async () => {
-    const panel = document.querySelector('.adjustment-panel');
+    const panel =
+      Array.from(document.querySelectorAll('.adjustment-panel__tabpanel')).find(
+        (el) => getComputedStyle(el).display !== 'none',
+      ) ?? document.querySelector('.adjustment-panel');
     const hist = document.querySelector('.canvas-viewport__histogram');
     const container = document.querySelector('.canvas-viewport__container');
     const before = hist.getBoundingClientRect();
@@ -1527,6 +1548,7 @@ try {
     await page.waitForTimeout(150);
   };
   const setNumber = async (testId, value) => {
+    await page.getByRole('tab', { name: testId.startsWith('geometry-') ? 'Detail' : 'Light', exact: true }).click();
     const input = page.locator(`input[data-testid="${testId}"]`);
     if (!(await input.isVisible())) {
       await page.locator('button[data-testid="section-geometry-toggle"]').click();
@@ -1714,6 +1736,7 @@ try {
   // 9l. Masks: gradients shaped on the photograph (ED-20)
   console.log('Asserting masks: add, shape on the canvas, adjust, overlay, follow the frame, undo (ED-20)...');
   await openPhoto('/Volumes/Photos/mask_a.jpg');
+  await page.getByRole('tab', { name: 'Masks' }).click();
   if (!(await page.locator('[data-testid="add-linear-mask"]').isVisible())) {
     await page.locator('button[data-testid="section-masks-toggle"]').click();
   }
@@ -1859,6 +1882,7 @@ try {
   }
 
   // Reset all clears the masks too, and can be undone.
+  await page.locator('button[data-testid="preset-menu-btn"]').click();
   await page.locator('button[data-testid="reset-all-btn"]').click();
   await page.waitForTimeout(100);
   const afterReset = (await lastMasks()).length;
@@ -1880,6 +1904,7 @@ try {
   // 9m. Brush: painting masks (ED-21)
   console.log('Asserting the brush: paint, size keys, erase, refine a radial, undo a stroke (ED-21)...');
   await openPhoto('/Volumes/Photos/brush_a.jpg');
+  await page.getByRole('tab', { name: 'Masks' }).click();
   if (!(await page.locator('[data-testid="add-brush-mask"]').isVisible())) {
     await page.locator('button[data-testid="section-masks-toggle"]').click();
   }
@@ -2008,6 +2033,7 @@ try {
   // 9n. Automatic masks: download once with consent, find, stop, refine (ED-23)
   console.log('Asserting automatic masks: ask before downloading, find a sky and a subject, stop (ED-23)...');
   await openPhoto('/Volumes/Photos/auto_a.jpg');
+  await page.getByRole('tab', { name: 'Masks' }).click();
   if (!(await page.locator('[data-testid="add-sky-mask"]').isVisible())) {
     await page.locator('button[data-testid="section-masks-toggle"]').click();
   }
@@ -2133,6 +2159,7 @@ try {
   // photograph's (owner's report after testing masks, 2026-10-04).
   console.log('Asserting a selected mask takes the panel, and Done or Esc give it back...');
   await openPhoto('/Volumes/Photos/focus_a.jpg');
+  await page.getByRole('tab', { name: 'Masks' }).click();
   if (!(await page.locator('[data-testid="add-radial-mask"]').isVisible())) {
     await page.locator('button[data-testid="section-masks-toggle"]').click();
   }

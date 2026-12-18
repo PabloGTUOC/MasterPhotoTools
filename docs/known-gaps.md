@@ -80,6 +80,20 @@ It works. It will grate on the fortieth card. The fix is a `GET /api/ingest/sess
 recent sessions with their state — a small endpoint, but one the specification does not have, so
 adding it is a decision rather than an omission (G11). See **MV-13.4**.
 
+### A phone's day can be several tracks of the same name
+
+When OwnTracks delivers a day's last position after that day was rolled up (it stops reporting when
+the phone stops moving, and often sends the last fix the next day), the late fix becomes a second
+track with the same name, `OwnTracks <date>`. On 2026-12-18 the NAS had 25 such days, one split
+three ways: 120 reported tracks where 94 would do. **No position is lost and geotagging is
+unaffected**; only the Timeline's track list carries the extra entries.
+
+The fix was briefed as [OT-9](briefs/OT-9.md) and implemented on branch `ot-9` (`c09f5a3`, kept
+locally, unreviewed). The owner withdrew it on 2026-12-18 as more complexity than the clutter
+warrants. Anyone picking it up must read that brief's Goal first: a naive merge deletes those days'
+positions from the Mac's timeline at the next sync, because sync pulls before it deletes and a
+point belongs to the track that first contributed it.
+
 ### Nothing cleans the staging directory
 
 **Closed 2026-11-14 by RS-1:** the handoff and its staging directory were removed, and

@@ -1,6 +1,8 @@
 # `OT-9` · A late position joins its day's track
 
-> **Status:** briefed
+> **Status:** **withdrawn** by the owner, 2026-12-18, before review: the split days are clutter, not
+> lost data, and not worth the added complexity now. agy's implementation is on branch `ot-9`
+> (`c09f5a3`), unreviewed; the gap is recorded in [`known-gaps.md`](../known-gaps.md).
 > **Plan:** [`docs/owntracks-plan.md`](../owntracks-plan.md), step `OT-9` (new; amends OT-3) · **Branch:** `ot-9`, cut from `main` after this brief
 
 One file per piece of work, three sections, filled in turn: the architect briefs, the implementer

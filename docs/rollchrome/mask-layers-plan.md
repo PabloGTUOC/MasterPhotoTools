@@ -1,6 +1,6 @@
 # Mask layers — a mask takes every tool, not a sub-menu of its own
 
-> **Status: decided 2026-12-19 (owner: D1–D4 below). ML-1 is next.**
+> **Status: decided 2026-12-19 (owner: D1–D5 below). [ML-1](../briefs/ML-1.md) briefed.**
 > Asked for by the owner after using Edit's masks: *"create a mask and then apply everything —
 > light, LUTs, hues, colour grading, all options — to the mask, not that sub-menu of options
 > within the mask area."* Supersedes decision 3 of the edit plan's Round 3
@@ -60,11 +60,12 @@ invert, opacity, overlay, rename, delete. The "Editing mask" slider block goes a
 3. **What becomes local:** brightness, hue, tone curve, HSL, point colour, black & white, colour
    grading, LUT and its intensity, and looks (glow, halation). Presence (clarity, texture, dehaze)
    already is.
-4. **What stays global, always,** and shows disabled with "Global only" when a mask is selected:
-   crop/rotate/straighten (a mask lives in the frame they define), vignette (it *is* a
-   frame-shaped mask), grain (a seam where grain changes strength reads as damage), noise reduction
-   and capture sharpening settings (the mask keeps its sharpness slider), Auto Tone, presets and
-   copy/paste, history, snapshots, versions.
+4. **Everything goes into the mask but the crop** (D5). Vignette, grain, noise reduction and
+   the sharpening settings are local as well. What stays global, shown disabled with "Global
+   only" when a mask is selected: crop/rotate/straighten/flip (a mask is positioned in the frame
+   they define), and the things that are not tools on pixels — Auto Tone, presets, copy/paste,
+   history, snapshots, versions. Noise reduction and sharpening reuse RP-11b's frame per mask:
+   amounts add to the global ones, radius and masking replace them inside the mask.
 5. **Looks are local too** (D3). Glow and halation read their neighbourhood, so a mask with a look
    renders its own look frame from the image below it and blends it by coverage — the same shape
    RP-11b uses for local detail. The cost is a frame per such mask, accepted under D2.
@@ -93,22 +94,26 @@ a later regression can be seen. Up to **eight masks** (D4).
 Each step is one brief in `docs/briefs/`, implemented by agy on its own branch.
 
 ### `ML-1` · The mask layer in the model (core)
-- `Mask` gains, all optional / defaulting to absent: `curves`, `hsl`, `hue`, `black_and_white`,
-  `point_colours`, `grading`, `lut: Option<LutRef>`, `lut_intensity`, `looks`. `LocalAdjustments` gains
-  `brightness`. `Mask::is_identity` covers them.
+- `Mask` gains `layer: MaskLayer` — `curves`, `hsl`, `hue`, `black_and_white`, `point_colours`,
+  `grading`, `lut`, `lut_intensity`, `looks`, `vignette`, `grain` — stored, rendered from ML-2.
+  `LocalAdjustments` gains `brightness` and `LocalDetail` gains noise reduction and the sharpening
+  settings; those three render in this step through the paths that exist. `Mask::is_identity`
+  covers them. The front end carries a layer through a save untouched.
 - Recipe version 4; `AdjustmentRecipe::default()` writes 4.
-- `validate_lut` validates every mask's LUT as it does the global one, and an error names the mask.
-- Tests (names as sentences): `a_v3_sidecar_loads_unchanged_and_renders_bit_identically`;
-  `a_v4_sidecar_is_refused_by_a_v3_reader`; `a_mask_with_only_a_curve_is_not_identity`;
-  `masks_with_luts_are_never_saved_into_a_preset_or_applied_by_batch`;
-  `a_mask_lut_that_is_missing_is_reported_with_the_mask_name`.
+- Thirteen tests; the brief names them.
 
 ### `ML-2` · Rendering layers (core)
 - Weight planes written by the linear pass (decision 5).
 - Linear pass: after the global HSL / point colour / B&W, each mask with any of them applies its
   own compiled table to the result and blends by weight, in list order.
+- After the global vignette and looks, each mask's vignette and look (a look frame from the image
+  below it) blend by weight.
 - Display pass (`to_rgb8/16_with_lut_curves_grading_and_grain`): after global curves → grading →
-  LUT, each mask applies its own curves → grading → LUT and blends; grain stays last and global.
+  LUT, each mask applies its own curves → grading → LUT and blends; then global grain, then each
+  mask's grain blended by weight.
+- `validate_lut` validates every mask's LUT as it does the global one; the preview and export load
+  each mask's LUT, and a missing one is an error that names the mask
+  (`a_mask_lut_that_is_missing_is_reported_with_the_mask_name`).
 - `PreviewSession` caches each mask's compiled tables and loaded LUT, keyed by the mask's
   parameters, so dragging a global slider recompiles nothing of the masks'.
 - Tests: `a_pixel_no_mask_covers_takes_exactly_the_global_arithmetic`;
@@ -155,3 +160,5 @@ grading over a different global LUT, exported, compared against the preview.
   for no masks and slider-only masks stay.
 - **D3 — looks go into the mask too.** Glow and halation are local (decision 5).
 - **D4 — eight masks.** `MASK_LIMIT` 4 → 8.
+- **D5 — everything into the mask but the crop** (decision 4): vignette, grain, noise reduction
+  and sharpening included.

@@ -930,7 +930,7 @@ and deleted. An automatic mask can be refined with the brush (add or erase).
    rasterised there and passed through the **same** geometry transform as the pixels (ED-13),
    so cropping, straightening or rotating never slides a mask off what it was drawn on.
    The transformed mask is cached beside the transformed proxy, keyed by mask and geometry.
-3. **Local adjustments blend parameters, not images.** Each pixel's effective parameters are
+3. **Superseded 2026-12-20 by [`mask-layers-plan.md`](mask-layers-plan.md)** (the owner: a mask takes every tool): the sliders still blend as described here, and curves, HSL, grading, LUTs, looks, vignette and grain now apply inside a mask as a layer over the global result (ML-2). As first decided: **Local adjustments blend parameters, not images.** Each pixel's effective parameters are
    the global value plus Σ (mask weight × local value), evaluated in the existing single pass.
    Rendering the photograph once per mask and blending would multiply the settle cost by the
    number of masks. The locally adjustable set is the one the per-pixel pass can evaluate

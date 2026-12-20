@@ -5,8 +5,8 @@ from [`../manual-verification.md`](../manual-verification.md) when the editor le
 (RC-3), and **their ids are unchanged**, so anything that names MV-20.4 still finds it.
 
 How to work through them — tick the box, replace **Result:** with what actually happened, and a
-failed check is a result — is as described at the top of that file. **60 checks**, none done yet
-(2026-11-06). They all need a Mac with real photographs, and MV-20.7 also a card and a mounted
+failed check is a result — is as described at the top of that file. **80 checks**, none done yet
+(2026-12-20). They all need a Mac with real photographs, and MV-20.7 also a card and a mounted
 share.
 
 ## MV-20 — the Edit tab and Bulk LUT
@@ -513,4 +513,48 @@ the automated check drives the screen against a stub.
       **Pass:** the *85B filter (daylight)* checkbox is absent on Portra 400 and present (unchecked) on Vision3 500T; without the filter Vision3 500T renders distinctly blue in daylight; with the filter ticked it renders neutral, matching the prior Qlick Lab rendering.
       **Result:**
 
+
+## MV-48 — Mask layers: select a mask, then use the normal tools (ML-1 to ML-3)
+
+[`mask-layers-plan.md`](mask-layers-plan.md), [`ML-3.md`](../briefs/ML-3.md). Needs the Mac Studio
+running Rollchrome, real photographs (a landscape with sky, a portrait), and at least two LUTs in
+the library.
+
+- [ ] **MV-48.1 — The normal tools edit the selected mask.**
+      **Run:** open the landscape in Edit, add a Sky mask, and on the Light, Colour and Detail tabs
+      move Exposure, a tone-curve point, the blue HSL band, a grading wheel, Dehaze and Noise
+      reduction.
+      **Pass:** the bar above the tabs reads *Editing mask* and the mask's name, no tab is disabled,
+      every change shows only in the sky, and pressing **Global** shows the whole photograph's own
+      values untouched.
+      **Result:**
+
+- [ ] **MV-48.2 — A LUT inside a mask, over a different global LUT.**
+      **Run:** set one LUT on the whole photograph, then select the Sky mask and choose a second LUT
+      at 70 %; export a TIFF.
+      **Pass:** the sky shows both looks stacked (the mask's on top), the rest only the global one,
+      and the export matches the preview by eye at 100 %.
+      **Result:**
+
+- [ ] **MV-48.3 — Old edits look the same.**
+      **Run:** open a photograph whose masks were edited before 2026-12-20 (version 3 sidecar),
+      compare it with an export made before the update, then save it.
+      **Pass:** it looks identical, and once saved an older Rollchrome build refuses the sidecar
+      rather than opening it without its mask settings.
+      **Result:**
+
+- [ ] **MV-48.4 — Global only, and eight masks.**
+      **Run:** with a mask selected, try crop, Auto Tone, applying a preset, and Cmd+C / Cmd+V; then
+      add masks until the add buttons stop.
+      **Pass:** each of those is greyed with *Global only* and does nothing; the buttons stop at
+      eight masks.
+      **Result:**
+
+- [ ] **MV-48.5 — How eight heavy masks feel.**
+      **Run:** on the portrait, give four masks each a curve, HSL, grading, a LUT and a glow, drag a
+      slider, then let it settle; repeat with eight.
+      **Pass:** say whether dragging and settling are acceptable. ML-2 measured about 49 / 225 ms
+      (four) and 136 / 412 ms (eight) on the M4 Pro; no budget was set (owner, D2). If it is too
+      slow, caching each mask's compiled tables between frames is the planned remedy.
+      **Result:**
 

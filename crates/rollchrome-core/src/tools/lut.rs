@@ -12,6 +12,7 @@ use crate::media::edit::pipeline::{AdjustmentRecipe, LutRef};
 use crate::tools::edit::{
     find_volume_root, is_card_volume_with_resolver, is_sidecar, render_and_write,
 };
+use crate::tools::lut_library::MaskLuts;
 use phototools_core::error::Error;
 use phototools_core::jobs::{Outcome, Progress, ToolResult};
 use phototools_core::tools::{carry_metadata_correcting, expand_inputs, Derived, Plan, Skip, Tool};
@@ -211,7 +212,14 @@ impl BulkLutTool {
             }
             progress.report(done as u64, total, &action.source.to_string_lossy());
 
-            match render_and_write(&action.source, &recipe, Some(&lut), &action.out_dir, "_lut") {
+            match render_and_write(
+                &action.source,
+                &recipe,
+                Some(&lut),
+                &MaskLuts::default(),
+                &action.out_dir,
+                "_lut",
+            ) {
                 Ok(item) => {
                     summary.written.push(item.output.clone());
                     derived.push(item);

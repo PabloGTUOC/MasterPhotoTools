@@ -17,7 +17,7 @@ use crate::tools::edit::{
 };
 use crate::tools::lut::is_hidden;
 use crate::tools::lut::ACCEPTED;
-use crate::tools::lut_library::resolve_recipe_lut;
+use crate::tools::lut_library::{resolve_recipe_lut, MaskLuts};
 use phototools_core::error::Error;
 use phototools_core::ingest::scanner;
 use phototools_core::jobs::{Outcome, Progress, ToolResult};
@@ -277,6 +277,7 @@ impl BulkEditTool {
                 &action.source,
                 &action.recipe,
                 lut_ref,
+                &MaskLuts::default(),
                 &action.out_dir,
                 "_edit",
             ) {

@@ -10,6 +10,7 @@ use rollchrome_core::tools::edit::{
     export_edited_image, export_edited_image_with_options, ExportFormat, ExportOptions,
     ExportResize, MetadataPolicy, OutputSharpening,
 };
+use rollchrome_core::tools::lut_library::MaskLuts;
 use std::fs::File;
 use std::path::Path;
 use tempfile::TempDir;
@@ -58,11 +59,13 @@ fn the_default_options_export_exactly_as_before() {
 
     // 1. Identity recipe -> byte-identical copy
     let identity_recipe = AdjustmentRecipe::default();
-    let res_old = export_edited_image(&src, &identity_recipe, None, &out_dir).unwrap();
+    let res_old =
+        export_edited_image(&src, &identity_recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     let res_new = export_edited_image_with_options(
         &src,
         &identity_recipe,
         None,
+        &MaskLuts::default(),
         &out_dir,
         &ExportOptions::default(),
     )
@@ -89,13 +92,15 @@ fn the_default_options_export_exactly_as_before() {
         contrast: 10.0,
         ..Default::default()
     };
-    let res_non_id_old = export_edited_image(&src, &recipe, None, &out_dir_non_id).unwrap();
+    let res_non_id_old =
+        export_edited_image(&src, &recipe, None, &MaskLuts::default(), &out_dir_non_id).unwrap();
     let out_dir_non_id2 = f.path().join("export_defaults_non_id2");
     std::fs::create_dir_all(&out_dir_non_id2).unwrap();
     let res_non_id_new = export_edited_image_with_options(
         &src,
         &recipe,
         None,
+        &MaskLuts::default(),
         &out_dir_non_id2,
         &ExportOptions::default(),
     )
@@ -120,8 +125,15 @@ fn a_sixteen_bit_source_exports_a_jpeg_and_a_higher_quality_is_larger() {
         format: ExportFormat::Jpeg { quality: 50 },
         ..Default::default()
     };
-    let res_q50 =
-        export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts_q50).unwrap();
+    let res_q50 = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts_q50,
+    )
+    .unwrap();
     assert_eq!(
         res_q50.path.extension().and_then(|s| s.to_str()),
         Some("jpg")
@@ -131,8 +143,15 @@ fn a_sixteen_bit_source_exports_a_jpeg_and_a_higher_quality_is_larger() {
         format: ExportFormat::Jpeg { quality: 95 },
         ..Default::default()
     };
-    let res_q95 =
-        export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts_q95).unwrap();
+    let res_q95 = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts_q95,
+    )
+    .unwrap();
 
     let size_50 = std::fs::metadata(&res_q50.path).unwrap().len();
     let size_95 = std::fs::metadata(&res_q95.path).unwrap().len();
@@ -155,9 +174,15 @@ fn an_eight_bit_source_exports_a_sixteen_bit_tiff() {
         format: ExportFormat::Tiff { bits: 16 },
         ..Default::default()
     };
-    let res =
-        export_edited_image_with_options(&src, &AdjustmentRecipe::default(), None, &out_dir, &opts)
-            .unwrap();
+    let res = export_edited_image_with_options(
+        &src,
+        &AdjustmentRecipe::default(),
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts,
+    )
+    .unwrap();
 
     assert_eq!(res.path.extension().and_then(|s| s.to_str()), Some("tiff"));
     let decoded = image::open(&res.path).unwrap();
@@ -195,6 +220,7 @@ fn png_and_webp_open_again_with_the_same_pixels() {
         &src,
         &AdjustmentRecipe::default(),
         None,
+        &MaskLuts::default(),
         &out_dir,
         &opts_png,
     )
@@ -210,6 +236,7 @@ fn png_and_webp_open_again_with_the_same_pixels() {
         &src,
         &AdjustmentRecipe::default(),
         None,
+        &MaskLuts::default(),
         &out_dir,
         &opts_webp,
     )
@@ -246,6 +273,7 @@ fn avif_opens_again_close_to_the_source() {
         &src,
         &AdjustmentRecipe::default(),
         None,
+        &MaskLuts::default(),
         &out_dir,
         &opts_avif,
     )
@@ -301,6 +329,7 @@ fn long_edge_and_megapixels_resize_and_never_enlarge() {
         &src,
         &AdjustmentRecipe::default(),
         None,
+        &MaskLuts::default(),
         &out_dir,
         &opts_down,
     )
@@ -317,6 +346,7 @@ fn long_edge_and_megapixels_resize_and_never_enlarge() {
         &src,
         &AdjustmentRecipe::default(),
         None,
+        &MaskLuts::default(),
         &out_dir,
         &opts_up,
     )
@@ -333,6 +363,7 @@ fn long_edge_and_megapixels_resize_and_never_enlarge() {
         &src,
         &AdjustmentRecipe::default(),
         None,
+        &MaskLuts::default(),
         &out_dir,
         &opts_mp_high,
     )
@@ -351,6 +382,7 @@ fn long_edge_and_megapixels_resize_and_never_enlarge() {
         &src_large,
         &AdjustmentRecipe::default(),
         None,
+        &MaskLuts::default(),
         &out_dir,
         &opts_mp_down,
     )
@@ -388,7 +420,15 @@ fn a_crop_is_resized_after_it_is_applied() {
         resize: ExportResize::LongEdge(100),
         ..Default::default()
     };
-    let res = export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts).unwrap();
+    let res = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts,
+    )
+    .unwrap();
     let decoded = image::open(&res.path).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (100, 50));
 }
@@ -421,6 +461,7 @@ fn output_sharpening_raises_edge_contrast_at_the_final_size() {
         &src,
         &AdjustmentRecipe::default(),
         None,
+        &MaskLuts::default(),
         &out_dir,
         &opts_off,
     )
@@ -435,6 +476,7 @@ fn output_sharpening_raises_edge_contrast_at_the_final_size() {
         &src,
         &AdjustmentRecipe::default(),
         None,
+        &MaskLuts::default(),
         &out_dir,
         &opts_screen,
     )
@@ -472,9 +514,15 @@ fn an_identity_recipe_with_a_resize_is_rendered_not_copied() {
         resize: ExportResize::LongEdge(200),
         ..Default::default()
     };
-    let res =
-        export_edited_image_with_options(&src, &AdjustmentRecipe::default(), None, &out_dir, &opts)
-            .unwrap();
+    let res = export_edited_image_with_options(
+        &src,
+        &AdjustmentRecipe::default(),
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts,
+    )
+    .unwrap();
 
     let out_bytes = std::fs::read(&res.path).unwrap();
     assert_ne!(
@@ -501,7 +549,15 @@ fn the_name_template_fills_its_tokens() {
         name_template: Some("{date}_{name}_{version}_{edit}".into()),
         ..Default::default()
     };
-    let res = export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts).unwrap();
+    let res = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts,
+    )
+    .unwrap();
 
     let fname = res.path.file_name().unwrap().to_string_lossy();
     assert_eq!(fname, "2024-08-15_myphoto_bw-print__edit_bw-print.jpg");
@@ -523,7 +579,15 @@ fn a_name_template_cannot_leave_the_folder() {
         name_template: Some("../../escape".into()),
         ..Default::default()
     };
-    let res1 = export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts1).unwrap();
+    let res1 = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts1,
+    )
+    .unwrap();
     assert!(
         res1.path.starts_with(&out_dir),
         "File must be inside out_dir"
@@ -538,7 +602,15 @@ fn a_name_template_cannot_leave_the_folder() {
         name_template: Some("/etc/escape".into()),
         ..Default::default()
     };
-    let res2 = export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts2).unwrap();
+    let res2 = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts2,
+    )
+    .unwrap();
     assert!(
         res2.path.starts_with(&out_dir),
         "File must be inside out_dir"
@@ -553,22 +625,42 @@ fn a_name_template_cannot_leave_the_folder() {
         name_template: Some("".into()),
         ..Default::default()
     };
-    let err_empty = export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts_empty);
+    let err_empty = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts_empty,
+    );
     assert!(matches!(err_empty, Err(Error::Refused(_))));
 
     let opts_dots = ExportOptions {
         name_template: Some("...".into()),
         ..Default::default()
     };
-    let err_dots = export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts_dots);
+    let err_dots = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts_dots,
+    );
     assert!(matches!(err_dots, Err(Error::Refused(_))));
 
     let opts_ver_none = ExportOptions {
         name_template: Some("{version}".into()), // recipe has no version_name -> resolves to empty
         ..Default::default()
     };
-    let err_ver_none =
-        export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts_ver_none);
+    let err_ver_none = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts_ver_none,
+    );
     assert!(matches!(err_ver_none, Err(Error::Refused(_))));
 }
 
@@ -590,19 +682,43 @@ fn a_second_export_of_the_same_name_gets_a_number() {
         ..Default::default()
     };
 
-    let res1 = export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts).unwrap();
+    let res1 = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts,
+    )
+    .unwrap();
     assert_eq!(
         res1.path.file_name().unwrap().to_string_lossy(),
         "export_name.jpg"
     );
 
-    let res2 = export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts).unwrap();
+    let res2 = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts,
+    )
+    .unwrap();
     assert_eq!(
         res2.path.file_name().unwrap().to_string_lossy(),
         "export_name_1.jpg"
     );
 
-    let res3 = export_edited_image_with_options(&src, &recipe, None, &out_dir, &opts).unwrap();
+    let res3 = export_edited_image_with_options(
+        &src,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        &opts,
+    )
+    .unwrap();
     assert_eq!(
         res3.path.file_name().unwrap().to_string_lossy(),
         "export_name_2.jpg"
@@ -639,8 +755,15 @@ fn the_metadata_policy_keeps_removes_or_drops() {
         metadata: MetadataPolicy::All,
         ..Default::default()
     };
-    let res_all =
-        export_edited_image_with_options(&path, &recipe, None, &out_all, &opts_all).unwrap();
+    let res_all = export_edited_image_with_options(
+        &path,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_all,
+        &opts_all,
+    )
+    .unwrap();
     let meta_all = read_meta(&res_all.path).unwrap();
     assert_eq!(meta_all.camera.as_deref(), Some("CAM_GPS"));
     let gps_all = meta_all
@@ -656,8 +779,15 @@ fn the_metadata_policy_keeps_removes_or_drops() {
         metadata: MetadataPolicy::NoLocation,
         ..Default::default()
     };
-    let res_noloc =
-        export_edited_image_with_options(&path, &recipe, None, &out_noloc, &opts_noloc).unwrap();
+    let res_noloc = export_edited_image_with_options(
+        &path,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_noloc,
+        &opts_noloc,
+    )
+    .unwrap();
     let meta_noloc = read_meta(&res_noloc.path).unwrap();
     assert_eq!(meta_noloc.camera.as_deref(), Some("CAM_GPS"));
     assert!(
@@ -672,8 +802,15 @@ fn the_metadata_policy_keeps_removes_or_drops() {
         metadata: MetadataPolicy::None,
         ..Default::default()
     };
-    let res_none =
-        export_edited_image_with_options(&path, &recipe, None, &out_none, &opts_none).unwrap();
+    let res_none = export_edited_image_with_options(
+        &path,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &out_none,
+        &opts_none,
+    )
+    .unwrap();
     let meta_none = read_meta(&res_none.path).unwrap();
     assert!(
         meta_none.camera.is_none(),

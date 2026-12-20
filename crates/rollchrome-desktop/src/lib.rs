@@ -16,6 +16,7 @@ use rollchrome_core::media::edit::pipeline::AdjustmentRecipe;
 use rollchrome_core::media::edit::preview::{
     AutoTone, PreviewSession, PreviewStage, RgbaFrame, WhiteBalancePick,
 };
+use rollchrome_core::tools::lut_library::MaskLuts;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -172,6 +173,7 @@ impl AppState {
         session_id: &str,
         recipe: &AdjustmentRecipe,
         lut: Option<&Lut>,
+        mask_luts: &MaskLuts,
         stage: PreviewStage,
     ) -> Result<RgbaFrame, Error> {
         let slot = self
@@ -186,7 +188,9 @@ impl AppState {
                 "The preview session has been closed or replaced by another preview".into(),
             ));
         }
-        active.session.render(recipe, lut, stage)
+        active
+            .session
+            .render_with_mask_luts(recipe, lut, mask_luts, stage)
     }
 
     /// The open photograph's stored pixels and orientation, for an automatic mask (ED-23).

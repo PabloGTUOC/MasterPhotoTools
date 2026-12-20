@@ -85,14 +85,18 @@ impl FilmGrain {
     }
 }
 
-/// Converts a photograph's source SHA-256 string into a deterministic 64-bit integer seed.
+/// Converts a photograph's source SHA-256 string (or a composite per-mask seed such as
+/// `"{source_sha256}:{mask_id}"`) into a deterministic 64-bit integer seed.
 pub fn seed_from_source_sha256(source_sha256: &str) -> u64 {
-    if source_sha256.len() >= 16 {
+    // Only take the first 16 hex chars directly when the entire string is hexadecimal;
+    // a composite layer seed like `"{sha}:{mask_id}"` starts with the same 16 hex digits
+    // as the global SHA-256 and must hash the whole string so its grain pattern is distinct.
+    if source_sha256.len() >= 16 && source_sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
         if let Ok(val) = u64::from_str_radix(&source_sha256[..16], 16) {
             return val;
         }
     }
-    // FNV-1a hash fallback for non-hex or short strings
+    // FNV-1a hash fallback for composite, non-hex, or short strings
     let mut h = 0xcbf29ce484222325u64;
     for b in source_sha256.as_bytes() {
         h = (h ^ (*b as u64)).wrapping_mul(0x100000001b3);

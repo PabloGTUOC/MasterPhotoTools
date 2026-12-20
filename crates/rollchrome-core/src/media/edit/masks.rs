@@ -18,8 +18,8 @@
 //! evaluated in a single per-pixel pass. Local detail (clarity, texture, dehaze, noise reduction
 //! and sharpening settings) is evaluated per mask and blended by coverage (RP-11b, ML-1).
 //! A mask also stores a [`MaskLayer`] for the remaining tools (curves, HSL, hue, point colour,
-//! black & white, colour grading, LUT, looks, vignette and grain), rendered from ML-2
-//! (see `docs/rollchrome/mask-layers-plan.md`).
+//! black & white, colour grading, LUT, looks, vignette and grain), rendered per stage over the
+//! global result (ML-2; see `docs/rollchrome/mask-layers-plan.md`).
 //!
 //! ### What a mask is not
 //! A mask belongs to its photograph. Presets (`tools::presets`) and batches
@@ -145,7 +145,7 @@ impl LocalDetail {
     }
 }
 
-/// Per-mask tool settings stored as a layer over the global result (ML-1; rendered from ML-2).
+/// Per-mask tool settings stored as a layer over the global result (ML-1; rendered per stage in `layers`, ML-2).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MaskLayer {
@@ -706,9 +706,15 @@ impl CompiledMasks {
         }
     }
 
-    /// The summed local adjustments at a point given by a `RowCursor`, reading incoming linear RGB (RP-11).
+    /// Evaluates the weight of every active compiled mask at `(x, y)` using incoming base
+    /// linear RGB `(r, g, b)` for range masks, writing `self.masks.len()` weights into
+    /// `out[..self.masks.len()]`.
+    ///
+    /// Both `local_at` and mask-layer rendering read weights from this single function so
+    /// slider coverage and layer coverage can never drift apart (ML-2).
     #[inline(always)]
-    pub fn local_at(&self, x: f32, y: f32, r: f32, g: f32, b: f32) -> LocalAdjustments {
+    pub fn weights_at(&self, x: f32, y: f32, r: f32, g: f32, b: f32, out: &mut [f32]) {
+        debug_assert!(out.len() >= self.masks.len());
         let (y_sqrt, oklch) = if self.has_range_masks {
             let y_sqrt = if self.needs_luminance {
                 (0.2126 * r + 0.7152 * g + 0.0722 * b).max(0.0).sqrt()
@@ -728,14 +734,36 @@ impl CompiledMasks {
             (0.0, (0.0, 0.0, 0.0))
         };
 
+        for (dst, m) in out.iter_mut().zip(&self.masks) {
+            *dst = m.weight(x, y, y_sqrt, oklch);
+        }
+    }
+
+    /// Sums local slider adjustments using weights previously evaluated by [`Self::weights_at`].
+    #[inline(always)]
+    pub fn local_from_weights(&self, weights: &[f32]) -> LocalAdjustments {
         let mut sum = LocalAdjustments::default();
-        for m in &self.masks {
-            let w = m.weight(x, y, y_sqrt, oklch);
+        for (&w, m) in weights.iter().zip(&self.masks) {
             if w > 0.0 {
                 sum.add_scaled(&m.adjustments, w);
             }
         }
         sum
+    }
+
+    /// The summed local adjustments at a point given by a `RowCursor`, reading incoming linear RGB (RP-11).
+    #[inline(always)]
+    pub fn local_at(&self, x: f32, y: f32, r: f32, g: f32, b: f32) -> LocalAdjustments {
+        let n = self.masks.len();
+        if n <= 8 {
+            let mut weights = [0.0f32; 8];
+            self.weights_at(x, y, r, g, b, &mut weights[..n]);
+            self.local_from_weights(&weights[..n])
+        } else {
+            let mut weights = vec![0.0f32; n];
+            self.weights_at(x, y, r, g, b, &mut weights);
+            self.local_from_weights(&weights)
+        }
     }
 }
 

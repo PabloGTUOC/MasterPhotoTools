@@ -2730,6 +2730,9 @@ function normaliseMask(m: Mask): Mask {
       erase: st.erase ?? false,
     })),
   };
+  if (m.layer !== undefined && m.layer !== null) {
+    res.layer = JSON.parse(JSON.stringify(m.layer));
+  }
   if (m.components && m.components.length > 0) {
     res.components = m.components.map((c) => ({
       op: c.op ?? 'intersect',
@@ -2755,7 +2758,13 @@ function cleanRecipeForSave(r: AdjustmentRecipe): AdjustmentRecipe {
         ((m.detail.clarity ?? 0) === 0 &&
           (m.detail.texture ?? 0) === 0 &&
           (m.detail.dehaze ?? 0) === 0 &&
-          (m.detail.sharpness ?? 0) === 0)
+          (m.detail.sharpness ?? 0) === 0 &&
+          (m.detail.noise_luminance ?? 0) === 0 &&
+          (m.detail.noise_colour ?? 0) === 0 &&
+          (m.detail.sharpen_amount ?? 0) === 0 &&
+          (m.detail.sharpen_radius ?? null) === null &&
+          (m.detail.sharpen_masking ?? null) === null &&
+          !(m.detail.hot_pixels ?? false))
       ) {
         delete m.detail;
       }
@@ -3809,7 +3818,11 @@ function setMaskLocal(key: keyof LocalAdjustments, value: number, settle: boolea
   else requestRender('Drag');
 }
 
-function setMaskDetail(key: keyof LocalDetail, value: number, settle: boolean) {
+function setMaskDetail(
+  key: Exclude<keyof LocalDetail, 'hot_pixels'>,
+  value: number,
+  settle: boolean,
+) {
   const m = selectedMask.value;
   if (!m) return;
   if (!m.detail) {

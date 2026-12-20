@@ -43,7 +43,7 @@ structured half of that work — 98 for PhotoTools, eight done, and 67 for Rollc
 | [`docs/publish-folder-plan.md`](docs/publish-folder-plan.md) | Publishing a folder. **Withdrawn 2026-11-14 (RS-1)** with Google Photos publishing; kept for the history |
 | [`docs/workflow-plan.md`](docs/workflow-plan.md) | Cutting the two screens down to the workflow: Ingest reports and copies. Built; WF-5 done by RS-1 |
 | [`docs/rollchrome/parity-plan.md`](docs/rollchrome/parity-plan.md) | Rollchrome towards replacing Lightroom: three tabs (Develop, Edit, Batch) and the small and medium gaps, RP-1 to RP-13. RP-1 to RP-13, RP-2b, RP-11b, RP-11c and RP-11d done (MV-24 to MV-37 await real files, models and an MCP client) |
-| [`docs/rollchrome/mask-layers-plan.md`](docs/rollchrome/mask-layers-plan.md) | Edit's masks take the normal tools: select a mask and Light, Colour and Detail edit it (curves, HSL, grading, LUT, looks), up to eight masks. Decided 2026-12-19; ML-1 next |
+| [`docs/rollchrome/mask-layers-plan.md`](docs/rollchrome/mask-layers-plan.md) | Edit's masks take the normal tools: select a mask and Light, Colour and Detail edit it (curves, HSL, grading, LUT, looks), up to eight masks. Decided 2026-12-19; ML-1 done (the model, sidecar v4, local brightness, noise reduction and sharpening); ML-2 next |
 | [`docs/rollchrome-plan.md`](docs/rollchrome-plan.md) | Splitting Edit and Batch Grade out into Rollchrome, a desktop-only film emulator. RC-1 to RC-3 done; Develop next |
 | [`docs/rescope-plan.md`](docs/rescope-plan.md) | **The current direction.** What stays, what goes, and steps RS-1 to RS-4 and DV-6 to DV-10 |
 | [`docs/develop-plan.md`](docs/develop-plan.md) | Rollchrome's third screen, Develop: RAW files to finished JPEG or TIFF, a film look each. DV-1 to DV-5 done: the function, twelve built-in looks, 18 physical film simulations with grain, and noise reduction before the look; the screen came with RP-1 (MV-23, MV-24, MV-38 and MV-39 await real files) |
@@ -130,12 +130,12 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings
 cargo build --workspace
-cargo test --workspace          # 1283 passing (6 ignored) on Mac
+cargo test --workspace          # 1296 passing (6 ignored) on Mac
 cargo test -p phototools-core   # 546 passing — G2
-cargo test -p rollchrome-core   # 569 passing — G2 (no features: the Linux CI's view)
-cargo test -p rollchrome-core --features apple-raw # 580 passing (macOS only)
-cargo test -p rollchrome-core --features film # 593 passing (4 ignored)
-cargo test -p rollchrome-core --features film,film-ql # 607 passing (4 ignored): Qlick Lab's engine (QL-1b)
+cargo test -p rollchrome-core   # 582 passing — G2 (no features: the Linux CI's view)
+cargo test -p rollchrome-core --features apple-raw # 593 passing (macOS only)
+cargo test -p rollchrome-core --features film # 606 passing (4 ignored)
+cargo test -p rollchrome-core --features film,film-ql # 620 passing (4 ignored): Qlick Lab's engine (QL-1b)
 cargo test -p phototools-desktop   # 26 passing
 cargo test -p rollchrome-desktop   # 32 passing
 cargo test -p rollchrome-cli       # 8 passing

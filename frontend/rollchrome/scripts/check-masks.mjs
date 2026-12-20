@@ -812,6 +812,86 @@ try {
     }
   }
 
+  // -------------------------------------------------------------------------
+  // 15. ML-1: A mask carrying a layer (curve + LUT ref) and detail.noise_luminance: 20
+  //     reaches the save payload with both intact.
+  // -------------------------------------------------------------------------
+  assertionsRun += 1;
+  console.log('Asserting 15: ML-1 mask layer (curve + LUT ref) and detail.noise_luminance survive save...');
+  const expectedLutSha = 'a'.repeat(64);
+  await page.evaluate((sha) => {
+    window.__STUB__.lastSavedRecipe = null;
+    window.__STUB__.recipesByPath['/Volumes/Photos/v4_layer_photo.jpg'] = {
+      version: 4,
+      source_sha256: 'v4_layer_sha',
+      masks: [
+        {
+          id: 'layer_mask',
+          name: 'Sky Layer',
+          kind: { type: 'linear', start: [0.5, 0.0], end: [0.5, 0.5] },
+          invert: false,
+          opacity: 1,
+          enabled: true,
+          adjustments: { exposure: 0.2 },
+          detail: { noise_luminance: 20 },
+          layer: {
+            curves: {
+              luma: [
+                { x: 0, y: 0 },
+                { x: 0.5, y: 0.62 },
+                { x: 1, y: 1 },
+              ],
+            },
+            lut: { name: 'sky_look.cube', sha256: sha },
+            lut_intensity: 0.8,
+          },
+        },
+      ],
+    };
+  }, expectedLutSha);
+
+  await page.locator('[data-testid="folder-change"]').click();
+  await pathInput.fill('/Volumes/Photos/v4_layer_photo.jpg');
+  await pathInput.press('Enter');
+  await page.waitForTimeout(250);
+  await blurAll();
+  await ensureMasksSectionOpen();
+
+  // Trigger a normal edit & save without touching layer_mask's layer or detail
+  await page.locator('button[data-testid="add-linear-mask"]').click();
+  await page.waitForFunction(() => {
+    const masks = window.__STUB__.lastSavedRecipe?.masks;
+    return Array.isArray(masks) && masks.length >= 2 && masks.some((x) => x.id === 'layer_mask');
+  }, { timeout: 4000 });
+
+  const savedLayerMask = await page.evaluate(() => {
+    return window.__STUB__.lastSavedRecipe?.masks?.find((x) => x.id === 'layer_mask');
+  });
+  const savedFreshMask = await page.evaluate(() => {
+    return window.__STUB__.lastSavedRecipe?.masks?.find((x) => x.id !== 'layer_mask');
+  });
+
+  if (!savedLayerMask) {
+    failures.push('Assertion 15: layer_mask missing from save payload');
+  } else {
+    if (savedLayerMask.detail?.noise_luminance !== 20) {
+      failures.push(`Assertion 15: Expected detail.noise_luminance === 20, got ${JSON.stringify(savedLayerMask.detail)}`);
+    }
+    const luma = savedLayerMask.layer?.curves?.luma;
+    if (!Array.isArray(luma) || luma.length !== 3 || luma[1]?.y !== 0.62) {
+      failures.push(`Assertion 15: Expected layer.curves.luma with midpoint y=0.62, got ${JSON.stringify(savedLayerMask.layer?.curves)}`);
+    }
+    if (savedLayerMask.layer?.lut?.name !== 'sky_look.cube' || savedLayerMask.layer?.lut?.sha256 !== expectedLutSha) {
+      failures.push(`Assertion 15: Expected layer.lut sky_look.cube intact, got ${JSON.stringify(savedLayerMask.layer?.lut)}`);
+    }
+    if (savedLayerMask.layer?.lut_intensity !== 0.8) {
+      failures.push(`Assertion 15: Expected layer.lut_intensity === 0.8, got ${savedLayerMask.layer?.lut_intensity}`);
+    }
+  }
+  if (savedFreshMask && 'layer' in savedFreshMask && savedFreshMask.layer !== undefined) {
+    failures.push(`Assertion 15: Fresh mask without layer should omit 'layer', got ${JSON.stringify(savedFreshMask.layer)}`);
+  }
+
 } catch (err) {
   failures.push(`Unexpected error during check:masks execution: ${err.message}\n${err.stack}`);
 } finally {
@@ -820,9 +900,9 @@ try {
 }
 
 console.log('\n--- check:masks Summary ---');
-console.log(`Assertions executed: ${assertionsRun}/14`);
+console.log(`Assertions executed: ${assertionsRun}/15`);
 if (failures.length === 0) {
-  console.log('ALL 14 ASSERTIONS PASSED');
+  console.log('ALL 15 ASSERTIONS PASSED');
   process.exit(0);
 } else {
   console.error(`FAILURES (${failures.length}):`);

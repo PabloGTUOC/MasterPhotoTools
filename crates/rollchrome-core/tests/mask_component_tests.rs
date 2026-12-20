@@ -25,6 +25,7 @@ fn test_mask(kind: MaskKind, exposure: f32) -> Mask {
         strokes: Vec::new(),
         components: Vec::new(),
         detail: Default::default(),
+        layer: Default::default(),
     }
 }
 
@@ -735,6 +736,7 @@ fn two_auto_components_in_one_mask_keep_their_own_rasters() {
             },
         ],
         detail: Default::default(),
+        layer: Default::default(),
     };
 
     let recipe = AdjustmentRecipe {

@@ -340,6 +340,7 @@ mod tests {
             strokes: Vec::new(),
             components: Vec::new(),
             detail: Default::default(),
+            layer: Default::default(),
         });
 
         save_preset(dir, "framed", &recipe, false).unwrap();

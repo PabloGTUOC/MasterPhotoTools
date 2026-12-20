@@ -115,22 +115,22 @@ fn a_v1_sidecar_loads_into_v2_with_default_identities() {
 }
 
 #[test]
-fn a_recipe_version_four_is_refused_as_unsupported() {
+fn a_recipe_version_five_is_refused_as_unsupported() {
     use rollchrome_core::tools::edit::load_recipe;
 
-    // Version 3 (masks, ED-19) is current; the first version this build does not know is 4.
+    // Version 4 (mask layers, ML-1) is current; the first version this build does not know is 5.
     let f = Fixtures::new();
-    let sidecar = f.path().join("version4.jpg.photoedit");
-    let v4_json = serde_json::json!({
-        "version": 4,
+    let sidecar = f.path().join("version5.jpg.photoedit");
+    let v5_json = serde_json::json!({
+        "version": 5,
         "source_sha256": "abcdef123456",
         "exposure": 1.0
     });
-    fs::write(&sidecar, v4_json.to_string()).unwrap();
+    fs::write(&sidecar, v5_json.to_string()).unwrap();
 
-    let err = load_recipe(&sidecar).expect_err("version 4 must be refused");
+    let err = load_recipe(&sidecar).expect_err("version 5 must be refused");
     assert!(
-        err.to_string().contains("unsupported sidecar version 4"),
+        err.to_string().contains("unsupported sidecar version 5"),
         "expected unsupported version error, got: {err}"
     );
 }
@@ -175,7 +175,10 @@ fn a_v1_sidecar_saved_again_is_written_as_the_current_version() {
         saved_val["version"],
         rollchrome_core::tools::CURRENT_RECIPE_VERSION
     );
-    assert_eq!(saved_val["version"], 3);
+    assert_eq!(
+        saved_val["version"],
+        rollchrome_core::tools::CURRENT_RECIPE_VERSION
+    );
     assert_eq!(saved_val["exposure"], 0.5);
     assert_eq!(saved_val["temperature"], 12.0);
     assert_eq!(saved_val["tint"], -8.0);
@@ -252,6 +255,7 @@ fn f3_rename_carries_masks_in_the_sidecar() {
         }],
         components: Vec::new(),
         detail: Default::default(),
+        layer: Default::default(),
     };
     let recipe = AdjustmentRecipe {
         masks: vec![auto],
@@ -286,7 +290,10 @@ fn f3_rename_carries_masks_in_the_sidecar() {
     assert!(summary.failures.is_empty());
     assert_eq!(fs::read(&target_sidecar).unwrap(), original_bytes);
     let loaded = load_recipe(&target_sidecar).unwrap();
-    assert_eq!(loaded.version, 3);
+    assert_eq!(
+        loaded.version,
+        rollchrome_core::tools::CURRENT_RECIPE_VERSION
+    );
     assert_eq!(loaded.masks, recipe.masks);
     let MaskKind::Auto { mask, .. } = &loaded.masks[0].kind else {
         panic!("the automatic mask should load as one");

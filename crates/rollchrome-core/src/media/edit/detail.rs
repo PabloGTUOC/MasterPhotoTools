@@ -85,16 +85,28 @@ impl Detail {
     }
 }
 
-/// Combines a global detail recipe with a mask's local detail (RP-11b).
+/// Combines a global detail recipe with a mask's local detail (RP-11b, ML-1).
 /// Clarity, texture and dehaze add and clamp to -100..100.
-/// Sharpen amount gains sharpness * 1.5 and clamps to 0..150.
-/// Radius, masking, noise reduction and hot pixels stay as in global Detail.
+/// Noise reduction adds and clamps to 0..100.
+/// Sharpen amount adds legacy `sharpness * 1.5` and `sharpen_amount`, clamping to 0..150.
+/// Radius and masking replace the global values inside the mask when set.
+/// Hot pixel removal runs inside the mask if either global or mask enables it.
 pub fn combine_detail(global: Option<&Detail>, local: &super::masks::LocalDetail) -> Detail {
     let mut d = global.cloned().unwrap_or_default();
     d.clarity = (d.clarity + local.clarity).clamp(-100.0, 100.0);
     d.texture = (d.texture + local.texture).clamp(-100.0, 100.0);
     d.dehaze = (d.dehaze + local.dehaze).clamp(-100.0, 100.0);
-    d.sharpen_amount = (d.sharpen_amount + local.sharpness.max(0.0) * 1.5).clamp(0.0, 150.0);
+    d.noise_luminance = (d.noise_luminance + local.noise_luminance).clamp(0.0, 100.0);
+    d.noise_colour = (d.noise_colour + local.noise_colour).clamp(0.0, 100.0);
+    d.sharpen_amount = (d.sharpen_amount + local.sharpness.max(0.0) * 1.5 + local.sharpen_amount)
+        .clamp(0.0, 150.0);
+    if let Some(radius) = local.sharpen_radius {
+        d.sharpen_radius = radius;
+    }
+    if let Some(masking) = local.sharpen_masking {
+        d.sharpen_masking = masking;
+    }
+    d.hot_pixels = d.hot_pixels || local.hot_pixels;
     d
 }
 

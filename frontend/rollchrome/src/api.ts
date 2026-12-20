@@ -752,7 +752,7 @@ export interface Snapshot {
   recipe: AdjustmentRecipe;
 }
 
-/** The adjustments a mask applies where it covers, in the global sliders' units (ED-19). */
+/** The adjustments a mask applies where it covers, in the global sliders' units (ED-19, ML-1). */
 export interface LocalAdjustments {
   exposure: number;
   contrast: number;
@@ -760,6 +760,7 @@ export interface LocalAdjustments {
   shadows: number;
   whites: number;
   blacks: number;
+  brightness?: number;
   temperature: number;
   tint: number;
   saturation: number;
@@ -838,12 +839,33 @@ export interface BrushStroke {
   erase: boolean;
 }
 
-/** Local detail adjustments for a mask (RP-11b). */
+/** Local detail adjustments for a mask (RP-11b, ML-1). */
 export interface LocalDetail {
   clarity?: number;
   texture?: number;
   dehaze?: number;
   sharpness?: number;
+  noise_luminance?: number;
+  noise_colour?: number;
+  sharpen_amount?: number;
+  sharpen_radius?: number | null;
+  sharpen_masking?: number | null;
+  hot_pixels?: boolean;
+}
+
+/** Per-mask tool settings stored as a layer over the global image (ML-1). */
+export interface MaskLayer {
+  curves?: ToneCurves | null;
+  hsl?: HslAdjustments | null;
+  hue?: number;
+  black_and_white?: BlackAndWhite | null;
+  point_colours?: PointColour[];
+  grading?: ColorGrading | null;
+  lut?: LutRef | null;
+  lut_intensity?: number;
+  looks?: LookEffects | null;
+  vignette?: Vignette | null;
+  grain?: FilmGrain | null;
 }
 
 export interface Mask {
@@ -854,8 +876,10 @@ export interface Mask {
   opacity: number;
   enabled: boolean;
   adjustments: LocalAdjustments;
-  /** Local detail enhancements (RP-11b). */
+  /** Local detail enhancements (RP-11b, ML-1). */
   detail?: LocalDetail;
+  /** Per-mask layer adjustments (ML-1). */
+  layer?: MaskLayer;
   /** Painted after the shape and its invert, in order (ED-21). */
   strokes?: BrushStroke[];
   /** Components modifying this mask's coverage (RP-11). */

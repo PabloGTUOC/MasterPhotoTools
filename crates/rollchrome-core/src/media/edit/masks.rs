@@ -13,25 +13,49 @@
 //! edge), so a radial mask drawn as a circle stays a circle on a 3:2 frame.
 //!
 //! ### How a mask adjusts
-//! Each pixel's effective adjustments are the global ones plus Σ (weight × the mask's own).
-//! The frame is rendered once, whatever the number of masks; rendering it once per mask and
-//! blending would multiply the cost by the mask count. The locally adjustable set is the one
-//! the per-pixel pass can evaluate without a precomputed table: exposure, white balance, the
-//! four tone regions, contrast, saturation and vibrance. Curves, HSL, grading, LUTs, effects
-//! and looks stay global.
+//! Each pixel's additive adjustments (exposure, white balance, the four tone regions, brightness,
+//! contrast, saturation and vibrance) are the global ones plus Σ (weight × the mask's own),
+//! evaluated in a single per-pixel pass. Local detail (clarity, texture, dehaze, noise reduction
+//! and sharpening settings) is evaluated per mask and blended by coverage (RP-11b, ML-1).
+//! A mask also stores a [`MaskLayer`] for the remaining tools (curves, HSL, hue, point colour,
+//! black & white, colour grading, LUT, looks, vignette and grain), rendered from ML-2
+//! (see `docs/rollchrome/mask-layers-plan.md`).
 //!
 //! ### What a mask is not
 //! A mask belongs to its photograph. Presets (`tools::presets`) and batches
 //! (`tools::bulk_edit`) never carry masks, for the same reason they never carry a crop.
 
 use super::brush::{BrushRaster, Stroke};
+use super::curves::ToneCurves;
 use super::geometry::Geometry;
-use super::pipeline::LinearBuffer;
+use super::grading::ColorGrading;
+use super::grain::FilmGrain;
+use super::hsl::{BlackAndWhite, HslAdjustments};
+use super::looks::LookEffects;
+use super::pipeline::{LinearBuffer, LutRef};
+use super::point_colour::PointColour;
 use super::raster::{CoverageRaster, StoredRaster};
+use super::vignette::Vignette;
 use phototools_core::error::Error;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
+}
 
 /// The adjustments a mask applies where it covers, in the units of the global sliders.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -44,6 +68,9 @@ pub struct LocalAdjustments {
     pub shadows: f32,
     pub whites: f32,
     pub blacks: f32,
+    /// Mid-tone brightness power curve: -100..100, same units as the global slider (ML-1).
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub brightness: f32,
     pub temperature: f32,
     pub tint: f32,
     pub saturation: f32,
@@ -63,6 +90,7 @@ impl LocalAdjustments {
         self.shadows += w * other.shadows;
         self.whites += w * other.whites;
         self.blacks += w * other.blacks;
+        self.brightness += w * other.brightness;
         self.temperature += w * other.temperature;
         self.tint += w * other.tint;
         self.saturation += w * other.saturation;
@@ -70,7 +98,7 @@ impl LocalAdjustments {
     }
 }
 
-/// Local detail adjustments evaluated per mask (RP-11b).
+/// Local detail adjustments evaluated per mask (RP-11b, ML-1).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LocalDetail {
@@ -80,13 +108,105 @@ pub struct LocalDetail {
     pub texture: f32,
     /// Dehaze: -100..100, default 0.
     pub dehaze: f32,
-    /// Sharpness: 0..100, default 0.
+    /// Legacy local sharpness: 0..100, default 0 (adds `sharpness * 1.5` to `sharpen_amount`).
     pub sharpness: f32,
+    /// Luminance noise reduction: added to global, clamped to 0..100 (ML-1).
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub noise_luminance: f32,
+    /// Colour noise reduction: added to global, clamped to 0..100 (ML-1).
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub noise_colour: f32,
+    /// Sharpening strength in global units (0..150), added alongside `sharpness * 1.5` (ML-1).
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub sharpen_amount: f32,
+    /// Sharpening radius in source pixels; replaces global radius inside the mask when set (ML-1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sharpen_radius: Option<f32>,
+    /// Edge masking threshold; replaces global masking inside the mask when set (ML-1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sharpen_masking: Option<f32>,
+    /// Hot pixel suppression inside the mask (ORed with global) (ML-1).
+    #[serde(skip_serializing_if = "is_false")]
+    pub hot_pixels: bool,
 }
 
 impl LocalDetail {
     pub fn is_zero(&self) -> bool {
-        self.clarity == 0.0 && self.texture == 0.0 && self.dehaze == 0.0 && self.sharpness == 0.0
+        self.clarity == 0.0
+            && self.texture == 0.0
+            && self.dehaze == 0.0
+            && self.sharpness == 0.0
+            && self.noise_luminance == 0.0
+            && self.noise_colour == 0.0
+            && self.sharpen_amount == 0.0
+            && self.sharpen_radius.is_none()
+            && self.sharpen_masking.is_none()
+            && !self.hot_pixels
+    }
+}
+
+/// Per-mask tool settings stored as a layer over the global result (ML-1; rendered from ML-2).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MaskLayer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub curves: Option<ToneCurves>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hsl: Option<HslAdjustments>,
+    /// Hue rotation in OkLCh, −180..180 degrees, as the global `hue`.
+    #[serde(skip_serializing_if = "is_zero_f32")]
+    pub hue: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub black_and_white: Option<BlackAndWhite>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_colours: Vec<PointColour>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grading: Option<ColorGrading>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lut: Option<LutRef>,
+    /// 0..1; meaningful only with `lut`. Defaults to 1.0, as the global one does.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub lut_intensity: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub looks: Option<LookEffects>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vignette: Option<Vignette>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grain: Option<FilmGrain>,
+}
+
+impl Default for MaskLayer {
+    fn default() -> Self {
+        Self {
+            curves: None,
+            hsl: None,
+            hue: 0.0,
+            black_and_white: None,
+            point_colours: Vec::new(),
+            grading: None,
+            lut: None,
+            lut_intensity: 1.0,
+            looks: None,
+            vignette: None,
+            grain: None,
+        }
+    }
+}
+
+impl MaskLayer {
+    /// True when every tool in the layer is at rest, judged the same way `AdjustmentRecipe::is_identity`
+    /// judges the corresponding global setting.
+    pub fn is_identity(&self) -> bool {
+        self.curves.as_ref().is_none_or(|c| c.is_identity())
+            && self.hsl.as_ref().is_none_or(|h| h.is_identity())
+            && self.hue == 0.0
+            && self.black_and_white.is_none()
+            && self.point_colours.iter().all(|p| p.is_identity())
+            && self.grading.as_ref().is_none_or(|g| g.is_identity())
+            && (self.lut.is_none() || self.lut_intensity == 0.0)
+            && self.looks.as_ref().is_none_or(|l| l.is_identity())
+            && self.vignette.as_ref().is_none_or(|v| v.is_identity())
+            && self.grain.as_ref().is_none_or(|g| g.is_identity())
     }
 }
 
@@ -250,9 +370,12 @@ pub struct Mask {
     pub enabled: bool,
     #[serde(default)]
     pub adjustments: LocalAdjustments,
-    /// Local detail adjustments: clarity, texture, dehaze and sharpness (RP-11b).
+    /// Local detail adjustments: clarity, texture, dehaze, noise reduction and sharpening (RP-11b, ML-1).
     #[serde(default, skip_serializing_if = "LocalDetail::is_zero")]
     pub detail: LocalDetail,
+    /// Per-mask layer adjustments (curves, HSL, hue, B&W, point colour, grading, LUT, looks, vignette, grain) (ML-1).
+    #[serde(default, skip_serializing_if = "MaskLayer::is_identity")]
+    pub layer: MaskLayer,
     /// Brush strokes refining the shape, in order, after `invert` (`brush`, ED-21): an
     /// added stroke always adds effect where it is painted, whatever the shape or invert.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -267,7 +390,7 @@ impl Mask {
     pub fn is_identity(&self) -> bool {
         !self.enabled
             || self.opacity <= 0.0
-            || (self.adjustments.is_zero() && self.detail.is_zero())
+            || (self.adjustments.is_zero() && self.detail.is_zero() && self.layer.is_identity())
     }
 }
 
@@ -480,6 +603,7 @@ pub struct CompiledMasks {
     /// Which groups of adjustments any mask touches, so the pixel pass enables a stage
     /// that is at rest globally but active locally.
     pub touches_tone: bool,
+    pub touches_brightness: bool,
     pub touches_contrast: bool,
     pub touches_saturation: bool,
     pub has_range_masks: bool,
@@ -545,6 +669,7 @@ impl CompiledMasks {
             touches_tone: any(|a| {
                 a.highlights != 0.0 || a.shadows != 0.0 || a.whites != 0.0 || a.blacks != 0.0
             }),
+            touches_brightness: any(|a| a.brightness != 0.0),
             touches_contrast: any(|a| a.contrast != 0.0),
             touches_saturation: any(|a| a.saturation != 0.0 || a.vibrance != 0.0),
             has_range_masks,
@@ -667,6 +792,7 @@ pub fn coverage_frame(
         ax,
         ay,
         touches_tone: false,
+        touches_brightness: false,
         touches_contrast: false,
         touches_saturation: false,
         has_range_masks: has_range,
@@ -939,6 +1065,7 @@ mod tests {
             strokes: Vec::new(),
             components: Vec::new(),
             detail: LocalDetail::default(),
+            layer: MaskLayer::default(),
         }
     }
 

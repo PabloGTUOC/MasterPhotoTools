@@ -1,6 +1,6 @@
 # `ML-3` · Select a mask, then use the normal tools
 
-> **Status:** briefed
+> **Status:** **approved**
 > **Plan:** [`docs/rollchrome/mask-layers-plan.md`](../rollchrome/mask-layers-plan.md), step `ML-3` · **Branch:** `ml-3`, cut from `main` after this brief
 
 One file per piece of work, three sections, filled in turn: the architect briefs, the implementer
@@ -166,7 +166,7 @@ changing it.
 
 ### Acceptance
 
-- [ ] `check:mask-layers` asserts all of these, numbered so, and passes; each failure names its
+- [x] `check:mask-layers` asserts all of these, numbered so, and passes; each failure names its
       number. "Renders" means the recipes the harness stub records for render requests.
   1. With no mask selected the target bar reads Global; adding a radial mask keeps the current tab
      and the bar reads its name.
@@ -204,9 +204,9 @@ changing it.
   20. Eight masks can be added; the add buttons are disabled at eight.
   21. The target bar and its button are at least 32 px tall; nothing in the adjustment panel is
       clipped at 1024 × 768 with a mask targeted. Screenshot to `layout-proof/`.
-- [ ] The six existing-check changes above, and no others; before/after assertion counts reported
+- [x] The six existing-check changes above, and no others; before/after assertion counts reported
       for each changed script.
-- [ ] Every Rollchrome check passes; Rust gates unchanged (no Rust is touched, so the Rust counts
+- [x] Every Rollchrome check passes; Rust gates unchanged (no Rust is touched, so the Rust counts
       stay 1309 / 546 / 594 / 605 / 618 / 632 / 26 / 33 / 8).
 
 ### Gates
@@ -362,3 +362,35 @@ confirms it exists. Do not tick the acceptance boxes; the review does that.
 ## Review
 
 *Written by the architect, after re-running the gates on the branch.*
+
+**Approved** (2026-12-20), on `PabloGTUOC/ml-3` at `29131c1`.
+
+What was checked:
+
+1. **Gates re-run on the branch.** Shared build and `check:shape`; Rollchrome typecheck, build and
+   `check:transport` clean. Every Rollchrome browser check passes: `check:edit`, `bulk-lut`,
+   `develop` 58, `viewing` 18, `colour` 11, `history` 16, `versions` 14, `detail` 13, `export` 11,
+   `point` 11, `masks` 15, `local-detail` 8, `object` 15, `people` 7, `shell`, `edit-layout` 135,
+   `strip`, `edit-folder` 42, `batch-layout`, and the new `mask-layers` 21. `cargo fmt` clean and
+   the workspace 1309 passed / 7 ignored: no Rust touched.
+2. **Existing checks (G7).** Read the diff of all four changed scripts. Every change is one of the
+   six listed in the brief or the two the architect authorised during the work (the eight-mask
+   limit block in `check-edit.mjs`; deselecting before Cmd+C / Cmd+V there). Each replaced
+   assertion claimed the old screen (Basic and Effects hidden, the put-away note, the tab lock, the
+   mask's own slider block) and now claims the new one; the claims that survive the redesign — a
+   mask's Exposure changes only the mask, Done and Escape leave the mask, undoing a mask's creation
+   deselects it, pasting keeps a photograph's own masks, the limit disables every add button — are
+   all still asserted. Assertion counts are unchanged (`masks` 15, `history` 16, `local-detail` 8).
+3. **The design.** One mapping (`views/edit/target.ts`) decides where every control reads and
+   writes; sections bind to it and no longer hide when a mask is selected. The sharpening Amount
+   folds the legacy `sharpness` on read and writes one field. Global-only controls are disabled with
+   the title, including the keyboard copy and paste. `MASK_LIMIT` is 8.
+4. **The screen**, from `layout-proof/mask-layers.png`: the target bar reads *Editing mask Linear 8*
+   with **Global** beside it, above enabled tabs; the panel border takes the accent; Copy and Paste
+   are greyed; the Light tab shows Presence and the tone curve editing the mask.
+
+Two component changes outside the listed files, both needed and accepted: `PresetBar.vue` gained a
+`globalOnly` prop and `CollapsibleSection.vue` a disabled reset with a title.
+
+Not verifiable here: the screen on the Mac with real photographs and the desktop's real LUT
+library. That is MV-48 (ML-4).

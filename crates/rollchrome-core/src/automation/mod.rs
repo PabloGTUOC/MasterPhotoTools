@@ -32,7 +32,8 @@ use crate::tools::edit::{
 };
 use crate::tools::lut::{BulkLutAction, BulkLutParams, BulkLutSummary, BulkLutTool};
 use crate::tools::lut_library::{
-    find_lut_by_name_or_sha256, list_luts as core_list_luts, resolve_recipe_lut, LutLibraryList,
+    find_lut_by_name_or_sha256, list_luts as core_list_luts, resolve_mask_luts, resolve_recipe_lut,
+    LutLibraryList,
 };
 
 /// A dry-run plan paired with its SHA-256 hash.
@@ -408,11 +409,13 @@ impl Automation {
             }
             None => None,
         };
+        let mask_luts = resolve_mask_luts(&lut_dir, &recipe)?;
 
         export_edited_image_with_options_with_resolver(
             &resolved_path,
             &recipe,
             lut_opt.as_ref(),
+            &mask_luts,
             &resolved_out,
             &r.options,
             self.volume_resolver,

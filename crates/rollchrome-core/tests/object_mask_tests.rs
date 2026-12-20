@@ -11,6 +11,7 @@ use rollchrome_core::media::segment::{
     OBJECT_DECODER, OBJECT_ENCODER,
 };
 use rollchrome_core::tools::edit::{export_edited_image, load_recipe, save_recipe};
+use rollchrome_core::tools::lut_library::MaskLuts;
 use rollchrome_core::tools::presets::{load_preset, save_preset};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
@@ -479,8 +480,16 @@ fn object_mask_renders_byte_identically_to_auto_mask_as_base_and_as_component_in
     std::fs::create_dir_all(&out_dir_auto).unwrap();
     std::fs::create_dir_all(&out_dir_obj).unwrap();
 
-    let res_auto = export_edited_image(&src, &recipe_auto, None, &out_dir_auto).unwrap();
-    let res_obj = export_edited_image(&src, &recipe_obj, None, &out_dir_obj).unwrap();
+    let res_auto = export_edited_image(
+        &src,
+        &recipe_auto,
+        None,
+        &MaskLuts::default(),
+        &out_dir_auto,
+    )
+    .unwrap();
+    let res_obj =
+        export_edited_image(&src, &recipe_obj, None, &MaskLuts::default(), &out_dir_obj).unwrap();
     assert_eq!(
         std::fs::read(&res_auto.path).unwrap(),
         std::fs::read(&res_obj.path).unwrap()
@@ -548,8 +557,10 @@ fn object_mask_renders_byte_identically_to_auto_mask_as_base_and_as_component_in
         .unwrap();
     assert_eq!(prev_comp_auto.bytes, prev_comp_obj.bytes);
 
-    let res_comp_auto = export_edited_image(&src, &comp_auto, None, &out_dir_auto).unwrap();
-    let res_comp_obj = export_edited_image(&src, &comp_obj, None, &out_dir_obj).unwrap();
+    let res_comp_auto =
+        export_edited_image(&src, &comp_auto, None, &MaskLuts::default(), &out_dir_auto).unwrap();
+    let res_comp_obj =
+        export_edited_image(&src, &comp_obj, None, &MaskLuts::default(), &out_dir_obj).unwrap();
     assert_eq!(
         std::fs::read(&res_comp_auto.path).unwrap(),
         std::fs::read(&res_comp_obj.path).unwrap()

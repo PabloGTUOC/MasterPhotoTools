@@ -8,9 +8,10 @@
 //! before disk modification.
 
 use crate::media::edit::lut::Lut;
-use crate::media::edit::pipeline::LutRef;
+use crate::media::edit::pipeline::{AdjustmentRecipe, LutRef};
 use phototools_core::error::Error;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -247,4 +248,71 @@ pub fn resolve_recipe_lut(library_dir: &Path, lut_ref: &LutRef) -> Result<(PathB
             lut_ref.name
         ))),
     }
+}
+
+/// Parsed 3D LUTs referenced by mask layers, keyed by SHA-256 (ML-2).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MaskLuts {
+    luts: HashMap<String, Lut>,
+}
+
+impl MaskLuts {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Inserts a parsed LUT keyed by its own SHA-256 digest.
+    pub fn insert_lut(&mut self, lut: Lut) {
+        self.luts.insert(lut.sha256.clone(), lut);
+    }
+
+    /// Inserts a parsed LUT under an explicit SHA-256 key.
+    pub fn insert(&mut self, sha256: impl Into<String>, lut: Lut) {
+        self.luts.insert(sha256.into(), lut);
+    }
+
+    pub fn get(&self, sha256: &str) -> Option<&Lut> {
+        self.luts.get(sha256)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.luts.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.luts.len()
+    }
+}
+
+/// Resolves every enabled mask's layer LUT (when `lut_intensity > 0.0`) from `library_dir`
+/// strictly by SHA-256 (ML-2).
+///
+/// If a required LUT is missing from the library, returns `Error::Refused` naming both the
+/// LUT and the mask that uses it.
+pub fn resolve_mask_luts(library_dir: &Path, recipe: &AdjustmentRecipe) -> Result<MaskLuts, Error> {
+    let mut resolved = MaskLuts::new();
+    for mask in &recipe.masks {
+        if !mask.enabled {
+            continue;
+        }
+        let Some(lut_ref) = &mask.layer.lut else {
+            continue;
+        };
+        if mask.layer.lut_intensity <= 0.0 {
+            continue;
+        }
+        if resolved.get(&lut_ref.sha256).is_some() {
+            continue;
+        }
+        match find_lut_by_sha256(library_dir, &lut_ref.sha256)? {
+            Some((_, lut)) => resolved.insert_lut(lut),
+            None => {
+                return Err(Error::Refused(format!(
+                    "LUT '{}' used by mask '{}' is no longer in the library",
+                    lut_ref.name, mask.name
+                )));
+            }
+        }
+    }
+    Ok(resolved)
 }

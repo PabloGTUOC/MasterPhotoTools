@@ -18,6 +18,7 @@ use rollchrome_core::media::edit::AdjustmentRecipe;
 use rollchrome_core::media::film::Grain;
 use rollchrome_core::tools::edit::{export_edited_image_with_options, save_recipe, ExportOptions};
 use rollchrome_core::tools::lut_library::import_lut;
+use rollchrome_core::tools::lut_library::MaskLuts;
 use support::dng::DngBuilder;
 
 struct TestFixture {
@@ -536,6 +537,7 @@ fn export_uses_the_photographs_sidecar() {
         &photo,
         &recipe,
         None,
+        &MaskLuts::default(),
         &out_direct,
         &ExportOptions::default(),
     )

@@ -9,8 +9,10 @@ use crate::media::edit::detail::{apply_detail, Detail};
 use crate::media::edit::icc::srgb_metadata_corrections;
 use crate::media::edit::pipeline::{linear_to_u16, linear_to_u8, LinearBuffer};
 use crate::media::edit::{
-    apply_recipe_with_orientation, decode_image, validate_lut, AdjustmentRecipe, ImageBuffer, Lut,
+    apply_recipe_with_mask_luts, decode_image, validate_lut, validate_mask_luts, AdjustmentRecipe,
+    ImageBuffer, Lut,
 };
+use crate::tools::lut_library::MaskLuts;
 use fast_image_resize as fr;
 use image::ImageEncoder;
 use phototools_core::error::Error;
@@ -704,10 +706,12 @@ pub fn render_and_write(
     source: &Path,
     recipe: &AdjustmentRecipe,
     lut: Option<&Lut>,
+    mask_luts: &MaskLuts,
     out_dir: &Path,
     suffix: &str,
 ) -> Result<Derived, Error> {
     validate_lut(recipe, lut)?;
+    validate_mask_luts(recipe, mask_luts)?;
 
     let stem = source.file_stem().unwrap_or_default().to_string_lossy();
     if stem.is_empty() {
@@ -727,7 +731,8 @@ pub fn render_and_write(
         }
     }
 
-    let processed = apply_recipe_with_orientation(&decoded, &resolved_recipe, lut, orientation)?;
+    let processed =
+        apply_recipe_with_mask_luts(&decoded, &resolved_recipe, lut, mask_luts, orientation)?;
 
     match processed {
         ImageBuffer::Rgb16 {
@@ -811,9 +816,17 @@ pub fn export_edited_image(
     source: &Path,
     recipe: &AdjustmentRecipe,
     lut: Option<&Lut>,
+    mask_luts: &MaskLuts,
     out_dir: &Path,
 ) -> Result<ExportResult, Error> {
-    export_edited_image_with_options(source, recipe, lut, out_dir, &ExportOptions::default())
+    export_edited_image_with_options(
+        source,
+        recipe,
+        lut,
+        mask_luts,
+        out_dir,
+        &ExportOptions::default(),
+    )
 }
 
 /// Export an edited image with an injectable volume root resolver.
@@ -821,6 +834,7 @@ pub fn export_edited_image_with_resolver<F>(
     source: &Path,
     recipe: &AdjustmentRecipe,
     lut: Option<&Lut>,
+    mask_luts: &MaskLuts,
     out_dir: &Path,
     root_resolver: F,
 ) -> Result<ExportResult, Error>
@@ -831,6 +845,7 @@ where
         source,
         recipe,
         lut,
+        mask_luts,
         out_dir,
         &ExportOptions::default(),
         root_resolver,
@@ -842,6 +857,7 @@ pub fn export_edited_image_with_options(
     source: &Path,
     recipe: &AdjustmentRecipe,
     lut: Option<&Lut>,
+    mask_luts: &MaskLuts,
     out_dir: &Path,
     options: &ExportOptions,
 ) -> Result<ExportResult, Error> {
@@ -849,6 +865,7 @@ pub fn export_edited_image_with_options(
         source,
         recipe,
         lut,
+        mask_luts,
         out_dir,
         options,
         find_volume_root,
@@ -860,6 +877,7 @@ pub fn export_edited_image_with_options_with_resolver<F>(
     source: &Path,
     recipe: &AdjustmentRecipe,
     lut: Option<&Lut>,
+    mask_luts: &MaskLuts,
     out_dir: &Path,
     options: &ExportOptions,
     root_resolver: F,
@@ -876,6 +894,7 @@ where
 
     // 2. Validate LUT presence: a recipe that requests a LUT must have it provided and matched
     validate_lut(recipe, lut)?;
+    validate_mask_luts(recipe, mask_luts)?;
 
     // Validate parameters up front
     match options.format {
@@ -960,7 +979,7 @@ where
 
     // Default options fast path for non-identity: uses render_and_write directly for exact parity
     if is_default_options {
-        let derived = render_and_write(source, recipe, lut, out_dir, &default_suffix)?;
+        let derived = render_and_write(source, recipe, lut, mask_luts, out_dir, &default_suffix)?;
         let geometry_active = recipe.geometry.is_some();
         let corrections = srgb_metadata_corrections();
         let skipped = carry_metadata_correcting(
@@ -990,7 +1009,8 @@ where
         }
     }
 
-    let mut buffer = apply_recipe_with_orientation(&decoded, &resolved_recipe, lut, orientation)?;
+    let mut buffer =
+        apply_recipe_with_mask_luts(&decoded, &resolved_recipe, lut, mask_luts, orientation)?;
 
     // Resize (never enlarges)
     let (cur_w, cur_h) = (buffer.width(), buffer.height());

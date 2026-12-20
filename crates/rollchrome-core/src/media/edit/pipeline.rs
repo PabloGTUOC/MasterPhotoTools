@@ -3,7 +3,9 @@
 //! Evaluates parametric exposure, white balance, tone crossover, contrast,
 //! and vibrance/saturation in linear light, transfer-converting to/from sRGB.
 
+use super::layers::{validate_mask_luts, CompiledLayers, WeightPlanes};
 use super::lut::Lut;
+use crate::tools::lut_library::MaskLuts;
 use phototools_core::error::Error;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -628,6 +630,270 @@ impl LinearBuffer {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn to_rgb8_with_layers(
+        &self,
+        lut: Option<&Lut>,
+        intensity: f32,
+        curves_table: &super::curves::ToneCurvesTable,
+        grading_table: &super::grading::CompiledGradingTable,
+        compiled_grain: &super::grain::CompiledGrain,
+        layers: &CompiledLayers<'_>,
+        weight_planes: &WeightPlanes,
+    ) -> ImageBuffer {
+        let intensity = intensity.clamp(0.0, 1.0);
+        let has_grading = !grading_table.is_identity;
+        let grading_lut = &*grading_table.table;
+        let has_grain = !compiled_grain.is_identity;
+        let w = self.width;
+        let w_f = w as f32;
+        let inv_w = 1.0 / w_f.max(1.0);
+        let row_len = (w * 3) as usize;
+        let n_layers = layers.layers.len();
+        let mut out = vec![0u8; self.data.len()];
+
+        out.par_chunks_exact_mut(row_len)
+            .zip(self.data.par_chunks_exact(row_len))
+            .enumerate()
+            .for_each(|(y, (out_row, in_row))| {
+                let y_f = y as f32;
+                let py1 = (y_f + 0.5) * inv_w * compiled_grain.k_base;
+                let w_row = weight_planes.row(y);
+                let layer_grain_rps: Vec<Option<super::grain::RowGrainParams>> = if layers.has_grain
+                {
+                    layers
+                        .layers
+                        .iter()
+                        .map(|l| l.grain_row_params(y_f, inv_w))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                for (x, (out_px, in_px)) in out_row
+                    .as_chunks_mut::<3>()
+                    .0
+                    .iter_mut()
+                    .zip(in_row.as_chunks::<3>().0.iter())
+                    .enumerate()
+                {
+                    let disp_r = linear_to_srgb(in_px[0]);
+                    let disp_g = linear_to_srgb(in_px[1]);
+                    let disp_b = linear_to_srgb(in_px[2]);
+
+                    let (curved_r, curved_g, curved_b) = if curves_table.has_any {
+                        curves_table.apply(disp_r, disp_g, disp_b)
+                    } else {
+                        (disp_r, disp_g, disp_b)
+                    };
+
+                    let (graded_r, graded_g, graded_b) = if has_grading {
+                        super::grading::CompiledGradingTable::apply_table(
+                            grading_lut,
+                            curved_r,
+                            curved_g,
+                            curved_b,
+                        )
+                    } else {
+                        (curved_r, curved_g, curved_b)
+                    };
+
+                    let (mut final_r, mut final_g, mut final_b) = if let Some(lut) = lut {
+                        if intensity > 0.0 {
+                            let lut_out = lut.sample([graded_r, graded_g, graded_b]);
+                            (
+                                ((1.0 - intensity) * graded_r + intensity * lut_out[0])
+                                    .clamp(0.0, 1.0),
+                                ((1.0 - intensity) * graded_g + intensity * lut_out[1])
+                                    .clamp(0.0, 1.0),
+                                ((1.0 - intensity) * graded_b + intensity * lut_out[2])
+                                    .clamp(0.0, 1.0),
+                            )
+                        } else {
+                            (graded_r, graded_g, graded_b)
+                        }
+                    } else {
+                        (graded_r, graded_g, graded_b)
+                    };
+
+                    let px_w = &w_row[x * n_layers..(x + 1) * n_layers];
+                    if layers.has_display_colour {
+                        for (li, layer) in layers.layers.iter().enumerate() {
+                            if layer.has_display_colour {
+                                let wt = WeightPlanes::decode(px_w[li]);
+                                (final_r, final_g, final_b) =
+                                    layer.apply_display_colour(final_r, final_g, final_b, wt);
+                            }
+                        }
+                    }
+
+                    let (mut grain_r, mut grain_g, mut grain_b) = if has_grain {
+                        let u = (x as f32 + 0.5) * inv_w;
+                        let delta =
+                            compiled_grain.sample_delta_with_v(u, py1, final_r, final_g, final_b);
+                        (
+                            (final_r + delta).clamp(0.0, 1.0),
+                            (final_g + delta).clamp(0.0, 1.0),
+                            (final_b + delta).clamp(0.0, 1.0),
+                        )
+                    } else {
+                        (final_r, final_g, final_b)
+                    };
+
+                    if layers.has_grain {
+                        let u = (x as f32 + 0.5) * inv_w;
+                        for (li, layer) in layers.layers.iter().enumerate() {
+                            if let Some(ref rp) = layer_grain_rps[li] {
+                                let wt = WeightPlanes::decode(px_w[li]);
+                                (grain_r, grain_g, grain_b) = layer
+                                    .apply_grain_with_row(grain_r, grain_g, grain_b, u, rp, wt);
+                            }
+                        }
+                    }
+
+                    out_px[0] = (grain_r * 255.0).round().clamp(0.0, 255.0) as u8;
+                    out_px[1] = (grain_g * 255.0).round().clamp(0.0, 255.0) as u8;
+                    out_px[2] = (grain_b * 255.0).round().clamp(0.0, 255.0) as u8;
+                }
+            });
+        ImageBuffer::Rgb8 {
+            width: self.width,
+            height: self.height,
+            data: out,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn to_rgb16_with_layers(
+        &self,
+        lut: Option<&Lut>,
+        intensity: f32,
+        curves_table: &super::curves::ToneCurvesTable,
+        grading_table: &super::grading::CompiledGradingTable,
+        compiled_grain: &super::grain::CompiledGrain,
+        layers: &CompiledLayers<'_>,
+        weight_planes: &WeightPlanes,
+    ) -> ImageBuffer {
+        let intensity = intensity.clamp(0.0, 1.0);
+        let has_grading = !grading_table.is_identity;
+        let grading_lut = &*grading_table.table;
+        let has_grain = !compiled_grain.is_identity;
+        let w = self.width;
+        let w_f = w as f32;
+        let inv_w = 1.0 / w_f.max(1.0);
+        let row_len = (w * 3) as usize;
+        let n_layers = layers.layers.len();
+        let mut out = vec![0u16; self.data.len()];
+
+        out.par_chunks_exact_mut(row_len)
+            .zip(self.data.par_chunks_exact(row_len))
+            .enumerate()
+            .for_each(|(y, (out_row, in_row))| {
+                let y_f = y as f32;
+                let py1 = (y_f + 0.5) * inv_w * compiled_grain.k_base;
+                let w_row = weight_planes.row(y);
+                let layer_grain_rps: Vec<Option<super::grain::RowGrainParams>> = if layers.has_grain
+                {
+                    layers
+                        .layers
+                        .iter()
+                        .map(|l| l.grain_row_params(y_f, inv_w))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                for (x, (out_px, in_px)) in out_row
+                    .as_chunks_mut::<3>()
+                    .0
+                    .iter_mut()
+                    .zip(in_row.as_chunks::<3>().0.iter())
+                    .enumerate()
+                {
+                    let disp_r = linear_to_srgb(in_px[0]);
+                    let disp_g = linear_to_srgb(in_px[1]);
+                    let disp_b = linear_to_srgb(in_px[2]);
+
+                    let (curved_r, curved_g, curved_b) = if curves_table.has_any {
+                        curves_table.apply(disp_r, disp_g, disp_b)
+                    } else {
+                        (disp_r, disp_g, disp_b)
+                    };
+
+                    let (graded_r, graded_g, graded_b) = if has_grading {
+                        super::grading::CompiledGradingTable::apply_table(
+                            grading_lut,
+                            curved_r,
+                            curved_g,
+                            curved_b,
+                        )
+                    } else {
+                        (curved_r, curved_g, curved_b)
+                    };
+
+                    let (mut final_r, mut final_g, mut final_b) = if let Some(lut) = lut {
+                        if intensity > 0.0 {
+                            let lut_out = lut.sample([graded_r, graded_g, graded_b]);
+                            (
+                                ((1.0 - intensity) * graded_r + intensity * lut_out[0])
+                                    .clamp(0.0, 1.0),
+                                ((1.0 - intensity) * graded_g + intensity * lut_out[1])
+                                    .clamp(0.0, 1.0),
+                                ((1.0 - intensity) * graded_b + intensity * lut_out[2])
+                                    .clamp(0.0, 1.0),
+                            )
+                        } else {
+                            (graded_r, graded_g, graded_b)
+                        }
+                    } else {
+                        (graded_r, graded_g, graded_b)
+                    };
+
+                    let px_w = &w_row[x * n_layers..(x + 1) * n_layers];
+                    if layers.has_display_colour {
+                        for (li, layer) in layers.layers.iter().enumerate() {
+                            if layer.has_display_colour {
+                                let wt = WeightPlanes::decode(px_w[li]);
+                                (final_r, final_g, final_b) =
+                                    layer.apply_display_colour(final_r, final_g, final_b, wt);
+                            }
+                        }
+                    }
+
+                    let (mut grain_r, mut grain_g, mut grain_b) = if has_grain {
+                        let u = (x as f32 + 0.5) * inv_w;
+                        let delta =
+                            compiled_grain.sample_delta_with_v(u, py1, final_r, final_g, final_b);
+                        (
+                            (final_r + delta).clamp(0.0, 1.0),
+                            (final_g + delta).clamp(0.0, 1.0),
+                            (final_b + delta).clamp(0.0, 1.0),
+                        )
+                    } else {
+                        (final_r, final_g, final_b)
+                    };
+
+                    if layers.has_grain {
+                        let u = (x as f32 + 0.5) * inv_w;
+                        for (li, layer) in layers.layers.iter().enumerate() {
+                            if let Some(ref rp) = layer_grain_rps[li] {
+                                let wt = WeightPlanes::decode(px_w[li]);
+                                (grain_r, grain_g, grain_b) = layer
+                                    .apply_grain_with_row(grain_r, grain_g, grain_b, u, rp, wt);
+                            }
+                        }
+                    }
+
+                    out_px[0] = (grain_r * 65535.0).round().clamp(0.0, 65535.0) as u16;
+                    out_px[1] = (grain_g * 65535.0).round().clamp(0.0, 65535.0) as u16;
+                    out_px[2] = (grain_b * 65535.0).round().clamp(0.0, 65535.0) as u16;
+                }
+            });
+        ImageBuffer::Rgb16 {
+            width: self.width,
+            height: self.height,
+            data: out,
+        }
+    }
+
     /// Evaluates the pipeline stages in linear light in the specified order:
     /// white balance → exposure → highlights/shadows → contrast → saturation/vibrance.
     pub fn apply_adjustments(&mut self, recipe: &AdjustmentRecipe) {
@@ -737,6 +1003,140 @@ impl LinearBuffer {
                     px[2] = b;
                 }
             });
+    }
+
+    /// As `apply_adjustments_masked_with_base`, additionally applying linear-colour mask layers
+    /// and recording per-pixel layer weights into `weight_planes` when later stages need them (ML-2).
+    fn apply_adjustments_masked_with_layers(
+        &mut self,
+        recipe: &AdjustmentRecipe,
+        masks: &super::masks::CompiledMasks,
+        base: Option<&LinearBuffer>,
+        layers: &CompiledLayers<'_>,
+        mut weight_planes: Option<&mut WeightPlanes>,
+    ) {
+        let global = LinearParams::new(recipe, &super::masks::LocalAdjustments::default());
+        let flags = StageFlags {
+            tone: global.has_tone || masks.touches_tone,
+            brightness: global.has_brightness || masks.touches_brightness,
+            contrast: global.has_contrast || masks.touches_contrast,
+            sat_vib: global.has_sat_vib || masks.touches_saturation,
+        };
+
+        let compiled_hsl = super::hsl::CompiledHslTable::from_recipe_with_bw(
+            recipe.hsl.as_ref(),
+            recipe.hue,
+            recipe.black_and_white.as_ref(),
+        );
+        let compiled_points = if recipe.black_and_white.is_some() {
+            super::point_colour::CompiledPointColours::identity()
+        } else {
+            super::point_colour::CompiledPointColours::compile(&recipe.point_colours)
+        };
+        let has_points = !compiled_points.is_identity();
+        let has_oklab = !compiled_hsl.is_identity || has_points;
+        let (w, h) = (self.width, self.height);
+        let n_masks = masks.active_masks().len();
+        let n_layers = layers.layers.len();
+        let w_row_len = (w as usize) * n_layers;
+
+        let process_row = |y: usize, row: &mut [f32], mut w_row: Option<&mut [u16]>| {
+            let cursor = masks.row(y as u32, w, h);
+            let base_row = base.map(|b| {
+                let start = y * (w as usize) * 3;
+                &b.data[start..start + (w as usize) * 3]
+            });
+            let mut stack_weights = [0.0f32; 8];
+            let mut heap_weights = if n_masks > 8 {
+                vec![0.0f32; n_masks]
+            } else {
+                Vec::new()
+            };
+
+            for (x, px) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                let (mx, my) = cursor.at(x);
+                let (r_base, g_base, b_base) = match base_row {
+                    Some(br) => (br[x * 3], br[x * 3 + 1], br[x * 3 + 2]),
+                    None => (px[0], px[1], px[2]),
+                };
+                let weights_slice: &mut [f32] = if n_masks <= 8 {
+                    &mut stack_weights[..n_masks]
+                } else {
+                    &mut heap_weights[..n_masks]
+                };
+                masks.weights_at(mx, my, r_base, g_base, b_base, weights_slice);
+
+                if let Some(wr) = w_row.as_deref_mut() {
+                    let dst = &mut wr[x * n_layers..(x + 1) * n_layers];
+                    for (slot, layer) in dst.iter_mut().zip(&layers.layers) {
+                        *slot = WeightPlanes::encode(weights_slice[layer.mask_idx]);
+                    }
+                }
+
+                let local = masks.local_from_weights(weights_slice);
+                let local_params;
+                let p = if local.is_zero() {
+                    &global
+                } else {
+                    local_params = LinearParams::new(recipe, &local);
+                    &local_params
+                };
+                let (mut r, mut g, mut b) = p.apply(px[0], px[1], px[2], &flags);
+
+                // Global Oklab stage: Point colour, Global Hue rotation, and 8-band HSL in ONE pass
+                if has_oklab {
+                    if !has_points {
+                        let (hr, hg, hb) = compiled_hsl.apply_linear_srgb(r, g, b);
+                        r = hr;
+                        g = hg;
+                        b = hb;
+                    } else {
+                        let (l, a, b_val) =
+                            crate::media::edit::color::linear_srgb_to_oklab(r, g, b);
+                        let (l_pt, a_pt, b_pt) = compiled_points.apply(l, a, b_val);
+                        let (final_l, final_a, final_b) = if !compiled_hsl.is_identity {
+                            let c_sq = a_pt * a_pt + b_pt * b_pt;
+                            compiled_hsl.apply_with_c_sq(l_pt, a_pt, b_pt, c_sq)
+                        } else {
+                            (l_pt, a_pt, b_pt)
+                        };
+                        let (hr, hg, hb) = crate::media::edit::color::oklab_to_linear_srgb(
+                            final_l, final_a, final_b,
+                        );
+                        r = hr.max(0.0);
+                        g = hg.max(0.0);
+                        b = hb.max(0.0);
+                    }
+                }
+
+                // Mask-layer linear colour stage, in list order
+                if layers.has_linear_colour {
+                    for layer in &layers.layers {
+                        if layer.has_linear_colour {
+                            let wt = weights_slice[layer.mask_idx];
+                            (r, g, b) = layer.apply_linear_colour(r, g, b, wt);
+                        }
+                    }
+                }
+
+                px[0] = r;
+                px[1] = g;
+                px[2] = b;
+            }
+        };
+
+        if let Some(ref mut wp) = weight_planes {
+            self.data
+                .par_chunks_exact_mut((w as usize) * 3)
+                .zip(wp.data.par_chunks_exact_mut(w_row_len))
+                .enumerate()
+                .for_each(|(y, (row, w_row))| process_row(y, row, Some(w_row)));
+        } else {
+            self.data
+                .par_chunks_exact_mut((w as usize) * 3)
+                .enumerate()
+                .for_each(|(y, row)| process_row(y, row, None));
+        }
     }
 }
 
@@ -1040,7 +1440,19 @@ pub fn apply_recipe_with_orientation(
     lut: Option<&Lut>,
     orientation: u32,
 ) -> Result<ImageBuffer, Error> {
+    apply_recipe_with_mask_luts(image, recipe, lut, &MaskLuts::default(), orientation)
+}
+
+/// Applies an adjustment recipe with EXIF orientation handoff and resolved mask-layer LUTs (ML-2).
+pub fn apply_recipe_with_mask_luts(
+    image: &ImageBuffer,
+    recipe: &AdjustmentRecipe,
+    lut: Option<&Lut>,
+    mask_luts: &MaskLuts,
+    orientation: u32,
+) -> Result<ImageBuffer, Error> {
     validate_lut(recipe, lut)?;
+    validate_mask_luts(recipe, mask_luts)?;
 
     let has_local_detail = recipe
         .masks
@@ -1085,6 +1497,19 @@ pub fn apply_recipe_with_orientation(
         linear = geom.apply_to_linear(&linear, orientation)?;
     }
 
+    let layers = CompiledLayers::compile(
+        recipe,
+        masks.as_ref(),
+        mask_luts,
+        linear.width,
+        linear.height,
+    )?;
+
+    let mut weight_planes = layers.as_ref().and_then(|l| {
+        l.needs_post_linear_weights()
+            .then(|| WeightPlanes::new(linear.width, linear.height, l.layers.len()))
+    });
+
     if let (Some(compiled), Some(raw)) = (
         masks.as_ref().filter(|m| m.has_local_detail()),
         raw_source.as_ref(),
@@ -1106,16 +1531,117 @@ pub fn apply_recipe_with_orientation(
         let borrowed: Vec<(&super::masks::CompiledMask, &LinearBuffer)> =
             detail_frames.iter().map(|(m, buf)| (*m, buf)).collect();
         let mut composite = super::masks::blend_local_detail(&base, &borrowed, compiled);
-        composite.apply_adjustments_masked_with_base(recipe, masks.as_ref(), Some(&base));
+        if let Some(ref compiled_layers) = layers {
+            composite.apply_adjustments_masked_with_layers(
+                recipe,
+                compiled,
+                Some(&base),
+                compiled_layers,
+                weight_planes.as_mut(),
+            );
+        } else {
+            composite.apply_adjustments_masked_with_base(recipe, masks.as_ref(), Some(&base));
+        }
         linear = composite;
+    } else if let (Some(compiled), Some(ref compiled_layers)) = (masks.as_ref(), &layers) {
+        linear.apply_adjustments_masked_with_layers(
+            recipe,
+            compiled,
+            None,
+            compiled_layers,
+            weight_planes.as_mut(),
+        );
     } else {
         linear.apply_adjustments_masked(recipe, masks.as_ref());
     }
+
     if let Some(vignette) = &recipe.vignette {
         super::vignette::apply_vignette(&mut linear, vignette);
     }
+    if let (Some(ref compiled_layers), Some(ref wp)) = (&layers, &weight_planes) {
+        if compiled_layers.has_vignette {
+            let w = linear.width;
+            let h = linear.height;
+            let row_len = (w * 3) as usize;
+            let n_layers = compiled_layers.layers.len();
+            let h_half = (h.max(1) as f32) * 0.5;
+            let inv_hy = 1.0 / h_half;
+
+            linear
+                .data
+                .par_chunks_exact_mut(row_len)
+                .enumerate()
+                .for_each(|(y, row)| {
+                    let y_f = y as f32;
+                    let v = (y_f + 0.5 - h_half) * inv_hy;
+                    let v2 = v * v;
+                    let w_row = wp.row(y);
+                    for (x, px) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                        let x_f = x as f32;
+                        let px_w = &w_row[x * n_layers..(x + 1) * n_layers];
+                        for (li, layer) in compiled_layers.layers.iter().enumerate() {
+                            if layer.vignette.is_some() {
+                                let wt = WeightPlanes::decode(px_w[li]);
+                                (px[0], px[1], px[2]) = layer
+                                    .apply_vignette_with_v(px[0], px[1], px[2], x_f, v, v2, wt);
+                            }
+                        }
+                    }
+                });
+        }
+    }
+
     if let Some(looks) = &recipe.looks {
         super::looks::apply_looks_linear(&mut linear, looks);
+    }
+    if let (Some(ref compiled_layers), Some(ref wp)) = (&layers, &weight_planes) {
+        if compiled_layers.has_looks {
+            let w = linear.width;
+            let h = linear.height;
+            let row_len = (w * 3) as usize;
+            let n_layers = compiled_layers.layers.len();
+
+            for (li, layer) in compiled_layers.layers.iter().enumerate() {
+                if !layer.has_looks() {
+                    continue;
+                }
+                let bloom = if layer.has_bloom {
+                    layer
+                        .looks
+                        .as_ref()
+                        .and_then(|l| super::looks::build_combined_bloom(&linear, l))
+                } else {
+                    None
+                };
+                let (inv_scale_x, inv_scale_y) = match &bloom {
+                    Some(b) => (b.width as f32 / w as f32, b.height as f32 / h as f32),
+                    None => (0.0, 0.0),
+                };
+
+                linear
+                    .data
+                    .par_chunks_exact_mut(row_len)
+                    .enumerate()
+                    .for_each(|(y, row)| {
+                        let sampler = bloom.as_ref().map(|b| {
+                            let v = (y as f32 + 0.5) * inv_scale_y - 0.5;
+                            b.row_sampler(v)
+                        });
+                        let w_row = wp.row(y);
+                        for (x, px) in row.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                            let wt = WeightPlanes::decode(w_row[x * n_layers + li]);
+                            if wt > 0.0 {
+                                let bloom_sample = sampler.as_ref().map(|s| {
+                                    let u = (x as f32 + 0.5) * inv_scale_x - 0.5;
+                                    s.sample(u)
+                                });
+                                (px[0], px[1], px[2]) =
+                                    layer.apply_looks(px[0], px[1], px[2], bloom_sample, wt);
+                            }
+                        }
+                    });
+            }
+        }
     }
 
     let intensity = if recipe.lut.is_some() {
@@ -1131,6 +1657,31 @@ pub fn apply_recipe_with_orientation(
         .as_ref()
         .map(|g| g.compile(&recipe.source_sha256))
         .unwrap_or_else(super::grain::CompiledGrain::identity);
+
+    if let (Some(ref compiled_layers), Some(ref wp)) = (&layers, &weight_planes) {
+        if compiled_layers.has_display_colour || compiled_layers.has_grain {
+            return match image {
+                ImageBuffer::Rgb8 { .. } => Ok(linear.to_rgb8_with_layers(
+                    lut,
+                    intensity,
+                    &curves_table,
+                    &grading_table,
+                    &compiled_grain,
+                    compiled_layers,
+                    wp,
+                )),
+                ImageBuffer::Rgb16 { .. } => Ok(linear.to_rgb16_with_layers(
+                    lut,
+                    intensity,
+                    &curves_table,
+                    &grading_table,
+                    &compiled_grain,
+                    compiled_layers,
+                    wp,
+                )),
+            };
+        }
+    }
 
     match image {
         ImageBuffer::Rgb8 { .. } => Ok(linear.to_rgb8_with_lut_curves_grading_and_grain(

@@ -232,7 +232,121 @@ tick the acceptance boxes; the review does that.
 
 ## Report
 
-*Written by the implementer.*
+**Branch:** `PabloGTUOC/ml-2` (cut from `main` at `e3d5e4a`, confirmed via `git cat-file -t e3d5e4a` → `commit`).
+
+### What was done
+
+- Added `MaskLuts` and `resolve_mask_luts` in `crates/rollchrome-core/src/tools/lut_library.rs` (re-exported from `tools` and `media::edit`), resolving every enabled mask's layer LUT (when `lut_intensity > 0.0`) by SHA-256 and refusing missing LUTs with `Error::Refused("LUT '<name>' used by mask '<mask name>' is no longer in the library")`.
+- Refactored `CompiledMasks` in `crates/rollchrome-core/src/media/edit/masks.rs` so both `local_at` and mask-layer rendering read weights from one function (`CompiledMasks::weights_at`, paired with `local_from_weights`). Updated the `masks.rs` module and `MaskLayer` doc comments to reflect ML-2 rendering.
+- Added `crates/rollchrome-core/src/media/edit/layers.rs` with `validate_mask_luts`, `CompiledLayer`, `CompiledLayers`, and `WeightPlanes` (`u16` interleaved per-pixel weights for post-linear export stages). Both export and preview call the exact same `CompiledLayer` per-group methods (`apply_linear_colour`, `apply_vignette_with_v`, `apply_looks`, `apply_display_colour`, `apply_grain_with_row`), blending once per group in list order (`c ← c + w × (L(c) − c)`) and skipping untouched layers/zero-weight pixels cleanly.
+- Updated `grain::seed_from_source_sha256` so composite layer seeds (`"{source_sha256}:{mask_id}"`) hash the full string with FNV-1a instead of matching only the first 16 hex digits of `source_sha256` (which would otherwise collide with the global grain seed); pure-hex `source_sha256` inputs keep the exact existing `u64::from_str_radix` behaviour.
+- Added `apply_recipe_with_mask_luts` in `pipeline.rs` (`apply_recipe_with_orientation` delegates with `&MaskLuts::default()`) and `PreviewSession::render_with_mask_luts` + `render_rgba_frame_masked_with_base_and_layers` in `preview.rs` (`render` and `render_rgba_frame_masked_with_base` delegate with `&MaskLuts::default()`). When no active mask has a non-identity layer, both pipelines take the untouched unlayered code path. In preview, weights are computed once per pixel in Pass 1 (reading `base` for range masks) and kept in a 64-pixel stack buffer (`[[f32; 8]; 64]`, row-scoped fallback above 8 masks) for Pass 2 with zero per-pixel heap allocation.
+- Added `mask_luts: &MaskLuts` to `render_and_write`, `export_edited_image`, `export_edited_image_with_resolver`, `export_edited_image_with_options`, and `export_edited_image_with_options_with_resolver` in `tools/edit.rs`; resolved and passed mask LUTs in `automation::export` (`automation/mod.rs`) and desktop `render_preview_impl` / `export_edited_image_with_options_impl` (via `AppState::render_preview` in `rollchrome-desktop/src/lib.rs`, G1).
+- Added the 13 acceptance tests (12 active + `#[ignore] benchmark_layered_masks`) in `crates/rollchrome-core/tests/mask_layer_render_tests.rs` and `a_mask_lut_is_resolved_for_the_preview_and_a_missing_one_names_the_mask` in `crates/rollchrome-desktop/tests/local_tools.rs`.
+- Existing global-looks export/preview test referenced for design 7 tolerance: `glow_and_halation_decay_smoothly_and_scale_with_image_resolution` in `crates/rollchrome-core/tests/media_tests.rs` (mean channel difference ≤ 1.5 code values, matching the ED-16 pattern in `export_matches_preview_with_masks_within_delta_e_1_5`).
+
+### Files changed and why
+
+- `crates/rollchrome-core/src/media/edit/layers.rs` *(new)* — `validate_mask_luts`, `CompiledLayer`, `CompiledLayers`, `WeightPlanes`, and module documentation explaining per-stage blending and per-mask grain seeding.
+- `crates/rollchrome-core/src/media/edit/masks.rs` — single `weights_at` + `local_from_weights` driving `local_at` and layer rendering; updated module and `MaskLayer` comments.
+- `crates/rollchrome-core/src/media/edit/grain.rs` — require full-string hex before taking the 16-char prefix in `seed_from_source_sha256` so `"{source_sha256}:{mask_id}"` hashes via FNV-1a and does not collide with global grain.
+- `crates/rollchrome-core/src/media/edit/mod.rs` — added `pub mod layers;` and re-exported `CompiledLayer`, `CompiledLayers`, `validate_mask_luts`, `apply_recipe_with_mask_luts`, and `MaskLuts` *(not listed explicitly in Change, added for consistent public API)*.
+- `crates/rollchrome-core/src/media/edit/pipeline.rs` — `apply_recipe_with_mask_luts`, mask LUT validation, linear-colour/vignette/looks/display-colour/grain layer stages in export order, and `to_rgb8_with_layers`/`to_rgb16_with_layers`.
+- `crates/rollchrome-core/src/media/edit/preview.rs` — `PreviewSession::render_with_mask_luts`, `render_rgba_frame_masked_with_base_and_layers`, per-layer bloom build (`build_combined_bloom_with_gains`), and fused layered Pass 1 / Pass 2 loop keeping unlayered renders on the unchanged path.
+- `crates/rollchrome-core/src/tools/lut_library.rs` — `MaskLuts` and `resolve_mask_luts`.
+- `crates/rollchrome-core/src/tools/mod.rs` — re-exported `MaskLuts` and `resolve_mask_luts` *(not listed explicitly in Change, mirrors `resolve_recipe_lut`)*.
+- `crates/rollchrome-core/src/tools/edit.rs` — added `mask_luts: &MaskLuts` parameter to `render_and_write` and the four `export_edited_image*` functions, validating and forwarding to `apply_recipe_with_mask_luts`.
+- `crates/rollchrome-core/src/tools/bulk_edit.rs`, `crates/rollchrome-core/src/tools/lut.rs` — passed `&MaskLuts::default()` to `render_and_write` (batches strip/carry no masks; required by signature change in design 6).
+- `crates/rollchrome-core/src/automation/mod.rs` — resolved mask LUTs with `resolve_mask_luts` in `Automation::export` and passed `&mask_luts`.
+- `crates/rollchrome-desktop/src/lib.rs`, `crates/rollchrome-desktop/src/commands/edit.rs` — resolved mask LUTs via `resolve_mask_luts` in `render_preview_impl` and `export_edited_image_with_options_impl` and forwarded through `AppState::render_preview`.
+- `crates/rollchrome-core/tests/mask_layer_render_tests.rs` *(new)* — 13 acceptance tests (12 active + `#[ignore] benchmark_layered_masks`).
+- `crates/rollchrome-desktop/tests/local_tools.rs` — added `a_mask_lut_is_resolved_for_the_preview_and_a_missing_one_names_the_mask`.
+- Existing test files updated **only** by importing `MaskLuts` and adding `&MaskLuts::default()` to calls of `export_edited_image*` / `render_and_write` (56 call sites total; no assertions, names, or claims changed):
+  - `crates/rollchrome-core/tests/automation_tests.rs` — 1 call (`export_edited_image_with_options`)
+  - `crates/rollchrome-core/tests/bulk_edit_tests.rs` — 1 call (`export_edited_image`)
+  - `crates/rollchrome-core/tests/export_tests.rs` — 30 calls (`export_edited_image`: 2, `export_edited_image_with_options`: 28)
+  - `crates/rollchrome-core/tests/icc_tests.rs` — 1 call (`export_edited_image`)
+  - `crates/rollchrome-core/tests/media_tests.rs` — 1 call (`render_and_write`)
+  - `crates/rollchrome-core/tests/object_mask_tests.rs` — 4 calls (`export_edited_image`)
+  - `crates/rollchrome-core/tests/tools_tests.rs` — 18 calls (`export_edited_image`: 17, `export_edited_image_with_resolver`: 1)
+- `docs/rollchrome/mask-layers-plan.md` — status line updated to `ML-2 reported` and **As built (ML-2)** note added.
+- `CLAUDE.md` — updated Rust test counts under **Gates**.
+- `docs/briefs/ML-2.md` — filled in this **Report**.
+
+### Deviations
+
+1. **Branch name:** Committed on the worktree's existing branch `PabloGTUOC/ml-2` (cut from `main` at `e3d5e4a`), matching the workspace setup rather than creating a separate `ml-2` branch.
+2. **Unchanged files listed as optional in Change:** `looks.rs` and `vignette.rs` already exposed all needed `pub` items (`build_combined_bloom`, `build_combined_bloom_with_gains`, `aces_narkowicz`, `CompiledVignette::gain_with_v`), so neither needed modification.
+3. **`bulk_edit.rs` and `lut.rs`:** Both call `tools::edit::render_and_write`, whose signature gained `mask_luts: &MaskLuts` per design 6; each received `&MaskLuts::default()` with no behavioural change.
+4. **Module re-exports:** Re-exported `MaskLuts` and `resolve_mask_luts` in `tools/mod.rs`, and `CompiledLayer`, `CompiledLayers`, `validate_mask_luts`, `apply_recipe_with_mask_luts`, `MaskLuts` in `media/edit/mod.rs`.
+
+### Fail-proofs
+
+1. **Test 1 (`a_pixel_no_mask_covers_takes_exactly_the_global_arithmetic`):** Temporarily forced `let w = 1.0f32;` in `CompiledLayer::apply_display_colour` (`crates/rollchrome-core/src/media/edit/layers.rs`) and ran the test:
+   - Result: `FAILED. 0 passed; 1 failed` — `assertion left == right failed: export 8-bit (all_colour_tools): uncovered pixel (68,0) changed (left: [69, 30, 113], right: [24, 27, 80])`.
+   - Reverted and re-ran: passed.
+2. **Test 11 (`a_range_mask_does_not_move_with_its_own_layer`):** Temporarily read the composite (`px[0..3]` / `in_px[0..3]`) instead of `base_row` in `pipeline.rs` (`apply_adjustments_masked_with_layers`) and `preview.rs` (`render_rgba_frame_masked_with_base_and_layers`) and ran the test:
+   - Result: `FAILED. 0 passed; 1 failed` — `assertion left == right failed: export 8-bit: luminance-range mask selection must read base, not composite` (base selection had 1,664 pixels; composite selection was empty `[]`).
+   - Reverted and re-ran: passed.
+
+### Benchmark (`benchmark_layered_masks`, release build)
+
+Command: `cargo test --release -p rollchrome-core --test mask_layer_render_tests benchmark_layered_masks -- --ignored --nocapture`
+
+Power state (`pmset -g batt`):
+```
+Now drawing from 'AC Power'
+ -InternalBattery-0 (id=35651683)	10%; charging; 2:38 remaining present: true
+```
+
+| Masks | Drag p95 (ms) | Settle p95 (ms) |
+|---:|---:|---:|
+| 0 | 1.39 | 5.15 |
+| 1 | 10.28 | 41.61 |
+| 4 | 48.68 | 224.67 |
+| 8 | 135.61 | 412.42 |
+
+*(Earlier run on `Battery Power` at 6% early warning measured: 0 masks 1.29 / 6.84 ms; 1 mask 10.32 / 52.00 ms; 4 masks 49.73 / 182.24 ms; 8 masks 118.92 / 389.63 ms.)*
+
+### Gate outputs
+
+#### Rust gates (before → after)
+
+| Gate | Before (`e3d5e4a`) | After (`PabloGTUOC/ml-2`) |
+|---|---|---|
+| `cargo fmt --all --check` | — | exit 0 (clean) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | — | exit 0 (clean) |
+| `cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings` | — | exit 0 (clean) |
+| `cargo build --workspace` | — | exit 0 |
+| `cargo test --no-fail-fast --workspace` | 1296 passed, 0 failed, 6 ignored | **1309 passed, 0 failed, 7 ignored** (exit 0) |
+| `cargo test --no-fail-fast -p phototools-core` | 546 passed, 0 failed, 0 ignored | **546 passed, 0 failed, 0 ignored** (exit 0) |
+| `cargo test --no-fail-fast -p rollchrome-core` | 582 passed, 0 failed, 1 ignored | **594 passed, 0 failed, 2 ignored** (exit 0) |
+| `cargo test --no-fail-fast -p rollchrome-core --features apple-raw` | 593 passed, 0 failed, 1 ignored | **605 passed, 0 failed, 2 ignored** (exit 0) |
+| `cargo test --no-fail-fast -p rollchrome-core --features film` | 606 passed, 0 failed, 4 ignored | **618 passed, 0 failed, 5 ignored** (exit 0) |
+| `cargo test --no-fail-fast -p rollchrome-core --features film,film-ql` | 620 passed, 0 failed, 4 ignored | **632 passed, 0 failed, 5 ignored** (exit 0) |
+| `cargo test --no-fail-fast -p phototools-desktop` | 26 passed, 0 failed, 0 ignored | **26 passed, 0 failed, 0 ignored** (exit 0) |
+| `cargo test --no-fail-fast -p rollchrome-desktop` | 32 passed, 0 failed, 0 ignored | **33 passed, 0 failed, 0 ignored** (exit 0) |
+| `cargo test --no-fail-fast -p rollchrome-cli` | 8 passed, 0 failed, 0 ignored | **8 passed, 0 failed, 0 ignored** (exit 0) |
+
+New core test target `crates/rollchrome-core/tests/mask_layer_render_tests.rs`: `12 passed; 0 failed; 1 ignored` (exact names: `a_pixel_no_mask_covers_takes_exactly_the_global_arithmetic`, `full_coverage_layer_equals_the_same_tool_applied_globally`, `a_mask_grain_acts_only_where_it_covers_and_matches_global_strength`, `half_opacity_blends_halfway_between_below_and_the_layer`, `masks_stack_in_list_order`, `a_layer_acts_on_top_of_the_global_settings`, `a_mask_lut_missing_from_the_library_is_refused_naming_the_mask`, `a_mask_lut_not_passed_or_with_the_wrong_hash_is_refused_naming_the_mask`, `export_matches_preview_with_eight_layered_masks`, `layered_masks_follow_a_crop_and_a_rotation`, `a_range_mask_does_not_move_with_its_own_layer`, `a_disabled_or_transparent_mask_layer_changes_nothing`, plus `#[ignore] benchmark_layered_masks`).
+
+New desktop test in `crates/rollchrome-desktop/tests/local_tools.rs`: `a_mask_lut_is_resolved_for_the_preview_and_a_missing_one_names_the_mask` (`15 passed; 0 failed` in `local_tools`, `33 passed; 0 failed` in `rollchrome-desktop`).
+
+ML-1 regression test `a_v3_recipe_renders_the_same_bytes_after_the_model_change` and `benchmark_edit_preview` passed unchanged in `cargo test`.
+
+#### Frontend gates
+
+- `npm --prefix frontend/rollchrome run typecheck` — exit 0 (`vue-tsc --build --force` clean)
+- `npm --prefix frontend/rollchrome run build` — exit 0 (`135 modules transformed`, built in 840 ms)
+- `npm --prefix frontend/rollchrome run check:edit` — exit 0 (`PASSED all checks`; Drag p95 = 10.1 ms ≤ 50 ms, Settle p95 = 41.7 ms ≤ 120 ms)
+- `npm --prefix frontend/rollchrome run check:masks` — exit 0 (`15/15` assertions passed)
+- `npm --prefix frontend/rollchrome run check:local-detail` — exit 0 (`8` assertions passed)
+- `npm --prefix frontend/rollchrome run check:export` — exit 0 (`11 browser assertions, Failures: 0`)
+
+### Unverified / Notes
+
+- `benchmark_edit_preview` passed in every dev-profile `cargo test` run, and its unlayered path in `preview.rs` is unchanged (`layers.is_none()` bypasses the layered loop). When additionally invoked manually under `--release`, the host exhibited CPU/thermal contention while charging from 7–10% after wake (Drag min 8.93 ms / median 9.54 ms on first AC run, Settle median 35.0 ms / Drag p95 9.30 ms on earlier battery run, but p95 outlier spikes up to 20.57–23.53 ms on drag and 42.5–59.7 ms on settle tripped the `#[cfg(not(debug_assertions))]` p95 timing assertions). Recommend re-checking `cargo test --release -p rollchrome-core --test media_tests benchmark_edit_preview` on an idle, charged machine during review.
+- Idea for later (G11 — not implemented here): caching per-mask `CompiledLayer` tables and bloom pyramids inside `PreviewSession` keyed by each mask's layer parameters would avoid rebuilding tables/blooms for untouched masks when dragging a global slider or another mask's slider.
 
 ---
 

@@ -532,3 +532,150 @@ fn open_preview_carries_no_warnings_for_a_jpeg() {
 
     assert!(open_res.warnings.is_empty());
 }
+
+#[test]
+fn a_mask_lut_is_resolved_for_the_preview_and_a_missing_one_names_the_mask() {
+    use rollchrome_core::media::edit::{
+        AdjustmentRecipe, LocalAdjustments, LocalDetail, LutRef, Mask, MaskKind, MaskLayer,
+        PreviewStage, PREVIEW_FRAME_HEADER_LEN,
+    };
+
+    let f = fixture();
+    let ledger = Ledger::open(&f.config.database).unwrap();
+    let state = rollchrome_desktop::AppState::new(f.config.clone(), ledger, Arc::new(NoEvents));
+
+    let img_path = f.root.join("masked_lut.jpg");
+    image::RgbImage::from_pixel(48, 32, image::Rgb([128, 128, 128]))
+        .save(&img_path)
+        .unwrap();
+
+    // Non-identity LUT that shifts mid-grey clearly warm so we can confirm it rendered.
+    let cube_path = f.root.join("warm_sky.cube");
+    let cube_content = "\
+TITLE \"Warm Sky\"
+LUT_3D_SIZE 2
+0.0 0.0 0.0
+1.0 0.0 0.0
+0.0 0.8 0.0
+1.0 0.8 0.0
+0.2 0.0 0.5
+1.0 0.2 0.5
+0.2 0.8 0.5
+1.0 0.9 0.6
+";
+    std::fs::write(&cube_path, cube_content).unwrap();
+    let imported = rollchrome_desktop::commands::edit::import_lut_impl(
+        &state,
+        cube_path.to_string_lossy().to_string(),
+    )
+    .unwrap();
+
+    let session_id = rollchrome_desktop::commands::edit::open_preview_impl(
+        &state,
+        img_path.to_string_lossy().to_string(),
+    )
+    .unwrap()
+    .session_id;
+
+    let baseline = rollchrome_desktop::commands::edit::render_preview_impl(
+        &state,
+        session_id.clone(),
+        AdjustmentRecipe::default(),
+        Some(PreviewStage::Drag),
+    )
+    .unwrap();
+
+    let recipe_with_lut = AdjustmentRecipe {
+        masks: vec![Mask {
+            id: "sky".into(),
+            name: "Sky LUT".into(),
+            kind: MaskKind::Linear {
+                start: [0.0, 2.0],
+                end: [0.0, 3.0],
+            },
+            invert: false,
+            opacity: 1.0,
+            enabled: true,
+            adjustments: LocalAdjustments::default(),
+            detail: LocalDetail::default(),
+            layer: MaskLayer {
+                lut: Some(LutRef {
+                    name: imported.name.clone(),
+                    sha256: imported.sha256.clone(),
+                }),
+                lut_intensity: 1.0,
+                ..Default::default()
+            },
+            strokes: Vec::new(),
+            components: Vec::new(),
+        }],
+        ..Default::default()
+    };
+
+    let rendered = rollchrome_desktop::commands::edit::render_preview_impl(
+        &state,
+        session_id.clone(),
+        recipe_with_lut,
+        Some(PreviewStage::Drag),
+    )
+    .unwrap();
+    assert_ne!(
+        &baseline[PREVIEW_FRAME_HEADER_LEN..],
+        &rendered[PREVIEW_FRAME_HEADER_LEN..],
+        "resolved mask LUT must change the preview pixels"
+    );
+
+    let recipe_missing = AdjustmentRecipe {
+        masks: vec![Mask {
+            id: "missing_mask".into(),
+            name: "Warm Shadows".into(),
+            kind: MaskKind::Linear {
+                start: [0.0, 2.0],
+                end: [0.0, 3.0],
+            },
+            invert: false,
+            opacity: 1.0,
+            enabled: true,
+            adjustments: LocalAdjustments::default(),
+            detail: LocalDetail::default(),
+            layer: MaskLayer {
+                lut: Some(LutRef {
+                    name: "DeletedStock.cube".into(),
+                    sha256: "e".repeat(64),
+                }),
+                lut_intensity: 0.8,
+                ..Default::default()
+            },
+            strokes: Vec::new(),
+            components: Vec::new(),
+        }],
+        ..Default::default()
+    };
+
+    let err = rollchrome_desktop::commands::edit::render_preview_impl(
+        &state,
+        session_id,
+        recipe_missing.clone(),
+        Some(PreviewStage::Drag),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("DeletedStock.cube") && err.contains("Warm Shadows"),
+        "missing mask LUT error must name LUT and mask; got: {err}"
+    );
+
+    // Export command also refuses with the mask and LUT names.
+    let out_dir = f.root.join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let export_err = rollchrome_desktop::commands::edit::export_edited_image_impl(
+        &state,
+        img_path.to_string_lossy().to_string(),
+        recipe_missing,
+        out_dir.to_string_lossy().to_string(),
+    )
+    .unwrap_err();
+    assert!(
+        export_err.contains("DeletedStock.cube") && export_err.contains("Warm Shadows"),
+        "export missing mask LUT error must name LUT and mask; got: {export_err}"
+    );
+}

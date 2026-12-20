@@ -1,6 +1,6 @@
 # Mask layers — a mask takes every tool, not a sub-menu of its own
 
-> **Status: decided 2026-12-19 (owner: D1–D5 below). [ML-1](../briefs/ML-1.md) done 2026-12-20; [ML-2](../briefs/ML-2.md) briefed.**
+> **Status: decided 2026-12-19 (owner: D1–D5 below). [ML-1](../briefs/ML-1.md) done 2026-12-20; [ML-2](../briefs/ML-2.md) reported 2026-12-20.**
 > Asked for by the owner after using Edit's masks: *"create a mask and then apply everything —
 > light, LUTs, hues, colour grading, all options — to the mask, not that sub-menu of options
 > within the mask area."* Supersedes decision 3 of the edit plan's Round 3
@@ -124,6 +124,15 @@ Each step is one brief in `docs/briefs/`, implemented by agy on its own branch.
   unchanged, plus a reported (not asserted) run with one, four and eight layered masks.
 - Looks per mask: a look frame rendered from the image below the mask and blended by weight,
   following `blend_local_detail`.
+- **As built (ML-2):** Shared `CompiledLayer` / `CompiledLayers` live in `media/edit/layers.rs`,
+  built once per render borrowing parsed LUTs from `MaskLuts` (no separate per-session table cache
+  was added). Export records interleaved `u16` `WeightPlanes` once during the linear pass (reading
+  `base` for range masks) when post-linear layer stages are active; preview computes weights once
+  per pixel in Pass 1 via `CompiledMasks::weights_at` and keeps them in a 64-pixel stack chunk
+  buffer for Pass 2 (zero heap allocation per pixel for ≤ 8 masks). Masks with identity layers take
+  the existing unlayered path unchanged. `seed_from_source_sha256` hashes composite
+  `"{source_sha256}:{mask_id}"` seeds with FNV-1a rather than truncating to the first 16 hex chars,
+  keeping global grain seeds unchanged.
 
 ### `ML-3` · Edit target in the panel (front end)
 - `EditContext` gains `editTarget` (`'global'` or a mask id) and one routed accessor pair —

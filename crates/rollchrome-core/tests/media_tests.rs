@@ -1365,6 +1365,7 @@ fn preview_and_export_seed_grain_identically_for_an_unsaved_recipe() {
         grain::seed_from_source_sha256, AdjustmentRecipe, FilmGrain, PreviewSession, PreviewStage,
     };
     use rollchrome_core::tools::edit::render_and_write;
+    use rollchrome_core::tools::lut_library::MaskLuts;
     use tempfile::tempdir;
 
     let dir = tempdir().unwrap();
@@ -1400,7 +1401,15 @@ fn preview_and_export_seed_grain_identically_for_an_unsaved_recipe() {
 
     // 4. Export render: falls back to hashing the source file
     let out_dir = dir.path().join("out");
-    let derived = render_and_write(&image_path, &unsaved_recipe, None, &out_dir, "test").unwrap();
+    let derived = render_and_write(
+        &image_path,
+        &unsaved_recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+        "test",
+    )
+    .unwrap();
     assert!(derived.output.exists());
 
     // Verify both resolved to the identical seed

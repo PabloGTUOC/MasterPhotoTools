@@ -387,6 +387,7 @@ fn a_library_folder_containing_a_copied_dcim_is_not_a_card() {
 fn export_edited_image_appends_edit_suffix_and_never_overwrites() {
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_without_exif("flower.jpg", 50, 50);
@@ -398,15 +399,15 @@ fn export_edited_image_appends_edit_suffix_and_never_overwrites() {
         ..Default::default()
     };
 
-    let res1 = export_edited_image(&img, &recipe, None, &out_dir).unwrap();
+    let res1 = export_edited_image(&img, &recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     assert_eq!(res1.path, out_dir.join("flower_edit.jpg"));
     assert!(res1.path.exists());
 
-    let res2 = export_edited_image(&img, &recipe, None, &out_dir).unwrap();
+    let res2 = export_edited_image(&img, &recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     assert_eq!(res2.path, out_dir.join("flower_edit_1.jpg"));
     assert!(res2.path.exists());
 
-    let res3 = export_edited_image(&img, &recipe, None, &out_dir).unwrap();
+    let res3 = export_edited_image(&img, &recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     assert_eq!(res3.path, out_dir.join("flower_edit_2.jpg"));
     assert!(res3.path.exists());
 
@@ -419,6 +420,7 @@ fn export_edited_image_appends_edit_suffix_and_never_overwrites() {
 fn exporting_a_recipe_whose_lut_is_missing_is_refused() {
     use rollchrome_core::media::edit::{AdjustmentRecipe, LutRef};
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_without_exif("photo.jpg", 50, 50);
@@ -433,7 +435,7 @@ fn exporting_a_recipe_whose_lut_is_missing_is_refused() {
         ..AdjustmentRecipe::default()
     };
 
-    let err = export_edited_image(&img, &recipe, None, &out_dir).unwrap_err();
+    let err = export_edited_image(&img, &recipe, None, &MaskLuts::default(), &out_dir).unwrap_err();
     assert!(
         err.to_string().contains("no LUT was provided"),
         "expected missing LUT refusal, got: {err}"
@@ -444,6 +446,7 @@ fn exporting_a_recipe_whose_lut_is_missing_is_refused() {
 fn a_failed_export_leaves_no_file_behind() {
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let bad_img = f.path().join("corrupted.jpg");
@@ -456,7 +459,7 @@ fn a_failed_export_leaves_no_file_behind() {
         ..AdjustmentRecipe::default()
     };
 
-    let err = export_edited_image(&bad_img, &recipe, None, &out_dir);
+    let err = export_edited_image(&bad_img, &recipe, None, &MaskLuts::default(), &out_dir);
     assert!(err.is_err(), "corrupted image export must fail");
 
     let entries: Vec<_> = fs::read_dir(&out_dir).unwrap().flatten().collect();
@@ -470,6 +473,7 @@ fn a_failed_export_leaves_no_file_behind() {
 fn export_refuses_a_destination_on_a_card() {
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image_with_resolver;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let temp = tempfile::tempdir().unwrap();
     let card_root = temp.path().join("card");
@@ -482,8 +486,15 @@ fn export_refuses_a_destination_on_a_card() {
     let recipe = AdjustmentRecipe::default();
     let resolver = |_p: &Path| Some(card_root.clone());
 
-    let err =
-        export_edited_image_with_resolver(&img, &recipe, None, &card_out, resolver).unwrap_err();
+    let err = export_edited_image_with_resolver(
+        &img,
+        &recipe,
+        None,
+        &MaskLuts::default(),
+        &card_out,
+        resolver,
+    )
+    .unwrap_err();
 
     assert!(
         err.to_string()
@@ -496,6 +507,7 @@ fn export_refuses_a_destination_on_a_card() {
 fn exporting_an_untouched_jpeg_preserves_source_bytes_without_reencoding() {
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_without_exif("original.jpg", 100, 100);
@@ -503,7 +515,7 @@ fn exporting_an_untouched_jpeg_preserves_source_bytes_without_reencoding() {
     let out_dir = f.path().join("exports");
 
     let recipe = AdjustmentRecipe::default();
-    let res = export_edited_image(&img, &recipe, None, &out_dir).unwrap();
+    let res = export_edited_image(&img, &recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     let exported_bytes = fs::read(&res.path).unwrap();
 
     assert_eq!(
@@ -517,6 +529,7 @@ fn an_exported_jpeg_keeps_its_orientation_tag_and_capture_date() {
     use phototools_core::media::meta::Orientation;
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_with_tags(
@@ -540,7 +553,7 @@ fn an_exported_jpeg_keeps_its_orientation_tag_and_capture_date() {
         ..AdjustmentRecipe::default()
     };
 
-    let res = export_edited_image(&img, &recipe, None, &out_dir).unwrap();
+    let res = export_edited_image(&img, &recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     assert!(res.path.exists());
 
     let meta_after = read_meta(&res.path).unwrap();
@@ -558,6 +571,7 @@ fn an_exported_jpeg_keeps_its_orientation_tag_and_capture_date() {
 fn a_16_bit_tiff_exports_as_a_16_bit_tiff() {
     use rollchrome_core::media::edit::{decode_image, AdjustmentRecipe, ImageBuffer};
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let mut img16 = image::ImageBuffer::<image::Rgb<u16>, Vec<u16>>::new(20, 20);
@@ -576,7 +590,8 @@ fn a_16_bit_tiff_exports_as_a_16_bit_tiff() {
         ..AdjustmentRecipe::default()
     };
 
-    let res = export_edited_image(&tiff_path, &recipe, None, &out_dir).unwrap();
+    let res =
+        export_edited_image(&tiff_path, &recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     assert!(res.path.exists());
     assert_eq!(res.path.extension().and_then(|s| s.to_str()), Some("tiff"));
 
@@ -1019,6 +1034,7 @@ fn sample_frames_spreads_across_the_folder_rather_than_taking_the_first() {
 fn export_still_carries_metadata_after_the_split() {
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_with_exif("source.jpg", 60, 60, "2025:07:08 12:00:00", "LEICA_M11");
@@ -1029,7 +1045,7 @@ fn export_still_carries_metadata_after_the_split() {
         ..AdjustmentRecipe::default()
     };
 
-    let res = export_edited_image(&img, &recipe, None, &out_dir).unwrap();
+    let res = export_edited_image(&img, &recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     assert!(res.path.exists());
 
     let meta = read_meta(&res.path).unwrap();
@@ -1190,6 +1206,7 @@ fn a_recipe_whose_lut_left_the_library_is_refused_by_name() {
 fn a_recipe_with_only_round_two_adjustments_is_rendered_not_byte_copied() {
     use rollchrome_core::media::edit::{AdjustmentRecipe, CurvePoint, HslAdjustments, ToneCurves};
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_without_exif("original.jpg", 100, 100);
@@ -1211,7 +1228,8 @@ fn a_recipe_with_only_round_two_adjustments_is_rendered_not_byte_copied() {
         ..Default::default()
     };
     assert!(!curves_recipe.is_identity());
-    let res_curves = export_edited_image(&img, &curves_recipe, None, &out_dir).unwrap();
+    let res_curves =
+        export_edited_image(&img, &curves_recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     let curves_bytes = fs::read(&res_curves.path).unwrap();
     assert_ne!(
         curves_bytes, original_bytes,
@@ -1226,7 +1244,8 @@ fn a_recipe_with_only_round_two_adjustments_is_rendered_not_byte_copied() {
         ..Default::default()
     };
     assert!(!hsl_recipe.is_identity());
-    let res_hsl = export_edited_image(&img, &hsl_recipe, None, &out_dir).unwrap();
+    let res_hsl =
+        export_edited_image(&img, &hsl_recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     let hsl_bytes = fs::read(&res_hsl.path).unwrap();
     assert_ne!(
         hsl_bytes, original_bytes,
@@ -1252,6 +1271,7 @@ fn a_recipe_with_only_round_two_adjustments_is_rendered_not_byte_copied() {
 fn edit_export_accepts_a_raw_source() {
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
     use support::dng::DngBuilder;
 
     let f = Fixtures::new();
@@ -1264,7 +1284,13 @@ fn edit_export_accepts_a_raw_source() {
 
     // 1. Identity recipe on RAW source
     let identity_recipe = AdjustmentRecipe::default();
-    let res = export_edited_image(&raw_path, &identity_recipe, None, &out_dir);
+    let res = export_edited_image(
+        &raw_path,
+        &identity_recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+    );
     assert!(
         res.is_ok(),
         "exporting RAW with identity recipe must succeed: {res:?}"
@@ -1284,7 +1310,13 @@ fn edit_export_accepts_a_raw_source() {
         exposure: 0.5,
         ..Default::default()
     };
-    let res2 = export_edited_image(&raw_path, &non_identity_recipe, None, &out_dir2);
+    let res2 = export_edited_image(
+        &raw_path,
+        &non_identity_recipe,
+        None,
+        &MaskLuts::default(),
+        &out_dir2,
+    );
     assert!(
         res2.is_ok(),
         "exporting RAW with non-identity recipe must succeed: {res2:?}"
@@ -1635,6 +1667,7 @@ fn a_recipe_with_only_versions_is_still_identity() {
 fn a_named_version_exports_with_its_name_in_the_file_name() {
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_without_exif("sunset.jpg", 40, 40);
@@ -1647,7 +1680,7 @@ fn a_named_version_exports_with_its_name_in_the_file_name() {
         ..Default::default()
     };
 
-    let res = export_edited_image(&img, &recipe, None, &out_dir).unwrap();
+    let res = export_edited_image(&img, &recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     assert_eq!(res.path, out_dir.join("sunset_edit_B-W-Contrast.jpg"));
     assert!(res.path.exists());
 }
@@ -1656,6 +1689,7 @@ fn a_named_version_exports_with_its_name_in_the_file_name() {
 fn an_unnamed_version_exports_exactly_as_before() {
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_without_exif("portrait.jpg", 40, 40);
@@ -1668,7 +1702,7 @@ fn an_unnamed_version_exports_exactly_as_before() {
         ..Default::default()
     };
 
-    let res = export_edited_image(&img, &recipe, None, &out_dir).unwrap();
+    let res = export_edited_image(&img, &recipe, None, &MaskLuts::default(), &out_dir).unwrap();
     assert_eq!(res.path, out_dir.join("portrait_edit.jpg"));
     assert!(res.path.exists());
 }
@@ -1677,6 +1711,7 @@ fn an_unnamed_version_exports_exactly_as_before() {
 fn a_version_name_cannot_escape_the_output_folder() {
     use rollchrome_core::media::edit::AdjustmentRecipe;
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_without_exif("landscape.jpg", 40, 40);
@@ -1689,7 +1724,14 @@ fn a_version_name_cannot_escape_the_output_folder() {
         version_name: Some("../../x".into()),
         ..Default::default()
     };
-    let res_traversal = export_edited_image(&img, &recipe_traversal, None, &out_dir).unwrap();
+    let res_traversal = export_edited_image(
+        &img,
+        &recipe_traversal,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+    )
+    .unwrap();
     assert_eq!(res_traversal.path.parent(), Some(out_dir.as_path()));
     assert_eq!(
         res_traversal.path.file_name().unwrap(),
@@ -1703,7 +1745,14 @@ fn a_version_name_cannot_escape_the_output_folder() {
         version_name: Some("///".into()),
         ..Default::default()
     };
-    let res_separators = export_edited_image(&img, &recipe_separators, None, &out_dir).unwrap();
+    let res_separators = export_edited_image(
+        &img,
+        &recipe_separators,
+        None,
+        &MaskLuts::default(),
+        &out_dir,
+    )
+    .unwrap();
     assert_eq!(res_separators.path.parent(), Some(out_dir.as_path()));
     assert_eq!(
         res_separators.path.file_name().unwrap(),

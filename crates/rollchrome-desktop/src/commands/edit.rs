@@ -15,7 +15,7 @@ use rollchrome_core::tools::edit::ExportResult;
 use rollchrome_core::tools::lut::{BulkLutParams, BulkLutTool};
 use rollchrome_core::tools::lut_library::{
     find_lut_by_name_or_sha256, import_lut as core_import_lut, list_luts as core_list_luts,
-    resolve_recipe_lut, LutEntry, LutLibraryList,
+    resolve_mask_luts, resolve_recipe_lut, LutEntry, LutLibraryList,
 };
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Response;
@@ -128,12 +128,14 @@ pub fn export_edited_image_with_options_impl(
         }
         None => None,
     };
+    let mask_luts = resolve_mask_luts(&lut_dir, &recipe).map_err(describe)?;
 
     let opts = options.unwrap_or_default();
     rollchrome_core::tools::edit::export_edited_image_with_options(
         &resolved_path,
         &recipe,
         lut_opt.as_ref(),
+        &mask_luts,
         &resolved_out,
         &opts,
     )
@@ -342,9 +344,10 @@ pub fn render_preview_impl(
         }
         None => None,
     };
+    let mask_luts = resolve_mask_luts(&lut_dir, &recipe).map_err(describe)?;
     let stage = stage.unwrap_or(PreviewStage::Drag);
     let frame = state
-        .render_preview(&session_id, &recipe, lut_opt.as_ref(), stage)
+        .render_preview(&session_id, &recipe, lut_opt.as_ref(), &mask_luts, stage)
         .map_err(describe)?;
 
     Ok(encode_preview_frame(&frame))

@@ -36,11 +36,13 @@
 
 use super::brush::{BrushCache, BrushRaster};
 use super::curves::ToneCurvesTable;
+use super::layers::{validate_mask_luts, CompiledLayers};
 use super::lut::Lut;
 use super::masks::{CompiledMasks, LocalAdjustments, Mask, MaskKind, MaskRasters};
 use super::pipeline::{linear_to_srgb, validate_lut, AdjustmentRecipe, ImageBuffer, LinearBuffer};
 use super::raster::{CoverageRaster, StoredRaster};
 use crate::media::histogram::{histogram, Histogram};
+use crate::tools::lut_library::MaskLuts;
 use fast_image_resize as fr;
 use phototools_core::error::Error;
 use rayon::prelude::*;
@@ -515,7 +517,19 @@ impl PreviewSession {
         lut: Option<&Lut>,
         stage: PreviewStage,
     ) -> Result<RgbaFrame, Error> {
+        self.render_with_mask_luts(recipe, lut, &MaskLuts::default(), stage)
+    }
+
+    /// Renders an RGBA8 frame for the requested preview stage with resolved mask-layer LUTs (ML-2).
+    pub fn render_with_mask_luts(
+        &self,
+        recipe: &AdjustmentRecipe,
+        lut: Option<&Lut>,
+        mask_luts: &MaskLuts,
+        stage: PreviewStage,
+    ) -> Result<RgbaFrame, Error> {
         validate_lut(recipe, lut)?;
+        validate_mask_luts(recipe, mask_luts)?;
 
         let effective_recipe;
         let recipe_ref = if recipe.source_sha256.is_empty() && !self.source_sha256.is_empty() {
@@ -651,10 +665,11 @@ impl PreviewSession {
             (proxy.clone(), None)
         };
 
-        let mut frame = render_rgba_frame_masked_with_base(
+        let mut frame = render_rgba_frame_masked_with_base_and_layers(
             &frame_buf,
             recipe_ref,
             lut,
+            mask_luts,
             masks.as_ref(),
             base_ref.as_deref(),
         )?;
@@ -1293,11 +1308,30 @@ pub fn render_rgba_frame_masked(
 
 /// As `render_rgba_frame_masked`, reading incoming linear RGB from `base` (when provided)
 /// for range mask evaluation, while adjusting `proxy` (RP-11b).
-#[allow(clippy::uninit_vec)]
 pub fn render_rgba_frame_masked_with_base(
     proxy: &LinearBuffer,
     recipe: &AdjustmentRecipe,
     lut: Option<&Lut>,
+    masks: Option<&CompiledMasks>,
+    base: Option<&LinearBuffer>,
+) -> Result<RgbaFrame, Error> {
+    render_rgba_frame_masked_with_base_and_layers(
+        proxy,
+        recipe,
+        lut,
+        &MaskLuts::default(),
+        masks,
+        base,
+    )
+}
+
+/// As `render_rgba_frame_masked_with_base`, additionally applying non-identity mask layers (ML-2).
+#[allow(clippy::uninit_vec)]
+pub fn render_rgba_frame_masked_with_base_and_layers(
+    proxy: &LinearBuffer,
+    recipe: &AdjustmentRecipe,
+    lut: Option<&Lut>,
+    mask_luts: &MaskLuts,
     masks: Option<&CompiledMasks>,
     base: Option<&LinearBuffer>,
 ) -> Result<RgbaFrame, Error> {
@@ -1460,6 +1494,8 @@ pub fn render_rgba_frame_masked_with_base(
     };
     let inv_w_bloom = inv_w * bloom_w_f;
 
+    let compiled_layers = CompiledLayers::compile(recipe, masks, mask_luts, w, h)?;
+
     let mut out_bytes = Vec::with_capacity(out_len);
     unsafe {
         out_bytes.set_len(out_len);
@@ -1467,6 +1503,438 @@ pub fn render_rgba_frame_masked_with_base(
 
     let row_out_len = (w * 4) as usize;
     let row_in_len = (w * 3) as usize;
+
+    if let (Some(ref layers), Some(compiled_masks)) = (&compiled_layers, masks) {
+        let inv_h_frame = 1.0 / (h as f32).max(1.0);
+        let h_half = (h.max(1) as f32) * 0.5;
+        let inv_hy_frame = 1.0 / h_half;
+
+        let layer_blooms: Vec<Option<super::looks::ReducedRgbBuffer>> = if layers.has_looks {
+            layers
+                .layers
+                .iter()
+                .map(|layer| {
+                    if layer.has_bloom {
+                        layer.looks.as_ref().and_then(|looks| {
+                            super::looks::build_combined_bloom_with_gains(
+                                proxy, looks, gain_r, gain_g, gain_b, h_val, w_val,
+                            )
+                        })
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let layer_bloom_scales: Vec<(f32, f32)> = layer_blooms
+            .iter()
+            .map(|opt| match opt {
+                Some(b) => (inv_w * b.width as f32, inv_h_frame * b.height as f32),
+                None => (0.0, 0.0),
+            })
+            .collect();
+
+        let n_masks = compiled_masks.active_masks().len();
+        let n_layers = layers.layers.len();
+
+        out_bytes
+            .par_chunks_exact_mut(row_out_len)
+            .zip(proxy.data.par_chunks_exact(row_in_len))
+            .enumerate()
+            .for_each(|(y, (out_row, in_row))| {
+                let y_f = y as f32;
+                let v_vignette = (y_f + 0.5 - compiled_vignette.yc) * compiled_vignette.inv_hy;
+                let v2_vignette = v_vignette * v_vignette;
+                let v_layer_vig = (y_f + 0.5 - h_half) * inv_hy_frame;
+                let v2_layer_vig = v_layer_vig * v_layer_vig;
+
+                let bloom_sampler = bloom_buf.as_ref().map(|b| {
+                    let v_bloom = (y_f + 0.5) * inv_h * bloom_h_f - 0.5;
+                    b.row_sampler(v_bloom)
+                });
+                let layer_bloom_samplers: Vec<Option<super::looks::BilinearRowSampler<'_>>> =
+                    if layers.has_looks {
+                        layer_blooms
+                            .iter()
+                            .enumerate()
+                            .map(|(li, opt)| {
+                                opt.as_ref().map(|b| {
+                                    let v_b = (y_f + 0.5) * layer_bloom_scales[li].1 - 0.5;
+                                    b.row_sampler(v_b)
+                                })
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    };
+
+                let grain_rp = if has_grain {
+                    let py1 = (y_f + 0.5) * inv_w * compiled_grain.k_base;
+                    compiled_grain.row_params(py1)
+                } else {
+                    super::grain::RowGrainParams::default()
+                };
+                let layer_grain_rps: Vec<Option<super::grain::RowGrainParams>> = if layers.has_grain
+                {
+                    layers
+                        .layers
+                        .iter()
+                        .map(|l| l.grain_row_params(y_f, inv_w))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+
+                let cursor = compiled_masks.row(y as u32, w, h);
+                let base_row = base.map(|b| {
+                    let start = y * (w as usize) * 3;
+                    &b.data[start..start + (w as usize) * 3]
+                });
+
+                const CHUNK_SIZE: usize = 64;
+                let mut lin_buf = [[0.0f32; 3]; CHUNK_SIZE];
+                // Stack-allocated chunk weights for up to 8 layers (zero heap alloc per pixel);
+                // row-scoped fallback only when a recipe has more than 8 masks/layers.
+                let mut stack_tmp_weights = [0.0f32; 8];
+                let mut heap_tmp_weights = if n_masks > 8 {
+                    vec![0.0f32; n_masks]
+                } else {
+                    Vec::new()
+                };
+                let mut stack_layer_weights = [[0.0f32; 8]; CHUNK_SIZE];
+                let mut heap_layer_weights = if n_layers > 8 {
+                    vec![0.0f32; CHUNK_SIZE * n_layers]
+                } else {
+                    Vec::new()
+                };
+
+                for (chunk_idx, (out_c, in_c)) in out_row
+                    .chunks_mut(CHUNK_SIZE * 4)
+                    .zip(in_row.chunks(CHUNK_SIZE * 3))
+                    .enumerate()
+                {
+                    let base_x = chunk_idx * CHUNK_SIZE;
+                    let count = in_c.len() / 3;
+
+                    // Pass 1: Linear adjustments + global & layer linear stages, saving weights for Pass 2
+                    for (i, (slot, in_px)) in lin_buf[..count]
+                        .iter_mut()
+                        .zip(in_c.as_chunks::<3>().0.iter())
+                        .enumerate()
+                    {
+                        let (mx, my) = cursor.at(base_x + i);
+                        let (r_base, g_base, b_base) = match base_row {
+                            Some(br) => {
+                                let idx = (base_x + i) * 3;
+                                (br[idx], br[idx + 1], br[idx + 2])
+                            }
+                            None => (in_px[0], in_px[1], in_px[2]),
+                        };
+                        let weights_slice: &mut [f32] = if n_masks <= 8 {
+                            &mut stack_tmp_weights[..n_masks]
+                        } else {
+                            &mut heap_tmp_weights[..n_masks]
+                        };
+                        compiled_masks.weights_at(mx, my, r_base, g_base, b_base, weights_slice);
+
+                        let saved_w: &mut [f32] = if n_layers <= 8 {
+                            &mut stack_layer_weights[i][..n_layers]
+                        } else {
+                            &mut heap_layer_weights[i * n_layers..(i + 1) * n_layers]
+                        };
+                        for (dst, layer) in saved_w.iter_mut().zip(&layers.layers) {
+                            *dst = weights_slice[layer.mask_idx];
+                        }
+
+                        let local = compiled_masks.local_from_weights(weights_slice);
+                        let local_params;
+                        let p = if local.is_zero() {
+                            &global
+                        } else {
+                            local_params = global.with_local(recipe, &local, bright_gamma);
+                            &local_params
+                        };
+
+                        let mut r = in_px[0] * p.gain_r;
+                        let mut g = in_px[1] * p.gain_g;
+                        let mut b = in_px[2] * p.gain_b;
+
+                        let mut y_luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+                        if has_tone {
+                            const INV_H: f32 = 1.0 / (0.65 - 0.18);
+                            const INV_W: f32 = 1.0 / (1.0 - 0.18);
+                            const INV_S: f32 = 1.0 / (0.18 - 0.05);
+                            const INV_B: f32 = 1.0 / (0.18 - 0.02);
+
+                            let delta_ev = if y_luma >= 0.18 {
+                                let w_h = if y_luma >= 0.65 {
+                                    1.0
+                                } else {
+                                    let t = (y_luma - 0.18) * INV_H;
+                                    t * t * (3.0 - 2.0 * t)
+                                };
+                                let w_w = if y_luma >= 1.0 {
+                                    1.0
+                                } else {
+                                    let t = (y_luma - 0.18) * INV_W;
+                                    t * t * (3.0 - 2.0 * t)
+                                };
+                                w_h * p.h_val + w_w * p.w_val
+                            } else {
+                                let w_s = if y_luma <= 0.05 {
+                                    1.0
+                                } else {
+                                    let t = (0.18 - y_luma) * INV_S;
+                                    t * t * (3.0 - 2.0 * t)
+                                };
+                                let w_b = if y_luma <= 0.02 {
+                                    1.0
+                                } else {
+                                    let t = (0.18 - y_luma) * INV_B;
+                                    t * t * (3.0 - 2.0 * t)
+                                };
+                                w_s * p.s_val + w_b * p.b_val
+                            };
+                            if delta_ev != 0.0 {
+                                let factor = delta_ev.exp2();
+                                r *= factor;
+                                g *= factor;
+                                b *= factor;
+                                y_luma *= factor;
+                            }
+                        }
+
+                        if has_tone_curve
+                            && p.has_tone_curve
+                            && y_luma > 1e-7
+                            && (!p.has_brightness || (y_luma - 1.0).abs() > 1e-7)
+                        {
+                            let factor = (p.combined_exp * y_luma.log2()).exp2() * p.combined_scale;
+                            r *= factor;
+                            g *= factor;
+                            b *= factor;
+                            y_luma *= factor;
+                        }
+
+                        if has_sat_vib && (p.sat_term != 1.0 || p.sat_vib != 0.0) {
+                            let max = r.max(g).max(b);
+                            let min = r.min(g).min(b);
+                            let current_sat = if max > 1e-7 {
+                                ((max - min) / max).min(1.0)
+                            } else {
+                                0.0
+                            };
+                            let k = (p.sat_term + p.sat_vib * (1.0 - current_sat)).max(0.0);
+                            r = (y_luma + k * (r - y_luma)).max(0.0);
+                            g = (y_luma + k * (g - y_luma)).max(0.0);
+                            b = (y_luma + k * (b - y_luma)).max(0.0);
+                        }
+
+                        if has_oklab {
+                            if !has_points {
+                                let (hr, hg, hb) = compiled_hsl.apply_linear_srgb(r, g, b);
+                                r = hr;
+                                g = hg;
+                                b = hb;
+                            } else {
+                                let (l, a, b_val) =
+                                    crate::media::edit::color::linear_srgb_to_oklab(r, g, b);
+                                let (l_pt, a_pt, b_pt) = compiled_points.apply(l, a, b_val);
+                                let (final_l, final_a, final_b) = if !compiled_hsl.is_identity {
+                                    let c_sq = a_pt * a_pt + b_pt * b_pt;
+                                    compiled_hsl.apply_with_c_sq(l_pt, a_pt, b_pt, c_sq)
+                                } else {
+                                    (l_pt, a_pt, b_pt)
+                                };
+                                let (hr, hg, hb) = crate::media::edit::color::oklab_to_linear_srgb(
+                                    final_l, final_a, final_b,
+                                );
+                                r = hr.max(0.0);
+                                g = hg.max(0.0);
+                                b = hb.max(0.0);
+                            }
+                        }
+
+                        // Mask-layer linear colour stage, in list order
+                        if layers.has_linear_colour {
+                            for (li, layer) in layers.layers.iter().enumerate() {
+                                if layer.has_linear_colour {
+                                    (r, g, b) = layer.apply_linear_colour(r, g, b, saved_w[li]);
+                                }
+                            }
+                        }
+
+                        let x_f = (base_x + i) as f32;
+
+                        // Global vignette, then mask-layer vignettes
+                        if has_vignette {
+                            let v_gain =
+                                compiled_vignette.gain_with_v(x_f, v_vignette, v2_vignette);
+                            r *= v_gain;
+                            g *= v_gain;
+                            b *= v_gain;
+                        }
+                        if layers.has_vignette {
+                            for (li, layer) in layers.layers.iter().enumerate() {
+                                if layer.vignette.is_some() {
+                                    (r, g, b) = layer.apply_vignette_with_v(
+                                        r,
+                                        g,
+                                        b,
+                                        x_f,
+                                        v_layer_vig,
+                                        v2_layer_vig,
+                                        saved_w[li],
+                                    );
+                                }
+                            }
+                        }
+
+                        // Global looks (bloom + tone mapper), then mask-layer looks
+                        if let Some(ref sampler) = bloom_sampler {
+                            let u_bloom = (x_f + 0.5) * inv_w_bloom - 0.5;
+                            let b_val = sampler.sample(u_bloom);
+                            r += b_val[0];
+                            g += b_val[1];
+                            b += b_val[2];
+                        }
+                        if has_tone_mapper {
+                            r = super::looks::aces_narkowicz(r);
+                            g = super::looks::aces_narkowicz(g);
+                            b = super::looks::aces_narkowicz(b);
+                        }
+                        if layers.has_looks {
+                            for (li, layer) in layers.layers.iter().enumerate() {
+                                if layer.has_looks() {
+                                    let wt = saved_w[li];
+                                    if wt > 0.0 {
+                                        let bloom_sample =
+                                            layer_bloom_samplers[li].as_ref().map(|s| {
+                                                let u_b =
+                                                    (x_f + 0.5) * layer_bloom_scales[li].0 - 0.5;
+                                                s.sample(u_b)
+                                            });
+                                        (r, g, b) = layer.apply_looks(r, g, b, bloom_sample, wt);
+                                    }
+                                }
+                            }
+                        }
+
+                        *slot = [r, g, b];
+                    }
+
+                    // Pass 2: Display transfer + global & layer display stages + byte packing
+                    for (i, (out_px, &[r, g, b])) in out_c
+                        .as_chunks_mut::<4>()
+                        .0
+                        .iter_mut()
+                        .zip(&lin_buf[..count])
+                        .enumerate()
+                    {
+                        let disp_r = fast_linear_to_srgb_table(r, srgb_table);
+                        let disp_g = fast_linear_to_srgb_table(g, srgb_table);
+                        let disp_b = fast_linear_to_srgb_table(b, srgb_table);
+
+                        let (curved_r, curved_g, curved_b) = if curves_table.has_any {
+                            curves_table.apply(disp_r, disp_g, disp_b)
+                        } else {
+                            (disp_r, disp_g, disp_b)
+                        };
+
+                        let (graded_r, graded_g, graded_b) = if has_grading {
+                            super::grading::CompiledGradingTable::apply_table(
+                                grading_lut,
+                                curved_r,
+                                curved_g,
+                                curved_b,
+                            )
+                        } else {
+                            (curved_r, curved_g, curved_b)
+                        };
+
+                        let (mut final_r, mut final_g, mut final_b) = if has_lut {
+                            let lut_inst = lut.unwrap();
+                            let lut_out = if lut_is_unit {
+                                lut_inst.sample_unit([graded_r, graded_g, graded_b])
+                            } else {
+                                lut_inst.sample([graded_r, graded_g, graded_b])
+                            };
+                            (
+                                graded_r + intensity * (lut_out[0] - graded_r),
+                                graded_g + intensity * (lut_out[1] - graded_g),
+                                graded_b + intensity * (lut_out[2] - graded_b),
+                            )
+                        } else {
+                            (graded_r, graded_g, graded_b)
+                        };
+
+                        let saved_w: &[f32] = if n_layers <= 8 {
+                            &stack_layer_weights[i][..n_layers]
+                        } else {
+                            &heap_layer_weights[i * n_layers..(i + 1) * n_layers]
+                        };
+
+                        if layers.has_display_colour {
+                            for (li, layer) in layers.layers.iter().enumerate() {
+                                if layer.has_display_colour {
+                                    (final_r, final_g, final_b) = layer.apply_display_colour(
+                                        final_r,
+                                        final_g,
+                                        final_b,
+                                        saved_w[li],
+                                    );
+                                }
+                            }
+                        }
+
+                        let (mut grain_r, mut grain_g, mut grain_b) = if has_grain {
+                            let x_f = (base_x + i) as f32;
+                            let u = (x_f + 0.5) * inv_w;
+                            let delta = compiled_grain
+                                .sample_delta_with_row(u, &grain_rp, final_r, final_g, final_b);
+                            (final_r + delta, final_g + delta, final_b + delta)
+                        } else {
+                            (final_r, final_g, final_b)
+                        };
+
+                        if layers.has_grain {
+                            let x_f = (base_x + i) as f32;
+                            let u = (x_f + 0.5) * inv_w;
+                            for (li, layer) in layers.layers.iter().enumerate() {
+                                if let Some(ref rp) = layer_grain_rps[li] {
+                                    (grain_r, grain_g, grain_b) = layer.apply_grain_with_row(
+                                        grain_r,
+                                        grain_g,
+                                        grain_b,
+                                        u,
+                                        rp,
+                                        saved_w[li],
+                                    );
+                                }
+                            }
+                        }
+
+                        let r_u8 = (grain_r.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                        let g_u8 = (grain_g.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                        let b_u8 = (grain_b.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                        out_px.copy_from_slice(&[r_u8, g_u8, b_u8, 255]);
+                    }
+                }
+            });
+
+        let histogram = histogram(&out_bytes, w, h)?;
+        return Ok(RgbaFrame {
+            width: w,
+            height: h,
+            bytes: out_bytes,
+            orientation: 1,
+            histogram,
+            to_stored: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+        });
+    }
 
     out_bytes
         .par_chunks_exact_mut(row_out_len)

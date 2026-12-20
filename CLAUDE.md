@@ -130,14 +130,14 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings
 cargo build --workspace
-cargo test --workspace          # 1296 passing (6 ignored) on Mac
+cargo test --workspace          # 1309 passing (7 ignored) on Mac
 cargo test -p phototools-core   # 546 passing — G2
-cargo test -p rollchrome-core   # 582 passing — G2 (no features: the Linux CI's view)
-cargo test -p rollchrome-core --features apple-raw # 593 passing (macOS only)
-cargo test -p rollchrome-core --features film # 606 passing (4 ignored)
-cargo test -p rollchrome-core --features film,film-ql # 620 passing (4 ignored): Qlick Lab's engine (QL-1b)
+cargo test -p rollchrome-core   # 594 passing (2 ignored) — G2 (no features: the Linux CI's view)
+cargo test -p rollchrome-core --features apple-raw # 605 passing (2 ignored) (macOS only)
+cargo test -p rollchrome-core --features film # 618 passing (5 ignored)
+cargo test -p rollchrome-core --features film,film-ql # 632 passing (5 ignored): Qlick Lab's engine (QL-1b)
 cargo test -p phototools-desktop   # 26 passing
-cargo test -p rollchrome-desktop   # 32 passing
+cargo test -p rollchrome-desktop   # 33 passing
 cargo test -p rollchrome-cli       # 8 passing
 ```
 

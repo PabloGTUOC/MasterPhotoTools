@@ -31,8 +31,8 @@ pub use lut::{
     ACCEPTED as BULK_LUT_ACCEPTED,
 };
 pub use lut_library::{
-    find_lut_by_name_or_sha256, find_lut_by_sha256, import_lut, list_luts, resolve_recipe_lut,
-    LutEntry, LutError, LutLibraryList,
+    find_lut_by_name_or_sha256, find_lut_by_sha256, import_lut, list_luts, resolve_mask_luts,
+    resolve_recipe_lut, LutEntry, LutError, LutLibraryList, MaskLuts,
 };
 pub use presets::{
     delete_preset, list_presets, load_preset, rename_preset, save_preset, PresetEntry, PresetError,

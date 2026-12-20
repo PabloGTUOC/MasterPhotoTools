@@ -118,6 +118,7 @@ fn bulk_preset_applies_full_recipe_identically_to_single_export() {
     use rollchrome_core::media::edit::{decode_image, AdjustmentRecipe, ImageBuffer};
     use rollchrome_core::tools::bulk_edit::{BulkEditParams, BulkEditTool};
     use rollchrome_core::tools::edit::export_edited_image;
+    use rollchrome_core::tools::lut_library::MaskLuts;
 
     let f = Fixtures::new();
     let img = f.jpeg_without_exif("photo.jpg", 40, 40);
@@ -132,7 +133,8 @@ fn bulk_preset_applies_full_recipe_identically_to_single_export() {
     };
 
     let single_out = f.path().join("single_out");
-    let single = export_edited_image(&img, &recipe, None, &single_out).unwrap();
+    let single =
+        export_edited_image(&img, &recipe, None, &MaskLuts::default(), &single_out).unwrap();
 
     let bulk_out = f.path().join("bulk_out");
     let params = BulkEditParams::new(

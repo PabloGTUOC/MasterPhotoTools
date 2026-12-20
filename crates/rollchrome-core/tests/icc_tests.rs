@@ -19,6 +19,7 @@ use rollchrome_core::media::edit::pipeline::{
 use rollchrome_core::media::looks::builtin::builtin_look;
 use rollchrome_core::tools::edit::export_edited_image;
 use rollchrome_core::tools::lut::{BulkLutParams, BulkLutTool};
+use rollchrome_core::tools::lut_library::MaskLuts;
 use std::fs;
 use std::process::Command;
 
@@ -454,7 +455,8 @@ fn an_edit_export_of_a_prophoto_tiff_says_srgb_and_carries_no_prophoto_profile()
         contrast: 0.05,
         ..AdjustmentRecipe::default()
     };
-    let result = export_edited_image(&src_path, &recipe, None, &out_dir).expect("export edited");
+    let result = export_edited_image(&src_path, &recipe, None, &MaskLuts::default(), &out_dir)
+        .expect("export edited");
     assert!(result.path.exists());
 
     // 3. Read output tags back with real exiftool

@@ -1,6 +1,6 @@
 # `ML-2` · Rendering mask layers
 
-> **Status:** briefed
+> **Status:** **approved**
 > **Plan:** [`docs/rollchrome/mask-layers-plan.md`](../rollchrome/mask-layers-plan.md), step `ML-2` · **Branch:** `ml-2`, cut from `main` after this brief
 
 One file per piece of work, three sections, filled in turn: the architect briefs, the implementer
@@ -141,7 +141,7 @@ asserted (D2); looks, vignette and grain are local too (D3, D5); up to **eight**
 
 ### Acceptance
 
-- [ ] `rollchrome-core` gains exactly these tests, in `tests/mask_layer_render_tests.rs`. Unless
+- [x] `rollchrome-core` gains exactly these tests, in `tests/mask_layer_render_tests.rs`. Unless
   a test says otherwise, it checks the export **and** the preview (Drag and Settle), 8-bit and
   16-bit, and "within N levels" means the largest channel difference over the frame:
   1. `a_pixel_no_mask_covers_takes_exactly_the_global_arithmetic` — a left-half mask carrying
@@ -177,20 +177,20 @@ asserted (D2); looks, vignette and grain are local too (D3, D5); up to **eight**
   13. `benchmark_layered_masks` — `#[ignore]`, run explicitly. A 6000 × 4000 synthetic frame through
       `PreviewSession`: p95 of Drag and Settle over 30 renders for 0, 1, 4 and 8 full-frame masks,
       each with a curve, HSL, grading, a 33³ LUT and a glow; prints the table, asserts nothing.
-- [ ] `rollchrome-desktop` gains `a_mask_lut_is_resolved_for_the_preview_and_a_missing_one_names_the_mask`.
-- [ ] Each test can fail for the reason its name gives. For test 1, temporarily make the layer
+- [x] `rollchrome-desktop` gains `a_mask_lut_is_resolved_for_the_preview_and_a_missing_one_names_the_mask`.
+- [x] Each test can fail for the reason its name gives. For test 1, temporarily make the layer
   blend use weight 1 everywhere; for test 11, temporarily read the composite instead of the base;
   confirm each fails, revert, and say so in the Report.
-- [ ] The ML-1 test `a_v3_recipe_renders_the_same_bytes_after_the_model_change` and
+- [x] The ML-1 test `a_v3_recipe_renders_the_same_bytes_after_the_model_change` and
   `benchmark_edit_preview` pass unchanged.
-- [ ] Counts (measure the **before** yourself and report it): `rollchrome-core` 582 → 594 passing,
+- [x] Counts (measure the **before** yourself and report it): `rollchrome-core` 582 → 594 passing,
   ignored 1 → 2; `apple-raw` 593 → 605 (2 ignored); `film` 606 → 618 (5 ignored); `film,film-ql`
   620 → 632 (5 ignored); `rollchrome-desktop` 32 → 33; workspace 1296 → 1309 (7 ignored).
   `phototools-core` 546, `phototools-desktop` 26, `rollchrome-cli` 8 unchanged.
-- [ ] The benchmark's table in the Report, run in release on mains power
+- [x] The benchmark's table in the Report, run in release on mains power
   (`cargo test --release -p rollchrome-core --test mask_layer_render_tests benchmark_layered_masks -- --ignored --nocapture`).
   If the Mac is on battery (`pmset -g batt`), run it anyway and say so next to the table.
-- [ ] No `todo!()`, bare lock `unwrap()` or swallowed error on a shipped path (G10); no logic in a
+- [x] No `todo!()`, bare lock `unwrap()` or swallowed error on a shipped path (G10); no logic in a
   binary (G1); `rollchrome-core` passes alone (G2).
 
 ### Gates
@@ -353,3 +353,36 @@ ML-1 regression test `a_v3_recipe_renders_the_same_bytes_after_the_model_change`
 ## Review
 
 *Written by the architect, after re-running the gates on the branch.*
+
+**Approved** (2026-12-20), on `PabloGTUOC/ml-2` at `c650bd0`.
+
+What was checked:
+
+1. **Gates re-run on the branch, on mains power:** `fmt`, both `clippy` runs and `build` clean;
+   workspace 1309 passed / 7 ignored; `phototools-core` 546; `rollchrome-core` 594 (2 ignored);
+   `apple-raw` 605 (2); `film` 618 (5); `film,film-ql` 632 (5); `phototools-desktop` 26;
+   `rollchrome-desktop` 33; `rollchrome-cli` 8 — every number the brief expected.
+2. **Existing tests (G7).** The diff to the seven existing test files is only the `MaskLuts`
+   import, `&MaskLuts::default()` at 56 call sites, and rustfmt re-wrapping those calls: no
+   assertion, name or claim changed. The 13 new tests carry the briefed names; the one new
+   `#[ignore]` is the benchmark the brief asked to be ignored.
+3. **The design.** One weights function (`CompiledMasks::weights_at`) now feeds both `local_at`
+   and the layers, so slider and layer coverage cannot drift; ML-1's byte-identity test still
+   passes. `layers.rs` holds the per-group methods both pipelines call; identity layers compile
+   nothing and take the old path. Mask LUTs are resolved in core (`resolve_mask_luts`) and only
+   called from the desktop and automation (G1), and a missing or mismatched one is refused naming
+   the mask in resolution, validation and compilation.
+4. **One change outside the listed files, accepted:** `grain::seed_from_source_sha256` now takes
+   the 16-hex-digit fast path only when the whole string is hex, so `"{sha}:{mask}"` hashes in full
+   instead of colliding with the global seed. A real source SHA-256 is all hex and seeds exactly as
+   before; the existing grain tests pass.
+5. **The report's warning about `benchmark_edit_preview` in release.** Run in release on mains
+   power on this M4 Pro, back to back: `main` failed it too (painted-mask settle p95 48.0 ms against
+   45 ms) and the branch missed by 1 ms (settle p95 41.0 ms against 40 ms), with medians the same on
+   both (settle 36.1 vs 36.7 ms, four masks 51.6 vs 52.3 ms). The budgets are tight for this machine
+   in release whatever the branch; not a regression of ML-2. The gate (debug profile) passes.
+
+Measured cost, accepted under D2 (no budget for layered masks): one full-frame mask with a curve,
+HSL, grading, LUT and glow adds about 9 ms to a drag and 36 ms to a settle; eight such masks reach
+136 ms / 412 ms. agy's idea of caching each mask's compiled tables and bloom in the session is the
+obvious next speed-up if the owner finds eight heavy masks sluggish; it is not part of this step.

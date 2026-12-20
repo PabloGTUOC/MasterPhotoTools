@@ -113,6 +113,28 @@ try {
     }
   };
 
+  const ensurePresenceSectionOpen = async () => {
+    await page.getByRole('tab', { name: 'Light' }).click();
+    const section = page.locator('[data-testid="section-presence"]');
+    await section.waitFor({ state: 'visible' });
+    const isOpen = await section.evaluate((el) => el.classList.contains('is-open'));
+    if (!isOpen) {
+      await page.locator('button[data-testid="section-presence-toggle"]').click();
+      await page.waitForTimeout(100);
+    }
+  };
+
+  const ensureDetailSectionOpen = async () => {
+    await page.getByRole('tab', { name: 'Detail' }).click();
+    const section = page.locator('[data-testid="section-detail"]');
+    await section.waitFor({ state: 'visible' });
+    const isOpen = await section.evaluate((el) => el.classList.contains('is-open'));
+    if (!isOpen) {
+      await page.locator('button[data-testid="section-detail-toggle"]').click();
+      await page.waitForTimeout(100);
+    }
+  };
+
   // Setup clean stub state
   await page.evaluate(() => {
     window.__STUB__.orientation = 1;
@@ -131,10 +153,11 @@ try {
   await ensureMasksSectionOpen();
 
   // -------------------------------------------------------------------------
-  // 1. The selected mask's panel shows the four sliders with those ranges.
+  // 1. With a mask targeted, Presence shows clarity/texture/dehaze (-100..100)
+  //    and Detail shows sharpening Amount (0..150), all at 0.
   // -------------------------------------------------------------------------
   assertionsRun += 1;
-  console.log("Asserting 1: The selected mask's panel shows the four sliders with those ranges...");
+  console.log('Asserting 1: With a mask targeted, Presence and Detail show the four sliders with those ranges...');
   try {
     const addLinearBtn = page.locator('button[data-testid="add-linear-mask"]');
     await addLinearBtn.waitFor({ state: 'visible' });
@@ -144,17 +167,12 @@ try {
     const maskEditing = page.locator('[data-testid="mask-editing"]');
     await maskEditing.waitFor({ state: 'visible' });
 
-    const maskDetailSection = page.locator('[data-testid="mask-detail-controls"]');
-    await maskDetailSection.waitFor({ state: 'visible' });
-
-    const sliders = [
-      { id: 'mask-clarity', min: -100, max: 100, defaultVal: 0 },
-      { id: 'mask-texture', min: -100, max: 100, defaultVal: 0 },
-      { id: 'mask-dehaze', min: -100, max: 100, defaultVal: 0 },
-      { id: 'mask-sharpness', min: 0, max: 100, defaultVal: 0 },
-    ];
-
-    for (const s of sliders) {
+    await ensurePresenceSectionOpen();
+    for (const s of [
+      { id: 'presence-clarity', min: -100, max: 100, defaultVal: 0 },
+      { id: 'presence-texture', min: -100, max: 100, defaultVal: 0 },
+      { id: 'presence-dehaze', min: -100, max: 100, defaultVal: 0 },
+    ]) {
       const sliderEl = page.locator(`input[data-testid="${s.id}-slider"]`);
       assert.ok(await sliderEl.isVisible(), `Slider ${s.id} must be visible`);
 
@@ -168,6 +186,14 @@ try {
       assert.equal(val, s.defaultVal, `${s.id} default value must be ${s.defaultVal}`);
     }
 
+    await ensureDetailSectionOpen();
+    const amountSlider = page.locator('input[data-testid="detail-sharpen-amount-slider"]');
+    assert.ok(await amountSlider.isVisible(), 'Slider detail-sharpen-amount must be visible');
+    assert.equal(parseFloat(await amountSlider.getAttribute('min') ?? '0'), 0, 'detail-sharpen-amount min must be 0');
+    assert.equal(parseFloat(await amountSlider.getAttribute('max') ?? '0'), 150, 'detail-sharpen-amount max must be 150');
+    const amountVal = parseFloat(await page.locator('input[data-testid="detail-sharpen-amount-number"]').inputValue());
+    assert.equal(amountVal, 0, 'detail-sharpen-amount default value must be 0');
+
     console.log('  Assertion 1 PASSED');
   } catch (err) {
     failures.push({ assertion: 1, error: err });
@@ -180,11 +206,12 @@ try {
   assertionsRun += 1;
   console.log('Asserting 2: Moving Clarity sends Drag renders carrying detail.clarity; release sends Settle...');
   try {
+    await ensurePresenceSectionOpen();
     await page.evaluate(() => {
       window.__STUB__.renders = [];
     });
 
-    const claritySlider = page.locator('input[data-testid="mask-clarity-slider"]');
+    const claritySlider = page.locator('input[data-testid="presence-clarity-slider"]');
     await claritySlider.waitFor({ state: 'visible' });
 
     // Scrub slider: emit input event with value 35
@@ -224,25 +251,27 @@ try {
   }
 
   // -------------------------------------------------------------------------
-  // 3. All four values reach the save payload.
+  // 3. All four values reach the save payload (Amount as sharpen_amount with sharpness 0).
   // -------------------------------------------------------------------------
   assertionsRun += 1;
   console.log('Asserting 3: All four values reach the save payload...');
   try {
+    await ensurePresenceSectionOpen();
     // Set texture to 25
-    await page.locator('input[data-testid="mask-texture-slider"]').evaluate((el) => {
+    await page.locator('input[data-testid="presence-texture-slider"]').evaluate((el) => {
       el.value = '25';
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
     // Set dehaze to 15
-    await page.locator('input[data-testid="mask-dehaze-slider"]').evaluate((el) => {
+    await page.locator('input[data-testid="presence-dehaze-slider"]').evaluate((el) => {
       el.value = '15';
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    // Set sharpness to 40
-    await page.locator('input[data-testid="mask-sharpness-slider"]').evaluate((el) => {
+    // Set sharpening Amount to 40 on Detail tab
+    await ensureDetailSectionOpen();
+    await page.locator('input[data-testid="detail-sharpen-amount-slider"]').evaluate((el) => {
       el.value = '40';
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -256,7 +285,8 @@ try {
     assert.equal(d.clarity, 35, 'Saved clarity must be 35');
     assert.equal(d.texture, 25, 'Saved texture must be 25');
     assert.equal(d.dehaze, 15, 'Saved dehaze must be 15');
-    assert.equal(d.sharpness, 40, 'Saved sharpness must be 40');
+    assert.equal(d.sharpen_amount, 40, 'Saved sharpen_amount must be 40');
+    assert.equal(d.sharpness ?? 0, 0, 'Saved legacy sharpness must be 0');
 
     console.log('  Assertion 3 PASSED');
   } catch (err) {
@@ -270,22 +300,19 @@ try {
   assertionsRun += 1;
   console.log('Asserting 4: One slider release is one undo step, labelled Masks, and undo restores the value...');
   try {
+    await ensurePresenceSectionOpen();
     // Set clarity from 35 to 50
-    await page.locator('input[data-testid="mask-clarity-slider"]').evaluate((el) => {
+    await page.locator('input[data-testid="presence-clarity-slider"]').evaluate((el) => {
       el.value = '50';
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await page.waitForTimeout(450);
 
-    let clarityNow = parseFloat(await page.locator('input[data-testid="mask-clarity-number"]').inputValue());
+    let clarityNow = parseFloat(await page.locator('input[data-testid="presence-clarity-number"]').inputValue());
     assert.equal(clarityNow, 50);
 
-    // Done editing mask to reveal history panel
-    await page.locator('button[data-testid="mask-done"]').click();
-    await page.waitForTimeout(150);
-
-    // Open history section if closed
+    // Open history section (stays enabled while mask is targeted)
     await page.getByRole('tab', { name: 'History' }).click();
     const historySecHeader = page.locator('[data-testid="section-history"] .collapsible-section__header');
     const historyPanel = page.locator('[data-testid="history-panel"]');
@@ -298,24 +325,19 @@ try {
     const label = (await items.first().innerText()).trim();
     assert.ok(label.toLowerCase().includes('masks'), `Expected history label to include "Masks", got "${label}"`);
 
-    // Undo should revert clarity to 35
+    // Undo should revert clarity to 35 and keep the mask targeted
     await page.keyboard.press('Meta+z');
     await page.waitForTimeout(450);
 
-    // Select mask 1 again to inspect restored slider value
-    await ensureMasksSectionOpen();
-    const m1SelectBtn = page.locator('.mask-row button.mask-row__name').first();
-    await m1SelectBtn.click();
-    await page.waitForTimeout(200);
-
-    clarityNow = parseFloat(await page.locator('input[data-testid="mask-clarity-number"]').inputValue());
+    await ensurePresenceSectionOpen();
+    clarityNow = parseFloat(await page.locator('input[data-testid="presence-clarity-number"]').inputValue());
     assert.equal(clarityNow, 35, 'Undo must restore clarity value to 35');
 
     // Redo restores to 50
     await page.keyboard.press('Meta+Shift+z');
     await page.waitForTimeout(450);
 
-    clarityNow = parseFloat(await page.locator('input[data-testid="mask-clarity-number"]').inputValue());
+    clarityNow = parseFloat(await page.locator('input[data-testid="presence-clarity-number"]').inputValue());
     assert.equal(clarityNow, 50, 'Redo must restore clarity value to 50');
 
     console.log('  Assertion 4 PASSED');
@@ -330,14 +352,20 @@ try {
   assertionsRun += 1;
   console.log('Asserting 5: A mask with all four at zero sends no detail field...');
   try {
-    // Set all four sliders to zero through the sliders
-    for (const sliderName of ['mask-clarity', 'mask-texture', 'mask-dehaze', 'mask-sharpness']) {
+    await ensurePresenceSectionOpen();
+    for (const sliderName of ['presence-clarity', 'presence-texture', 'presence-dehaze']) {
       await page.locator(`input[data-testid="${sliderName}-slider"]`).evaluate((el) => {
         el.value = '0';
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
       });
     }
+    await ensureDetailSectionOpen();
+    await page.locator('input[data-testid="detail-sharpen-amount-slider"]').evaluate((el) => {
+      el.value = '0';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
     await page.waitForTimeout(450);
 
     const saved = await page.evaluate(() => window.__STUB__.lastSavedRecipe);
@@ -356,38 +384,37 @@ try {
   assertionsRun += 1;
   console.log("Asserting 6: Selecting another mask shows that mask's own values...");
   try {
+    await ensureMasksSectionOpen();
     // Finish editing mask 1
     await page.locator('button[data-testid="mask-done"]').click();
     await page.waitForTimeout(150);
 
     // Add a second mask (Radial 1)
-    await ensureMasksSectionOpen();
     const addRadialBtn = page.locator('button[data-testid="add-radial-mask"]');
     await addRadialBtn.waitFor({ state: 'visible' });
     await addRadialBtn.click();
     await page.waitForTimeout(200);
 
     // Set clarity on mask 2 to 60
-    await page.locator('input[data-testid="mask-clarity-slider"]').evaluate((el) => {
+    await ensurePresenceSectionOpen();
+    await page.locator('input[data-testid="presence-clarity-slider"]').evaluate((el) => {
       el.value = '60';
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
     await page.waitForTimeout(200);
 
-    let m2Clarity = parseFloat(await page.locator('input[data-testid="mask-clarity-number"]').inputValue());
+    let m2Clarity = parseFloat(await page.locator('input[data-testid="presence-clarity-number"]').inputValue());
     assert.equal(m2Clarity, 60, 'Mask 2 clarity must be 60');
 
     // Switch back to Mask 1
-    await page.locator('button[data-testid="mask-done"]').click();
-    await page.waitForTimeout(150);
     await ensureMasksSectionOpen();
-
     const m1SelectBtn = page.locator('.mask-row button.mask-row__name').first();
     await m1SelectBtn.click();
     await page.waitForTimeout(200);
 
-    let m1Clarity = parseFloat(await page.locator('input[data-testid="mask-clarity-number"]').inputValue());
+    await ensurePresenceSectionOpen();
+    let m1Clarity = parseFloat(await page.locator('input[data-testid="presence-clarity-number"]').inputValue());
     assert.equal(m1Clarity, 0, 'Mask 1 clarity must be its own value (0)');
 
     console.log('  Assertion 6 PASSED');
@@ -402,13 +429,15 @@ try {
   assertionsRun += 1;
   console.log('Asserting 7: A photograph reopened from a saved recipe shows the saved values...');
   try {
+    await ensurePresenceSectionOpen();
     // Set Mask 1 detail values and save
-    await page.locator('input[data-testid="mask-texture-slider"]').evaluate((el) => {
+    await page.locator('input[data-testid="presence-texture-slider"]').evaluate((el) => {
       el.value = '30';
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    await page.locator('input[data-testid="mask-sharpness-slider"]').evaluate((el) => {
+    await ensureDetailSectionOpen();
+    await page.locator('input[data-testid="detail-sharpen-amount-slider"]').evaluate((el) => {
       el.value = '50';
       el.dispatchEvent(new Event('input', { bubbles: true }));
       el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -421,13 +450,13 @@ try {
     }, testPhotoPath);
 
     // Close mask editing
-    await page.locator('button[data-testid="mask-done"]').click();
+    await page.locator('button[data-testid="edit-target-global"]').click();
     await page.waitForTimeout(150);
 
     // Open a different photograph first
     const otherPath = '/Volumes/Photos/other_photo.jpg';
     await page.evaluate((p) => {
-      window.__STUB__.recipesByPath[p] = { version: 2, masks: [] };
+      window.__STUB__.recipesByPath[p] = { version: 4, masks: [] };
     }, otherPath);
     await page.locator('[data-testid="folder-change"]').click();
     await pathInput.fill(otherPath);
@@ -449,10 +478,12 @@ try {
     await m1Btn.click();
     await page.waitForTimeout(200);
 
-    const reloadedTexture = parseFloat(await page.locator('input[data-testid="mask-texture-number"]').inputValue());
-    const reloadedSharp = parseFloat(await page.locator('input[data-testid="mask-sharpness-number"]').inputValue());
+    await ensurePresenceSectionOpen();
+    const reloadedTexture = parseFloat(await page.locator('input[data-testid="presence-texture-number"]').inputValue());
+    await ensureDetailSectionOpen();
+    const reloadedSharp = parseFloat(await page.locator('input[data-testid="detail-sharpen-amount-number"]').inputValue());
     assert.equal(reloadedTexture, 30, 'Reopened photo must display saved texture value 30');
-    assert.equal(reloadedSharp, 50, 'Reopened photo must display saved sharpness value 50');
+    assert.equal(reloadedSharp, 50, 'Reopened photo must display saved sharpen_amount value 50');
 
     console.log('  Assertion 7 PASSED');
   } catch (err) {
@@ -461,42 +492,54 @@ try {
   }
 
   // -------------------------------------------------------------------------
-  // 8. Every new control is at least 40 px, and a missing control fails. Screenshot to layout-proof/.
+  // 8. Every control clears the compact panel rule (32 px), and a missing control fails.
+  //    Screenshot to layout-proof/.
   // -------------------------------------------------------------------------
   assertionsRun += 1;
-  console.log('Asserting 8: Every new control is at least 40 px, and a missing control fails. Screenshot to layout-proof/...');
+  console.log('Asserting 8: Every control is at least 32 px in the adjustment panel, and a missing control fails. Screenshot to layout-proof/...');
   try {
-    const requiredControls = [
-      { name: 'Mask Clarity slider', selector: 'input[data-testid="mask-clarity-slider"]' },
-      { name: 'Mask Clarity number', selector: 'input[data-testid="mask-clarity-number"]' },
-      { name: 'Mask Texture slider', selector: 'input[data-testid="mask-texture-slider"]' },
-      { name: 'Mask Texture number', selector: 'input[data-testid="mask-texture-number"]' },
-      { name: 'Mask Dehaze slider', selector: 'input[data-testid="mask-dehaze-slider"]' },
-      { name: 'Mask Dehaze number', selector: 'input[data-testid="mask-dehaze-number"]' },
-      { name: 'Mask Sharpness slider', selector: 'input[data-testid="mask-sharpness-slider"]' },
-      { name: 'Mask Sharpness number', selector: 'input[data-testid="mask-sharpness-number"]' },
-      { name: 'Mask Done button', selector: 'button[data-testid="mask-done"]' },
-    ];
+    const checkControls = async (controls) => {
+      for (const ctrl of controls) {
+        const el = page.locator(ctrl.selector).first();
+        assert.ok(await el.isVisible(), `${ctrl.name} (${ctrl.selector}) must be visible`);
+        const box = await measureControl(el);
+        assert.ok(box, `${ctrl.name} bounding box must exist`);
+        assert.ok(
+          box.height >= 31.5,
+          `${ctrl.name} height must be at least 32px, got ${box.height}px`
+        );
+        assert.ok(
+          box.width >= 31.5,
+          `${ctrl.name} width must be at least 32px, got ${box.width}px`
+        );
+      }
+    };
 
-    for (const ctrl of requiredControls) {
-      const el = page.locator(ctrl.selector).first();
-      assert.ok(await el.isVisible(), `${ctrl.name} (${ctrl.selector}) must be visible`);
-      const box = await measureControl(el);
-      assert.ok(box, `${ctrl.name} bounding box must exist`);
-      assert.ok(
-        box.height >= box.minSize,
-        `${ctrl.name} height must be at least ${box.minSize}px, got ${box.height}px`
-      );
-      assert.ok(
-        box.width >= box.minSize,
-        `${ctrl.name} width must be at least ${box.minSize}px, got ${box.width}px`
-      );
-    }
+    await ensurePresenceSectionOpen();
+    await checkControls([
+      { name: 'Presence Clarity slider', selector: 'input[data-testid="presence-clarity-slider"]' },
+      { name: 'Presence Clarity number', selector: 'input[data-testid="presence-clarity-number"]' },
+      { name: 'Presence Texture slider', selector: 'input[data-testid="presence-texture-slider"]' },
+      { name: 'Presence Texture number', selector: 'input[data-testid="presence-texture-number"]' },
+      { name: 'Presence Dehaze slider', selector: 'input[data-testid="presence-dehaze-slider"]' },
+      { name: 'Presence Dehaze number', selector: 'input[data-testid="presence-dehaze-number"]' },
+    ]);
 
-    // Capture screenshot to layout-proof/local-detail.png
+    // Capture screenshot to layout-proof/local-detail.png with Presence sliders visible and mask targeted
     await page.screenshot({ path: join(OUT, 'local-detail.png'), fullPage: false });
     assert.ok(existsSync(join(OUT, 'local-detail.png')), 'Screenshot layout-proof/local-detail.png must exist');
     console.log('  Screenshot saved to layout-proof/local-detail.png');
+
+    await ensureDetailSectionOpen();
+    await checkControls([
+      { name: 'Detail Sharpening Amount slider', selector: 'input[data-testid="detail-sharpen-amount-slider"]' },
+      { name: 'Detail Sharpening Amount number', selector: 'input[data-testid="detail-sharpen-amount-number"]' },
+    ]);
+
+    await ensureMasksSectionOpen();
+    await checkControls([
+      { name: 'Mask Done button', selector: 'button[data-testid="mask-done"]' },
+    ]);
 
     console.log('  Assertion 8 PASSED');
   } catch (err) {

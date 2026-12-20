@@ -5,9 +5,8 @@ import CollapsibleSection from '../../components/CollapsibleSection.vue';
 import AdjustmentSlider from '../../components/AdjustmentSlider.vue';
 
 const {
-  selectedMask,
   resetPresence,
-  recipe,
+  target,
   loading,
   isReadOnly,
   onPresenceSliderInput,
@@ -19,14 +18,13 @@ const {
   <CollapsibleSection
     title="Presence"
     test-id="section-presence"
-    v-show="!selectedMask"
     :default-open="false"
     @reset="resetPresence"
   >
     <div class="presence-panel" data-testid="presence-panel">
       <AdjustmentSlider
         label="Clarity"
-        :model-value="recipe.detail?.clarity ?? 0"
+        :model-value="target.detail.clarity"
         :min="-100"
         :max="100"
         :step="1"
@@ -38,7 +36,7 @@ const {
       />
       <AdjustmentSlider
         label="Texture"
-        :model-value="recipe.detail?.texture ?? 0"
+        :model-value="target.detail.texture"
         :min="-100"
         :max="100"
         :step="1"
@@ -50,7 +48,7 @@ const {
       />
       <AdjustmentSlider
         label="Dehaze"
-        :model-value="recipe.detail?.dehaze ?? 0"
+        :model-value="target.detail.dehaze"
         :min="-100"
         :max="100"
         :step="1"

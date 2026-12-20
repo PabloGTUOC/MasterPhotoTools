@@ -5,9 +5,8 @@ import CollapsibleSection from '../../components/CollapsibleSection.vue';
 import AdjustmentSlider from '../../components/AdjustmentSlider.vue';
 
 const {
-  selectedMask,
   resetEffects,
-  recipe,
+  target,
   loading,
   isReadOnly,
   onVignetteSliderInput,
@@ -21,7 +20,6 @@ const {
   <CollapsibleSection
     title="Effects"
     test-id="section-effects"
-    v-show="!selectedMask"
     :default-open="false"
     @reset="resetEffects"
   >
@@ -30,7 +28,7 @@ const {
         <div class="effects-group-title">Vignette</div>
         <AdjustmentSlider
           label="Amount"
-          :model-value="recipe.vignette?.amount ?? 0"
+          :model-value="target.vignette?.amount ?? 0"
           :min="-100"
           :max="100"
           :step="1"
@@ -42,7 +40,7 @@ const {
         />
         <AdjustmentSlider
           label="Midpoint"
-          :model-value="recipe.vignette?.midpoint ?? 50"
+          :model-value="target.vignette?.midpoint ?? 50"
           :min="0"
           :max="100"
           :step="1"
@@ -55,7 +53,7 @@ const {
         />
         <AdjustmentSlider
           label="Roundness"
-          :model-value="recipe.vignette?.roundness ?? 0"
+          :model-value="target.vignette?.roundness ?? 0"
           :min="-100"
           :max="100"
           :step="1"
@@ -67,7 +65,7 @@ const {
         />
         <AdjustmentSlider
           label="Feather"
-          :model-value="recipe.vignette?.feather ?? 50"
+          :model-value="target.vignette?.feather ?? 50"
           :min="0"
           :max="100"
           :step="1"
@@ -84,7 +82,7 @@ const {
         <div class="effects-group-title">Film Grain</div>
         <AdjustmentSlider
           label="Amount"
-          :model-value="recipe.grain?.amount ?? 0"
+          :model-value="target.grain?.amount ?? 0"
           :min="0"
           :max="100"
           :step="1"
@@ -96,7 +94,7 @@ const {
         />
         <AdjustmentSlider
           label="Size"
-          :model-value="recipe.grain?.size ?? 25"
+          :model-value="target.grain?.size ?? 25"
           :min="0"
           :max="100"
           :step="1"
@@ -108,7 +106,7 @@ const {
         />
         <AdjustmentSlider
           label="Roughness"
-          :model-value="recipe.grain?.roughness ?? 50"
+          :model-value="target.grain?.roughness ?? 50"
           :min="0"
           :max="100"
           :step="1"

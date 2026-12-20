@@ -5,12 +5,12 @@ import CollapsibleSection from '../../components/CollapsibleSection.vue';
 import AdjustmentSlider from '../../components/AdjustmentSlider.vue';
 
 const {
-  selectedMask,
+  isMaskTargeted,
   resetBasic,
   sessionId,
   loading,
   triggerAutoTone,
-  recipe,
+  target,
   onRecipeValueInput,
   onRecipeValueChange,
   eyedropperTarget,
@@ -26,7 +26,6 @@ const {
   <CollapsibleSection
     title="Basic"
     test-id="section-basic"
-    v-show="!selectedMask"
     :default-open="true"
     @reset="resetBasic"
   >
@@ -35,15 +34,15 @@ const {
         type="button"
         class="ghost auto-tone-btn"
         data-testid="auto-tone-btn"
-        :disabled="!sessionId || loading"
-        title="Auto Tone: Exposure, Whites, Blacks"
+        :disabled="!sessionId || loading || isMaskTargeted"
+        :title="isMaskTargeted ? 'Global only' : 'Auto Tone: Exposure, Whites, Blacks'"
         @click.stop="triggerAutoTone"
       >
         Auto
       </button>
     </template>
     <AdjustmentSlider
-      v-model="recipe.exposure"
+      v-model="target.exposure"
       label="Exposure"
       :min="-5.0"
       :max="5.0"
@@ -55,7 +54,7 @@ const {
     />
 
     <AdjustmentSlider
-      v-model="recipe.contrast"
+      v-model="target.contrast"
       label="Contrast"
       :min="-100"
       :max="100"
@@ -66,7 +65,7 @@ const {
     />
 
     <AdjustmentSlider
-      v-model="recipe.highlights"
+      v-model="target.highlights"
       label="Highlights"
       :min="-100"
       :max="100"
@@ -77,7 +76,7 @@ const {
     />
 
     <AdjustmentSlider
-      v-model="recipe.shadows"
+      v-model="target.shadows"
       label="Shadows"
       :min="-100"
       :max="100"
@@ -88,7 +87,7 @@ const {
     />
 
     <AdjustmentSlider
-      v-model="recipe.whites"
+      v-model="target.whites"
       label="Whites"
       :min="-100"
       :max="100"
@@ -99,7 +98,7 @@ const {
     />
 
     <AdjustmentSlider
-      v-model="recipe.blacks"
+      v-model="target.blacks"
       label="Blacks"
       :min="-100"
       :max="100"
@@ -110,7 +109,7 @@ const {
     />
 
     <AdjustmentSlider
-      v-model="recipe.brightness"
+      v-model="target.brightness"
       label="Brightness"
       :min="-100"
       :max="100"
@@ -122,7 +121,7 @@ const {
 
     <div class="wb-slider-row">
       <AdjustmentSlider
-        v-model="recipe.temperature"
+        v-model="target.temperature"
         label="Temperature"
         :min="-100"
         :max="100"
@@ -149,7 +148,7 @@ const {
     </div>
 
     <AdjustmentSlider
-      v-model="recipe.tint"
+      v-model="target.tint"
       label="Tint"
       :min="-100"
       :max="100"
@@ -161,7 +160,7 @@ const {
     />
 
     <AdjustmentSlider
-      v-model="recipe.saturation"
+      v-model="target.saturation"
       label="Saturation"
       :min="-100"
       :max="100"
@@ -173,7 +172,7 @@ const {
     />
 
     <AdjustmentSlider
-      v-model="recipe.vibrance"
+      v-model="target.vibrance"
       label="Vibrance"
       :min="-100"
       :max="100"
@@ -185,7 +184,7 @@ const {
     />
 
     <AdjustmentSlider
-      v-model="recipe.hue"
+      v-model="target.hue"
       label="Hue"
       :min="-180"
       :max="180"

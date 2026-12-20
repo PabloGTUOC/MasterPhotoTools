@@ -5,9 +5,8 @@ import CollapsibleSection from '../../components/CollapsibleSection.vue';
 import CurveEditor from '../../components/CurveEditor.vue';
 
 const {
-  selectedMask,
   resetToneCurve,
-  recipe,
+  target,
   loading,
   isReadOnly,
   onCurvesInput,
@@ -19,12 +18,11 @@ const {
   <CollapsibleSection
     title="Tone Curve"
     test-id="section-tone-curve"
-    v-show="!selectedMask"
     :default-open="false"
     @reset="resetToneCurve"
   >
     <CurveEditor
-      :model-value="recipe.curves"
+      :model-value="target.curves"
       test-id="tone-curve-editor"
       :disabled="loading || isReadOnly"
       @update:model-value="onCurvesInput"

@@ -4,7 +4,6 @@ import { EDIT_CONTEXT } from './context';
 import CollapsibleSection from '../../components/CollapsibleSection.vue';
 
 const {
-  selectedMask,
   newSnapshotName,
   loading,
   sessionId,
@@ -20,7 +19,6 @@ const {
   <CollapsibleSection
     title="Snapshots"
     test-id="section-snapshots"
-    v-show="!selectedMask"
     :default-open="false"
   >
     <div class="snapshots-panel" data-testid="snapshots-panel">

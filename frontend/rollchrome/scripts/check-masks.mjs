@@ -615,31 +615,31 @@ try {
   await page.waitForTimeout(200);
 
   // -------------------------------------------------------------------------
-  // Extra: Mask limit (4) still enforced; components not counted against 4-mask limit.
+  // Extra: Mask limit (8) still enforced; components not counted against 8-mask limit.
   // -------------------------------------------------------------------------
-  console.log('Asserting extra: Mask limit (4) still enforced; components not counted against 4-mask limit...');
-  // We currently have 1 mask (old_linear). Add 3 more to reach 4.
-  await page.locator('button[data-testid="add-radial-mask"]').click();
-  await page.waitForTimeout(200);
-  await page.locator('button[data-testid="mask-done"]').click();
-  await page.waitForTimeout(200);
-
-  await page.locator('button[data-testid="add-brush-mask"]').click();
-  await page.waitForTimeout(200);
-  await page.locator('button[data-testid="mask-done"]').click();
-  await page.waitForTimeout(200);
-
-  await page.locator('button[data-testid="add-luminance-mask"]').click();
-  await page.waitForTimeout(200);
-  await page.locator('button[data-testid="mask-done"]').click();
-  await page.waitForTimeout(200);
+  console.log('Asserting extra: Mask limit (8) still enforced; components not counted against 8-mask limit...');
+  // We currently have 1 mask (old_linear). Add 7 more to reach 8.
+  for (const addBtnId of [
+    'add-radial-mask',
+    'add-brush-mask',
+    'add-luminance-mask',
+    'add-linear-mask',
+    'add-linear-mask',
+    'add-linear-mask',
+    'add-linear-mask',
+  ]) {
+    await page.locator(`button[data-testid="${addBtnId}"]`).click();
+    await page.waitForTimeout(150);
+    await page.locator('button[data-testid="mask-done"]').click();
+    await page.waitForTimeout(150);
+  }
 
   // All 8 mask add buttons must be disabled
   for (const btnId of ['add-linear-mask', 'add-radial-mask', 'add-brush-mask', 'add-luminance-mask', 'add-colour-mask', 'add-background-mask', 'add-subject-mask', 'add-sky-mask']) {
     const btn = page.locator(`button[data-testid="${btnId}"]`);
     const dis = await btn.isDisabled();
     if (!dis) {
-      failures.push(`Extra: Mask button ${btnId} not disabled at limit of 4 masks`);
+      failures.push(`Extra: Mask button ${btnId} not disabled at limit of 8 masks`);
     }
   }
 
@@ -650,7 +650,7 @@ try {
   const addCompLinear = page.locator('button[data-testid="add-component-linear"]');
   const isCompLinDis = await addCompLinear.isDisabled();
   if (isCompLinDis) {
-    failures.push('Extra: Adding component incorrectly disabled by 4-mask limit');
+    failures.push('Extra: Adding component incorrectly disabled by 8-mask limit');
   }
   await page.locator('button[data-testid="mask-done"]').click();
   await page.waitForTimeout(200);
@@ -747,11 +747,11 @@ try {
   }
 
   // -------------------------------------------------------------------------
-  // 14. UI-17: Selecting a mask switches to Masks, shows mask-editing & global-put-away,
-  //     disables other 4 tabs (click & ArrowRight skip), deselecting re-enables them.
+  // 14. ML-3: Selecting a mask pin with Light active keeps Light active, keeps all
+  //     tabs enabled, shows the mask in the target bar, and Done returns it to Global.
   // -------------------------------------------------------------------------
   assertionsRun += 1;
-  console.log('Asserting 14: UI-17 mask-tab lock, disabled tabs, and deselect recovery...');
+  console.log('Asserting 14: ML-3 mask pin keeps active tab, tabs enabled, target bar shows mask, Done returns to Global...');
   await page.locator('button[data-testid="mask-done"]').click();
   await page.waitForTimeout(100);
   // Add a radial mask (which places a clickable pin on the photograph), then exit mask editing and switch to Light
@@ -765,51 +765,32 @@ try {
     failures.push('Assertion 14: Light tab should be active before selecting mask pin');
   }
 
-  // Select the radial mask via its pin on the photograph while Light tab is active -> must switch to Masks
+  // Select the radial mask via its pin on the photograph while Light tab is active -> Light stays active
   await page.locator('[data-testid^="mask-pin-"]').first().click();
   await page.waitForTimeout(100);
 
-  const masksTabSelected = await page.locator('#edit-tab-masks').getAttribute('aria-selected');
-  const editingVisible = await page.locator('#edit-tab-masks-panel [data-testid="mask-editing"]').isVisible();
-  const putAwayVisible = await page.locator('#edit-tab-masks-panel [data-testid="global-put-away"]').isVisible();
-  if (masksTabSelected !== 'true' || !editingVisible || !putAwayVisible) {
-    failures.push(`Assertion 14: Mask selection must keep Masks tab active and show mask-editing & global-put-away (${JSON.stringify({ masksTabSelected, editingVisible, putAwayVisible })})`);
+  const lightTabStillSelected = await page.locator('#edit-tab-light').getAttribute('aria-selected');
+  const targetName14 = (await page.locator('[data-testid="edit-target-name"]').textContent())?.trim();
+  if (lightTabStillSelected !== 'true' || targetName14 !== 'Radial 1') {
+    failures.push(`Assertion 14: Clicking mask pin must keep Light tab active and show Radial 1 in target bar (${JSON.stringify({ lightTabStillSelected, targetName14 })})`);
   }
 
-  for (const tabVal of ['light', 'colour', 'detail', 'history']) {
+  for (const tabVal of ['light', 'colour', 'detail', 'masks', 'history']) {
     const tabBtn = page.locator(`#edit-tab-${tabVal}`);
     const ariaDisabled = await tabBtn.getAttribute('aria-disabled');
-    const titleAttr = await tabBtn.getAttribute('title');
-    if (ariaDisabled !== 'true' || titleAttr !== 'Finish editing the mask first') {
-      failures.push(`Assertion 14: Tab ${tabVal} must have aria-disabled="true" and title="Finish editing the mask first", got ariaDisabled=${ariaDisabled}, title=${titleAttr}`);
-    }
-    // Clicking a disabled tab must do nothing
-    await tabBtn.click({ force: true });
-    await page.waitForTimeout(50);
-    if ((await page.locator('#edit-tab-masks').getAttribute('aria-selected')) !== 'true') {
-      failures.push(`Assertion 14: Clicking disabled tab ${tabVal} must not switch away from Masks`);
+    if (ariaDisabled === 'true' || (await tabBtn.isDisabled())) {
+      failures.push(`Assertion 14: Tab ${tabVal} must not be disabled while a mask is targeted, got ariaDisabled=${ariaDisabled}`);
     }
   }
 
-  // ArrowRight from Masks must skip disabled tabs
-  await page.locator('#edit-tab-masks').focus();
-  await page.keyboard.press('ArrowRight');
+  // Switch to Masks tab and click Done -> returns target bar to Global
+  await page.locator('#edit-tab-masks').click();
   await page.waitForTimeout(50);
-  if ((await page.locator('#edit-tab-masks').getAttribute('aria-selected')) !== 'true') {
-    failures.push('Assertion 14: ArrowRight while mask is selected must skip disabled tabs');
-  }
-
-  // Deselecting re-enables all tabs and leaves Masks active
   await page.locator('button[data-testid="mask-done"]').click();
   await page.waitForTimeout(100);
-  if ((await page.locator('#edit-tab-masks').getAttribute('aria-selected')) !== 'true') {
-    failures.push('Assertion 14: Deselecting mask must leave Masks tab active');
-  }
-  for (const tabVal of ['light', 'colour', 'detail', 'history']) {
-    const tabBtn = page.locator(`#edit-tab-${tabVal}`);
-    if ((await tabBtn.isDisabled()) || (await tabBtn.getAttribute('aria-disabled')) === 'true') {
-      failures.push(`Assertion 14: Tab ${tabVal} must be re-enabled after deselecting mask`);
-    }
+  const targetTextAfterDone = (await page.locator('[data-testid="edit-target"]').textContent())?.trim();
+  if (targetTextAfterDone !== 'Global') {
+    failures.push(`Assertion 14: Done must return target bar to Global, got "${targetTextAfterDone}"`);
   }
 
   // -------------------------------------------------------------------------

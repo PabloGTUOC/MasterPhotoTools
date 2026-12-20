@@ -23,6 +23,8 @@ const props = defineProps<{
   selected: string | null;
   canPaste: boolean;
   disabled?: boolean;
+  /** When true (mask targeted), global-only actions are disabled with title "Global only". */
+  globalOnly?: boolean;
   showResetAll?: boolean;
   save: (name: string, overwrite: boolean) => Promise<void>;
   rename: (from: string, to: string) => Promise<void>;
@@ -211,7 +213,8 @@ const submitLabel = computed(() => {
         class="preset-bar__select"
         data-testid="preset-select"
         :value="hasSelection ? selected : ''"
-        :disabled="disabled || presets.length === 0"
+        :title="globalOnly ? 'Global only' : undefined"
+        :disabled="disabled || globalOnly || presets.length === 0"
         @change="onSelect"
       >
         <option value="" disabled>{{ presets.length ? 'Apply a preset…' : 'No presets saved yet' }}</option>
@@ -222,8 +225,8 @@ const submitLabel = computed(() => {
         type="button"
         class="ghost preset-bar__clipboard-btn"
         data-testid="copy-settings-btn"
-        title="Copy settings (⌘C)"
-        :disabled="disabled"
+        :title="globalOnly ? 'Global only' : 'Copy settings (⌘C)'"
+        :disabled="disabled || globalOnly"
         @click="emit('copy')"
       >
         Copy
@@ -232,8 +235,8 @@ const submitLabel = computed(() => {
         type="button"
         class="ghost preset-bar__clipboard-btn"
         data-testid="paste-settings-btn"
-        title="Paste settings (⌘V)"
-        :disabled="disabled || !canPaste"
+        :title="globalOnly ? 'Global only' : 'Paste settings (⌘V)'"
+        :disabled="disabled || globalOnly || !canPaste"
         @click="emit('paste')"
       >
         Paste
@@ -268,7 +271,8 @@ const submitLabel = computed(() => {
           class="ghost preset-bar__menu-item"
           role="menuitem"
           data-testid="preset-save-btn"
-          :disabled="disabled"
+          :title="globalOnly ? 'Global only' : undefined"
+          :disabled="disabled || globalOnly"
           @click="open({ kind: 'save', name: '', replacing: false })"
         >
           Save as preset…

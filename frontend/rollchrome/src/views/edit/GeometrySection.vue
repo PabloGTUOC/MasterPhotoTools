@@ -5,7 +5,7 @@ import CollapsibleSection from '../../components/CollapsibleSection.vue';
 import AdjustmentSlider from '../../components/AdjustmentSlider.vue';
 
 const {
-  selectedMask,
+  isMaskTargeted,
   resetGeometry,
   isCropMode,
   toggleCropMode,
@@ -27,8 +27,9 @@ const {
   <CollapsibleSection
     title="Geometry"
     test-id="section-geometry"
-    v-show="!selectedMask"
     :default-open="false"
+    :reset-disabled="isMaskTargeted"
+    :reset-title="isMaskTargeted ? 'Global only' : undefined"
     @reset="resetGeometry"
   >
     <div class="geometry-panel" data-testid="geometry-panel">
@@ -39,6 +40,8 @@ const {
           class="secondary geometry-btn geometry-crop-btn"
           :class="{ active: isCropMode }"
           data-testid="crop-mode-toggle-btn"
+          :disabled="isMaskTargeted"
+          :title="isMaskTargeted ? 'Global only' : undefined"
           @click="toggleCropMode"
         >
           {{ isCropMode ? 'Done Cropping' : 'Crop' }}
@@ -53,6 +56,8 @@ const {
           v-model="selectedAspect"
           class="geometry-select"
           data-testid="geometry-aspect-select"
+          :disabled="isMaskTargeted"
+          :title="isMaskTargeted ? 'Global only' : undefined"
           @change="onAspectChange"
         >
           <option value="original">Original</option>
@@ -77,6 +82,8 @@ const {
         :max="45.0"
         :step="0.1"
         unit="°"
+        :disabled="isMaskTargeted"
+        :title="isMaskTargeted ? 'Global only' : undefined"
         test-id="geometry-straighten"
         @update:model-value="onStraightenInput"
         @change="onStraightenChange"
@@ -88,7 +95,8 @@ const {
           type="button"
           class="secondary geometry-btn"
           data-testid="rotate-ccw-btn"
-          title="Rotate 90° CCW"
+          :disabled="isMaskTargeted"
+          :title="isMaskTargeted ? 'Global only' : 'Rotate 90° CCW'"
           @click="rotateCCW"
         >
           ↺ -90°
@@ -97,7 +105,8 @@ const {
           type="button"
           class="secondary geometry-btn"
           data-testid="rotate-cw-btn"
-          title="Rotate 90° CW"
+          :disabled="isMaskTargeted"
+          :title="isMaskTargeted ? 'Global only' : 'Rotate 90° CW'"
           @click="rotateCW"
         >
           ↻ +90°
@@ -107,7 +116,8 @@ const {
           class="secondary geometry-btn"
           :class="{ active: isFlipH }"
           data-testid="flip-h-btn"
-          title="Flip Horizontal"
+          :disabled="isMaskTargeted"
+          :title="isMaskTargeted ? 'Global only' : 'Flip Horizontal'"
           @click="toggleFlipH"
         >
           ⇄ Flip H
@@ -117,7 +127,8 @@ const {
           class="secondary geometry-btn"
           :class="{ active: isFlipV }"
           data-testid="flip-v-btn"
-          title="Flip Vertical"
+          :disabled="isMaskTargeted"
+          :title="isMaskTargeted ? 'Global only' : 'Flip Vertical'"
           @click="toggleFlipV"
         >
           ⇅ Flip V
@@ -181,6 +192,11 @@ const {
 
 .geometry-select:focus {
   border-color: var(--focus-ring);
+}
+
+.geometry-select:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .geometry-actions {

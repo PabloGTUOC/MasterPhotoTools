@@ -171,6 +171,7 @@ npm --prefix frontend/rollchrome run check:detail   # RP-7 detail acceptance, me
 npm --prefix frontend/rollchrome run check:export   # RP-9 export acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:point    # RP-10 point colour acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:masks    # RP-11 masks acceptance, measured in a browser
+npm --prefix frontend/rollchrome run check:mask-layers # ML-3 mask layers panel acceptance, measured in a browser (21 assertions)
 npm --prefix frontend/rollchrome run check:local-detail # RP-11b local detail acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:object   # RP-11c object mask acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:people   # RP-11d people mask acceptance, measured in a browser
@@ -182,7 +183,7 @@ npm --prefix frontend/rollchrome run check:batch-layout # UI-5 Batch in two colu
 ```
 
 `check:layout` and `check:ingest` drive Chromium and write screenshots to
-`frontend/web/layout-proof/`; `check:edit`, `check:bulk-lut`, `check:develop`, `check:viewing`, `check:colour`, `check:history`, `check:versions`, `check:detail`, `check:export`, `check:point`, `check:masks`, `check:local-detail`, `check:object`, `check:people` and `check:shell` drive Chromium and write screenshots to
+`frontend/web/layout-proof/`; `check:edit`, `check:bulk-lut`, `check:develop`, `check:viewing`, `check:colour`, `check:history`, `check:versions`, `check:detail`, `check:export`, `check:point`, `check:masks`, `check:mask-layers`, `check:local-detail`, `check:object`, `check:people` and `check:shell` drive Chromium and write screenshots to
 `frontend/rollchrome/layout-proof/`. They assert **numbers**, not shapes — a change that makes the grid
 or preview slower or unwindows it fails them.
 

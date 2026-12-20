@@ -5,10 +5,9 @@ import CollapsibleSection from '../../components/CollapsibleSection.vue';
 import AdjustmentSlider from '../../components/AdjustmentSlider.vue';
 
 const {
-  selectedMask,
   resetDetail,
   zoom,
-  recipe,
+  target,
   loading,
   isReadOnly,
   onDetailSliderInput,
@@ -22,7 +21,6 @@ const {
   <CollapsibleSection
     title="Detail"
     test-id="section-detail"
-    v-show="!selectedMask"
     :default-open="false"
     @reset="resetDetail"
   >
@@ -39,7 +37,7 @@ const {
         <div class="detail-group-title">Sharpening</div>
         <AdjustmentSlider
           label="Amount"
-          :model-value="recipe.detail?.sharpen_amount ?? 0"
+          :model-value="target.detail.sharpen_amount"
           :min="0"
           :max="150"
           :step="1"
@@ -51,7 +49,7 @@ const {
         />
         <AdjustmentSlider
           label="Radius"
-          :model-value="recipe.detail?.sharpen_radius ?? 1.0"
+          :model-value="target.detail.sharpen_radius"
           :min="0.5"
           :max="3.0"
           :step="0.1"
@@ -63,7 +61,7 @@ const {
         />
         <AdjustmentSlider
           label="Masking"
-          :model-value="recipe.detail?.sharpen_masking ?? 0"
+          :model-value="target.detail.sharpen_masking"
           :min="0"
           :max="100"
           :step="1"
@@ -79,7 +77,7 @@ const {
         <div class="detail-group-title">Noise reduction</div>
         <AdjustmentSlider
           label="Luminance"
-          :model-value="recipe.detail?.noise_luminance ?? 0"
+          :model-value="target.detail.noise_luminance"
           :min="0"
           :max="100"
           :step="1"
@@ -91,7 +89,7 @@ const {
         />
         <AdjustmentSlider
           label="Colour"
-          :model-value="recipe.detail?.noise_colour ?? 0"
+          :model-value="target.detail.noise_colour"
           :min="0"
           :max="100"
           :step="1"
@@ -108,7 +106,7 @@ const {
           type="button"
           class="ghost hot-pixels-toggle-btn"
           data-testid="detail-hot-pixels-toggle"
-          :class="{ active: recipe.detail?.hot_pixels ?? false }"
+          :class="{ active: target.detail.hot_pixels }"
           :disabled="loading || isReadOnly"
           title="Remove hot pixels"
           @click="toggleHotPixels"

@@ -18,6 +18,8 @@ const props = withDefaults(
     defaultOpen?: boolean;
     showReset?: boolean;
     resetLabel?: string;
+    resetDisabled?: boolean;
+    resetTitle?: string;
     disabled?: boolean;
     changed?: boolean;
     testId?: string;
@@ -26,6 +28,8 @@ const props = withDefaults(
     defaultOpen: true,
     showReset: true,
     resetLabel: 'Reset',
+    resetDisabled: false,
+    resetTitle: undefined,
     disabled: false,
     changed: false,
     testId: undefined,
@@ -46,7 +50,7 @@ function toggle() {
 }
 
 function handleReset() {
-  if (props.disabled) return;
+  if (props.disabled || props.resetDisabled) return;
   emit('reset');
 }
 </script>
@@ -98,7 +102,8 @@ function handleReset() {
           type="button"
           class="ghost collapsible-section__reset-btn"
           :data-testid="testId ? `${testId}-reset` : undefined"
-          :disabled="disabled"
+          :disabled="disabled || resetDisabled"
+          :title="resetTitle"
           @click.stop="handleReset"
         >
           {{ resetLabel }}

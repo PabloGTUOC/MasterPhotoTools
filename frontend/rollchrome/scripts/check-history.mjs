@@ -559,19 +559,20 @@ try {
   await page.locator('button[data-testid="add-radial-mask"]').click();
   await page.waitForTimeout(300);
 
-  // Verify mask is selected (global adjustments put away notice visible)
-  const putAwayVisibleBefore = await page.locator('[data-testid="global-put-away"]').isVisible();
-  if (!putAwayVisibleBefore) {
-    failures.push('Assertion 7: Global put-away notice should be visible when mask is selected');
+  // Verify mask is selected via the target bar
+  const targetMaskVisibleBefore = await page.locator('[data-testid="edit-target-name"]').isVisible();
+  if (!targetMaskVisibleBefore) {
+    failures.push('Assertion 7: Target bar should show the mask name when a mask is selected');
   }
 
   // Undo mask creation
   await pressUndo();
   await page.waitForTimeout(400);
 
-  const putAwayVisibleAfter = await page.locator('[data-testid="global-put-away"]').isVisible();
-  if (putAwayVisibleAfter) {
-    failures.push('Assertion 7: Mask should be deselected after undoing its creation');
+  const targetMaskVisibleAfter = await page.locator('[data-testid="edit-target-name"]').isVisible();
+  const targetTextAfter = (await page.locator('[data-testid="edit-target"]').textContent())?.trim();
+  if (targetMaskVisibleAfter || targetTextAfter !== 'Global') {
+    failures.push(`Assertion 7: Mask should be deselected after undoing its creation (target bar: "${targetTextAfter}")`);
   }
 
   // -------------------------------------------------------------------------

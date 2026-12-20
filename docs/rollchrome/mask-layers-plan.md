@@ -1,6 +1,6 @@
 # Mask layers — a mask takes every tool, not a sub-menu of its own
 
-> **Status: decided 2026-12-19 (owner: D1–D5 below). [ML-1](../briefs/ML-1.md) done 2026-12-20; [ML-2](../briefs/ML-2.md) done 2026-12-20; [ML-3](../briefs/ML-3.md) briefed.**
+> **Status: decided 2026-12-19 (owner: D1–D5 below). [ML-1](../briefs/ML-1.md) done 2026-12-20; [ML-2](../briefs/ML-2.md) done 2026-12-20; [ML-3](../briefs/ML-3.md) reported.**
 > Asked for by the owner after using Edit's masks: *"create a mask and then apply everything —
 > light, LUTs, hues, colour grading, all options — to the mask, not that sub-menu of options
 > within the mask area."* Supersedes decision 3 of the edit plan's Round 3
@@ -155,6 +155,17 @@ Each step is one brief in `docs/briefs/`, implemented by agy on its own branch.
   (sampled from the preview); global-only controls are disabled; `Esc` returns to Global;
   eight masks can be added and a ninth cannot; `check:edit-layout` still finds nothing clipped at
   1024 px.
+- **As built (ML-3):** `useEditTarget(recipe, selectedMask)` in `frontend/rollchrome/src/views/edit/target.ts`
+  exposes a single reactive target object with writable computed getters/setters matching the
+  existing section field names (`exposure`, `curves`, `hsl`, `lut`, `detail`, `vignette`, `grain`,
+  etc.), plus `resetDetail()` and `applyWhiteBalancePick()` so nothing outside `target.ts` branches
+  on where a tool value lives. `EditTargetBar.vue` sits above the tool tabs (`Global` or `Editing
+  mask <name>` + `Global` button) and `.adjustment-panel--mask-target` highlights the panel border
+  with `--accent`. Global-only controls (`GeometrySection`, Auto Tone, `PresetBar` apply/copy/paste/save
+  and `⌘C`/`⌘V` shortcuts) are disabled with `title="Global only"` while a mask is targeted;
+  `preset-menu-btn` and `reset-all-btn` remain enabled. `check:mask-layers` verifies all 21 UI and
+  recipe/save-payload assertions against the edit harness (pixel-level mask rendering was already
+  verified in ML-2's `mask_layer_render_tests.rs`).
 
 ### `ML-4` · Documents and the Mac check
 `edit-plan.md` Round 3 decision 3 marked superseded with a link here; the `masks.rs` module comment;

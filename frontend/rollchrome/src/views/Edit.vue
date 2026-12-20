@@ -23,6 +23,21 @@ const moduleEditTab = vueRef<EditInspectorTab>('light');
  */
 import { computed, inject, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue';
 import { EDIT_CONTEXT } from './edit/context';
+import EditTargetBar from './edit/EditTargetBar.vue';
+import {
+  createDefaultDetail,
+  createDefaultGrain,
+  createDefaultLooks,
+  createDefaultVignette,
+  createIdentityCurves,
+  createIdentityGrading,
+  createIdentityHsl,
+  isMaskDetailAtRest,
+  isMaskLayerAtRest,
+  useEditTarget,
+  ZERO_LOCAL_ADJUSTMENTS,
+  ZERO_LOCAL_DETAIL,
+} from './edit/target';
 import BasicSection from './edit/BasicSection.vue';
 import PresenceSection from './edit/PresenceSection.vue';
 import MasksSection from './edit/MasksSection.vue';
@@ -47,8 +62,6 @@ import type {
   Geometry,
   HslAdjustments,
   LutLibraryList,
-  LocalAdjustments,
-  LocalDetail,
   LutRef,
   Mask,
   MaskComponent,
@@ -89,36 +102,13 @@ const exportPopoverRef = ref<HTMLDivElement | null>(null);
 const exportPopoverPos = ref({ bottom: 0, right: 0 });
 const masksTabPanelRef = ref<HTMLDivElement | null>(null);
 
-const editTabOptions = computed<SegmentedOption[]>(() => {
-  const maskActive = selectedMask.value !== null;
-  return [
-    {
-      value: 'light',
-      label: 'Light',
-      disabled: maskActive,
-      title: maskActive ? 'Finish editing the mask first' : undefined,
-    },
-    {
-      value: 'colour',
-      label: 'Colour',
-      disabled: maskActive,
-      title: maskActive ? 'Finish editing the mask first' : undefined,
-    },
-    {
-      value: 'detail',
-      label: 'Detail',
-      disabled: maskActive,
-      title: maskActive ? 'Finish editing the mask first' : undefined,
-    },
-    { value: 'masks', label: 'Masks' },
-    {
-      value: 'history',
-      label: 'History',
-      disabled: maskActive,
-      title: maskActive ? 'Finish editing the mask first' : undefined,
-    },
-  ];
-});
+const editTabOptions: SegmentedOption[] = [
+  { value: 'light', label: 'Light' },
+  { value: 'colour', label: 'Colour' },
+  { value: 'detail', label: 'Detail' },
+  { value: 'masks', label: 'Masks' },
+  { value: 'history', label: 'History' },
+];
 
 function updateExportPopoverPos() {
   const btn = exportSettingsBtnRef.value;
@@ -347,8 +337,8 @@ const frameToStored = ref<Affine>([1, 0, 0, 0, 1, 0]);
 const selectedMaskId = ref<string | null>(null);
 const showMaskOverlay = ref(false);
 const maskCanvasRef = ref<HTMLCanvasElement | null>(null);
-/** The four-mask speed budget (edit plan, Round 3): each mask costs every frame. */
-const MASK_LIMIT = 4;
+/** Up to eight masks per photograph (mask-layers plan, D4). */
+const MASK_LIMIT = 8;
 let maskSeq = 0;
 
 // ED-21: the brush. Its settings belong to the tool, not to a mask, so they carry over
@@ -549,23 +539,9 @@ const currentGradingWheelDef = computed(() => {
   return GRADING_WHEELS.find((w) => w.key === selectedGradingWheel.value) ?? GRADING_WHEELS[0];
 });
 
-function createDefaultDetail(): Detail {
-  return {
-    sharpen_amount: 0,
-    sharpen_radius: 1.0,
-    sharpen_masking: 0,
-    noise_luminance: 0,
-    noise_colour: 0,
-    hot_pixels: false,
-    clarity: 0,
-    texture: 0,
-    dehaze: 0,
-  };
-}
-
 function createIdentityRecipe(sourceSha = ''): AdjustmentRecipe {
   return {
-    version: 2,
+    version: 4,
     source_sha256: sourceSha,
     exposure: 0.0,
     temperature: 0.0,
@@ -581,30 +557,9 @@ function createIdentityRecipe(sourceSha = ''): AdjustmentRecipe {
     blacks: 0.0,
     brightness: 0.0,
     hue: 0.0,
-    curves: {
-      luma: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-      red: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-      green: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-      blue: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-    },
-    hsl: {
-      red: { hue: 0, saturation: 0, luminance: 0 },
-      orange: { hue: 0, saturation: 0, luminance: 0 },
-      yellow: { hue: 0, saturation: 0, luminance: 0 },
-      green: { hue: 0, saturation: 0, luminance: 0 },
-      aqua: { hue: 0, saturation: 0, luminance: 0 },
-      blue: { hue: 0, saturation: 0, luminance: 0 },
-      purple: { hue: 0, saturation: 0, luminance: 0 },
-      magenta: { hue: 0, saturation: 0, luminance: 0 },
-    },
-    grading: {
-      shadows: { hue: 0, saturation: 0, luminance: 0 },
-      midtones: { hue: 0, saturation: 0, luminance: 0 },
-      highlights: { hue: 0, saturation: 0, luminance: 0 },
-      global: { hue: 0, saturation: 0, luminance: 0 },
-      blending: 50,
-      balance: 0,
-    },
+    curves: createIdentityCurves(),
+    hsl: createIdentityHsl(),
+    grading: createIdentityGrading(),
     geometry: null,
     vignette: null,
     grain: null,
@@ -620,6 +575,10 @@ function createIdentityRecipe(sourceSha = ''): AdjustmentRecipe {
 }
 
 const recipe = ref<AdjustmentRecipe>(createIdentityRecipe());
+const masks = computed<Mask[]>(() => recipe.value.masks ?? []);
+const selectedMask = computed(() => masks.value.find((m) => m.id === selectedMaskId.value) ?? null);
+const isMaskTargeted = computed(() => selectedMask.value !== null);
+const target = useEditTarget(recipe, selectedMask);
 
 // ---------------------------------------------------------------------------
 // History and Snapshots state (RP-5)
@@ -699,7 +658,7 @@ function toggleEyedropper() {
 
 function togglePointColourEyedropper() {
   if (isCropMode.value || isBefore.value || compareMode.value !== 'off' || !sessionId.value) return;
-  if ((recipe.value.point_colours?.length ?? 0) >= 8) return;
+  if (target.point_colours.length >= 8) return;
   eyedropperTarget.value = eyedropperTarget.value === 'point-colour' ? null : 'point-colour';
 }
 
@@ -736,8 +695,8 @@ function startObjectSelection(maskId: string | null = null, componentIndex: numb
 const selectedPointIndex = ref<number>(-1);
 
 const selectedPoint = computed(() => {
-  const points = recipe.value.point_colours;
-  if (!points || selectedPointIndex.value < 0 || selectedPointIndex.value >= points.length) {
+  const points = target.point_colours;
+  if (selectedPointIndex.value < 0 || selectedPointIndex.value >= points.length) {
     return null;
   }
   return points[selectedPointIndex.value];
@@ -748,26 +707,33 @@ function selectPoint(idx: number) {
 }
 
 function deleteSelectedPoint() {
-  const points = recipe.value.point_colours;
-  if (!points || selectedPointIndex.value < 0 || selectedPointIndex.value >= points.length) return;
-  points.splice(selectedPointIndex.value, 1);
-  if (points.length === 0) {
+  const points = target.point_colours;
+  if (selectedPointIndex.value < 0 || selectedPointIndex.value >= points.length) return;
+  const next = points.filter((_, idx) => idx !== selectedPointIndex.value);
+  target.point_colours = next;
+  if (next.length === 0) {
     selectedPointIndex.value = -1;
-  } else if (selectedPointIndex.value >= points.length) {
-    selectedPointIndex.value = points.length - 1;
+  } else if (selectedPointIndex.value >= next.length) {
+    selectedPointIndex.value = next.length - 1;
   }
-  commitRecipeChange('Point colour');
+  commitTargetChange('Point colour');
 }
 
 function onPointColourSliderInput(prop: 'hue_shift' | 'saturation' | 'luminance' | 'range', val: number) {
-  if (!selectedPoint.value) return;
-  selectedPoint.value[prop] = val;
+  const idx = selectedPointIndex.value;
+  const points = target.point_colours;
+  if (idx < 0 || idx >= points.length) return;
+  const next = points.map((pt, i) => (i === idx ? { ...pt, [prop]: val } : pt));
+  target.point_colours = next;
   onRecipeValueInput();
 }
 
 function onPointColourSliderChange(prop: 'hue_shift' | 'saturation' | 'luminance' | 'range', val: number) {
-  if (!selectedPoint.value) return;
-  selectedPoint.value[prop] = val;
+  const idx = selectedPointIndex.value;
+  const points = target.point_colours;
+  if (idx < 0 || idx >= points.length) return;
+  const next = points.map((pt, i) => (i === idx ? { ...pt, [prop]: val } : pt));
+  target.point_colours = next;
   onRecipeValueChange();
 }
 
@@ -822,12 +788,12 @@ async function onEyedropperSample(e: MouseEvent | PointerEvent) {
   const [a, b, c, d, ee, f] = frameToStored.value;
   const storedX = a * uFrame + b * vFrame + c;
   const storedY = d * uFrame + ee * vFrame + f;
-  const target = eyedropperTarget.value;
-  if (target !== 'object') {
+  const targetMode = eyedropperTarget.value;
+  if (targetMode !== 'object') {
     exitEyedropper();
   }
 
-  if (target === 'object') {
+  if (targetMode === 'object') {
     if (objectInFlight) return;
     objectInFlight = true;
     const add = !e.altKey;
@@ -937,31 +903,28 @@ async function onEyedropperSample(e: MouseEvent | PointerEvent) {
       }
       if (notice.value?.text === OBJECT_LOOKING) dismissNotice();
     }
-  } else if (target === 'white-balance') {
+  } else if (targetMode === 'white-balance') {
     try {
       const pick = await desktop.whiteBalanceAt(sessionId.value, storedX, storedY);
       const before = JSON.parse(JSON.stringify(recipe.value));
-      recipe.value.temperature = Math.round(pick.temperature);
-      recipe.value.tint = Math.round(pick.tint);
-      commitRecipeChange('White balance');
-      const tempSign = pick.temperature > 0 ? '+' : '';
-      const tintSign = pick.tint > 0 ? '+' : '';
-      const clampedNote = pick.clamped ? ' (slider range reached)' : '';
+      const applied = target.applyWhiteBalancePick(pick.temperature, pick.tint);
+      commitTargetChange('White balance');
+      const tempSign = applied.temperature > 0 ? '+' : '';
+      const tintSign = applied.tint > 0 ? '+' : '';
+      const clampedNote = pick.clamped || applied.clamped ? ' (slider range reached)' : '';
       showNotice(
-        `WB: Temp ${tempSign}${Math.round(pick.temperature)}, Tint ${tintSign}${Math.round(pick.tint)}${clampedNote}`,
+        `WB: Temp ${tempSign}${applied.temperature}, Tint ${tintSign}${applied.tint}${clampedNote}`,
         before,
       );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       showNotice(`Cannot balance here: ${msg}`);
     }
-  } else if (target === 'point-colour') {
+  } else if (targetMode === 'point-colour') {
     try {
       const pick = await desktop.colourAt(sessionId.value, storedX, storedY);
-      if (!recipe.value.point_colours) {
-        recipe.value.point_colours = [];
-      }
-      if (recipe.value.point_colours.length >= 8) {
+      const existing = target.point_colours;
+      if (existing.length >= 8) {
         showNotice('Cannot add more than 8 point colours');
         return;
       }
@@ -974,14 +937,15 @@ async function onEyedropperSample(e: MouseEvent | PointerEvent) {
         saturation: 0,
         luminance: 0,
       };
-      recipe.value.point_colours.push(newPoint);
-      selectedPointIndex.value = recipe.value.point_colours.length - 1;
-      commitRecipeChange('Point colour');
+      const next = [...existing, newPoint];
+      target.point_colours = next;
+      selectedPointIndex.value = next.length - 1;
+      commitTargetChange('Point colour');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       showNotice(`Cannot pick colour: ${msg}`);
     }
-  } else if (target === 'colour-range-mask') {
+  } else if (targetMode === 'colour-range-mask') {
     try {
       const pick = await desktop.colourAt(sessionId.value, storedX, storedY);
       if (masks.value.length >= MASK_LIMIT) {
@@ -1015,7 +979,7 @@ async function onEyedropperSample(e: MouseEvent | PointerEvent) {
       const msg = err instanceof Error ? err.message : String(err);
       showNotice(`Cannot pick colour: ${msg}`);
     }
-  } else if (target === 'colour-range-repick') {
+  } else if (targetMode === 'colour-range-repick') {
     try {
       const pick = await desktop.colourAt(sessionId.value, storedX, storedY);
       const m = selectedMask.value;
@@ -1038,7 +1002,7 @@ async function onEyedropperSample(e: MouseEvent | PointerEvent) {
       const msg = err instanceof Error ? err.message : String(err);
       showNotice(`Cannot pick colour: ${msg}`);
     }
-  } else if (target === 'colour-range-component') {
+  } else if (targetMode === 'colour-range-component') {
     try {
       const pick = await desktop.colourAt(sessionId.value, storedX, storedY);
       const m = selectedMask.value;
@@ -1067,7 +1031,7 @@ async function onEyedropperSample(e: MouseEvent | PointerEvent) {
 }
 
 async function triggerAutoTone() {
-  if (!sessionId.value || loading.value) return;
+  if (!sessionId.value || loading.value || selectedMask.value) return;
   try {
     const res = await desktop.autoTone(sessionId.value);
     const before = JSON.parse(JSON.stringify(recipe.value));
@@ -1101,9 +1065,9 @@ const BW_BANDS = [
 
 type BwBandKey = (typeof BW_BANDS)[number]['key'];
 
-const isBwActive = computed(() => !!recipe.value.black_and_white);
+const isBwActive = computed(() => !!target.black_and_white);
 
-const lastBwMix = ref<BlackAndWhite>({
+const ZERO_BW_MIX: BlackAndWhite = {
   red: 0,
   orange: 0,
   yellow: 0,
@@ -1112,43 +1076,50 @@ const lastBwMix = ref<BlackAndWhite>({
   blue: 0,
   purple: 0,
   magenta: 0,
-});
+};
+
+const lastBwMixByTarget = new Map<string, BlackAndWhite>();
+
+function currentTargetKey(): string {
+  return selectedMaskId.value ?? 'global';
+}
+
+function getLastBwMix(): BlackAndWhite {
+  return lastBwMixByTarget.get(currentTargetKey()) ?? ZERO_BW_MIX;
+}
 
 function toggleBlackAndWhite() {
-  if (recipe.value.black_and_white) {
-    lastBwMix.value = { ...recipe.value.black_and_white };
-    recipe.value.black_and_white = null;
+  const key = currentTargetKey();
+  if (target.black_and_white) {
+    lastBwMixByTarget.set(key, { ...target.black_and_white });
+    target.black_and_white = null;
   } else {
-    recipe.value.black_and_white = { ...lastBwMix.value };
+    target.black_and_white = { ...getLastBwMix() };
   }
-  commitRecipeChange('Black & white');
+  commitTargetChange('Black & white');
 }
 
 function getBwBand(key: BwBandKey): number {
-  return recipe.value.black_and_white?.[key] ?? 0;
+  return target.black_and_white?.[key] ?? 0;
 }
 
 function onBwSliderInput(key: BwBandKey, val: number) {
-  if (!recipe.value.black_and_white) {
-    recipe.value.black_and_white = { ...lastBwMix.value };
-  }
-  recipe.value.black_and_white[key] = val;
-  lastBwMix.value[key] = val;
+  const next: BlackAndWhite = { ...(target.black_and_white ?? getLastBwMix()), [key]: val };
+  target.black_and_white = next;
+  lastBwMixByTarget.set(currentTargetKey(), { ...next });
   onRecipeValueInput();
 }
 
 function onBwSliderChange(key: BwBandKey, val: number) {
-  if (!recipe.value.black_and_white) {
-    recipe.value.black_and_white = { ...lastBwMix.value };
-  }
-  recipe.value.black_and_white[key] = val;
-  lastBwMix.value[key] = val;
+  const next: BlackAndWhite = { ...(target.black_and_white ?? getLastBwMix()), [key]: val };
+  target.black_and_white = next;
+  lastBwMixByTarget.set(currentTargetKey(), { ...next });
   onRecipeValueChange();
 }
 
 const isBwMixDefault = computed(() => {
-  if (!recipe.value.black_and_white) return true;
-  const bw = recipe.value.black_and_white;
+  if (!target.black_and_white) return true;
+  const bw = target.black_and_white;
   return (
     bw.red === 0 &&
     bw.orange === 0 &&
@@ -1162,18 +1133,10 @@ const isBwMixDefault = computed(() => {
 });
 
 function resetBwMix() {
-  if (recipe.value.black_and_white) {
-    recipe.value.black_and_white = {
-      red: 0,
-      orange: 0,
-      yellow: 0,
-      green: 0,
-      aqua: 0,
-      blue: 0,
-      purple: 0,
-      magenta: 0,
-    };
-    lastBwMix.value = { ...recipe.value.black_and_white };
+  if (target.black_and_white) {
+    const reset = { ...ZERO_BW_MIX };
+    target.black_and_white = reset;
+    lastBwMixByTarget.set(currentTargetKey(), { ...reset });
     onRecipeValueChange();
   }
 }
@@ -2096,6 +2059,10 @@ function commitRecipeChange(explicitLabel?: string) {
   scheduleSave(explicitLabel);
 }
 
+function commitTargetChange(globalLabel?: string) {
+  commitRecipeChange(selectedMask.value ? 'Masks' : globalLabel);
+}
+
 function undoStep() {
   const restored = history.undo();
   if (!restored) return;
@@ -2396,17 +2363,17 @@ function deleteVersion(name: string) {
 }
 
 function setLut(lut: LutRef | null) {
-  recipe.value.lut = lut;
+  target.lut = lut;
   onRecipeValueChange();
 }
 
 function setLutIntensity(val: number) {
-  recipe.value.lut_intensity = val;
+  target.lut_intensity = val;
   onRecipeValueInput();
 }
 
 function onLutIntensityChange(val: number) {
-  recipe.value.lut_intensity = val;
+  target.lut_intensity = val;
   onRecipeValueChange();
 }
 
@@ -2546,7 +2513,7 @@ function handleKeyDown(e: KeyboardEvent) {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && !e.shiftKey && !e.altKey) {
     if (e.key === 'c' || e.key === 'v') {
-      if (!sessionId.value || document.querySelector('[role="dialog"]')) return;
+      if (!sessionId.value || selectedMask.value || document.querySelector('[role="dialog"]')) return;
       e.preventDefault();
       if (e.key === 'c') copySettings();
       else pasteSettings();
@@ -2686,25 +2653,7 @@ function normaliseRecipe(existing: AdjustmentRecipe, sourceSha: string): Adjustm
   };
 }
 
-const ZERO_LOCAL: LocalAdjustments = {
-  exposure: 0,
-  contrast: 0,
-  highlights: 0,
-  shadows: 0,
-  whites: 0,
-  blacks: 0,
-  temperature: 0,
-  tint: 0,
-  saturation: 0,
-  vibrance: 0,
-};
-
-const ZERO_LOCAL_DETAIL: LocalDetail = {
-  clarity: 0,
-  texture: 0,
-  dehaze: 0,
-  sharpness: 0,
-};
+const ZERO_LOCAL = ZERO_LOCAL_ADJUSTMENTS;
 
 /** A mask from disk with every field the panel binds, as core's serde defaults fill them. */
 function normaliseMask(m: Mask): Mask {
@@ -2753,20 +2702,11 @@ function cleanRecipeForSave(r: AdjustmentRecipe): AdjustmentRecipe {
       if (!m.components || m.components.length === 0) {
         delete m.components;
       }
-      if (
-        !m.detail ||
-        ((m.detail.clarity ?? 0) === 0 &&
-          (m.detail.texture ?? 0) === 0 &&
-          (m.detail.dehaze ?? 0) === 0 &&
-          (m.detail.sharpness ?? 0) === 0 &&
-          (m.detail.noise_luminance ?? 0) === 0 &&
-          (m.detail.noise_colour ?? 0) === 0 &&
-          (m.detail.sharpen_amount ?? 0) === 0 &&
-          (m.detail.sharpen_radius ?? null) === null &&
-          (m.detail.sharpen_masking ?? null) === null &&
-          !(m.detail.hot_pixels ?? false))
-      ) {
+      if (isMaskDetailAtRest(m.detail)) {
         delete m.detail;
+      }
+      if (isMaskLayerAtRest(m.layer)) {
+        delete m.layer;
       }
     }
   }
@@ -2832,7 +2772,7 @@ function undoReplace() {
 }
 
 async function applyPreset(name: string) {
-  if (!sessionId.value) return;
+  if (!sessionId.value || selectedMask.value) return;
   try {
     const preset = await desktop.loadPreset(name);
     selectedPreset.value = name;
@@ -2844,6 +2784,7 @@ async function applyPreset(name: string) {
 }
 
 async function savePreset(name: string, overwrite: boolean) {
+  if (selectedMask.value) return;
   await desktop.savePreset(name, recipe.value, overwrite);
   await refreshPresets();
   selectedPreset.value = name;
@@ -2865,14 +2806,14 @@ async function deletePreset(name: string) {
 }
 
 function copySettings() {
-  if (!sessionId.value) return;
+  if (!sessionId.value || selectedMask.value) return;
   copyToClipboard(recipe.value, fileName(sourcePath.value));
   showNotice(`Copied settings from ${fileName(sourcePath.value)}.`);
 }
 
 function pasteSettings() {
   const copied = copiedSettings.value;
-  if (!copied || !sessionId.value) return;
+  if (!copied || !sessionId.value || selectedMask.value) return;
   selectedPreset.value = null;
   replaceLook(copied.recipe, `Pasted settings from ${copied.from}. Crop, rotation and masks kept.`, 'Paste settings');
 }
@@ -3190,32 +3131,7 @@ function resetAll() {
   showNotice('Reset every adjustment and mask.', before);
 }
 
-// --- Masks (ED-20) ------------------------------------------------------------------
-
-/** The locally adjustable set, in the global sliders' ranges (core's `LocalAdjustments`). */
-const MASK_SLIDERS: {
-  key: keyof LocalAdjustments;
-  label: string;
-  min: number;
-  max: number;
-  step: number;
-  unit?: string;
-  track?: 'fill' | 'temperature' | 'tint';
-}[] = [
-  { key: 'exposure', label: 'Exposure', min: -5, max: 5, step: 0.1, unit: 'EV' },
-  { key: 'contrast', label: 'Contrast', min: -100, max: 100, step: 1 },
-  { key: 'highlights', label: 'Highlights', min: -100, max: 100, step: 1 },
-  { key: 'shadows', label: 'Shadows', min: -100, max: 100, step: 1 },
-  { key: 'whites', label: 'Whites', min: -100, max: 100, step: 1 },
-  { key: 'blacks', label: 'Blacks', min: -100, max: 100, step: 1 },
-  { key: 'temperature', label: 'Temperature', min: -100, max: 100, step: 1, track: 'temperature' },
-  { key: 'tint', label: 'Tint', min: -100, max: 100, step: 1, track: 'tint' },
-  { key: 'saturation', label: 'Saturation', min: -100, max: 100, step: 1 },
-  { key: 'vibrance', label: 'Vibrance', min: -100, max: 100, step: 1 },
-];
-
-const masks = computed<Mask[]>(() => recipe.value.masks ?? []);
-const selectedMask = computed(() => masks.value.find((m) => m.id === selectedMaskId.value) ?? null);
+// --- Masks (ED-20, ML-3) ------------------------------------------------------------
 
 /** Stored width and height over the long edge: the units mask shapes are measured in. */
 const storedAspect = computed(() => {
@@ -3371,14 +3287,15 @@ function nudgeBrush(delta: number) {
 }
 
 watch(selectedMaskId, async (id, previous) => {
+  selectedComponentIndex.value = null;
+  selectedPointIndex.value = target.point_colours.length > 0 ? 0 : -1;
   if (!id) {
     painting.value = false;
     return;
   }
-  moduleEditTab.value = 'masks';
-  // The mask's controls appear at the top of the Masks panel; when it was chosen from further
-  // down (the list, a pin on the photograph, + Radial), bring them into view.
-  if (id === previous) return;
+  // Selecting a mask keeps the current tab active (ML-3). When already on the
+  // Masks tab, scroll the shape block into view if selected from further down.
+  if (id === previous || moduleEditTab.value !== 'masks') return;
   await nextTick();
   const panel = masksTabPanelRef.value;
   const block = document.querySelector<HTMLElement>('[data-testid="mask-editing"]');
@@ -3512,10 +3429,6 @@ function stopAutoMask() {
 }
 
 const selectedComponentIndex = ref<number | null>(null);
-
-watch(selectedMaskId, () => {
-  selectedComponentIndex.value = null;
-});
 
 const activeEditingKind = computed(() => {
   if (!selectedMask.value) return null;
@@ -3810,29 +3723,6 @@ function resetMasks() {
   showNotice('Removed every mask.', before);
 }
 
-function setMaskLocal(key: keyof LocalAdjustments, value: number, settle: boolean) {
-  const m = selectedMask.value;
-  if (!m) return;
-  m.adjustments[key] = value;
-  if (settle) onRecipeValueChange();
-  else requestRender('Drag');
-}
-
-function setMaskDetail(
-  key: Exclude<keyof LocalDetail, 'hot_pixels'>,
-  value: number,
-  settle: boolean,
-) {
-  const m = selectedMask.value;
-  if (!m) return;
-  if (!m.detail) {
-    m.detail = { ...ZERO_LOCAL_DETAIL };
-  }
-  m.detail[key] = value;
-  if (settle) onRecipeValueChange();
-  else requestRender('Drag');
-}
-
 function setMaskField(field: 'opacity' | 'feather', percent: number, settle: boolean) {
   const m = selectedMask.value;
   if (!m) return;
@@ -3911,43 +3801,38 @@ watch([showMaskOverlay, selectedMaskId], () => {
 });
 
 function resetBasic() {
-  recipe.value.exposure = 0.0;
-  recipe.value.contrast = 0.0;
-  recipe.value.highlights = 0.0;
-  recipe.value.shadows = 0.0;
-  recipe.value.whites = 0.0;
-  recipe.value.blacks = 0.0;
-  recipe.value.brightness = 0.0;
-  recipe.value.temperature = 0.0;
-  recipe.value.tint = 0.0;
-  recipe.value.saturation = 0.0;
-  recipe.value.vibrance = 0.0;
-  recipe.value.hue = 0.0;
+  target.exposure = 0.0;
+  target.contrast = 0.0;
+  target.highlights = 0.0;
+  target.shadows = 0.0;
+  target.whites = 0.0;
+  target.blacks = 0.0;
+  target.brightness = 0.0;
+  target.temperature = 0.0;
+  target.tint = 0.0;
+  target.saturation = 0.0;
+  target.vibrance = 0.0;
+  target.hue = 0.0;
   onRecipeValueChange();
 }
 
 function resetToneCurve() {
-  recipe.value.curves = {
-    luma: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-    red: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-    green: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-    blue: [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-  };
+  target.curves = createIdentityCurves();
   onRecipeValueChange();
 }
 
 function onCurvesInput(curves: ToneCurves) {
-  recipe.value.curves = curves;
+  target.curves = curves;
   onRecipeValueInput();
 }
 
 function onCurvesChange(curves: ToneCurves) {
-  recipe.value.curves = curves;
+  target.curves = curves;
   onRecipeValueChange();
 }
 
 function isBandModified(key: keyof HslAdjustments): boolean {
-  const b = recipe.value.hsl?.[key];
+  const b = target.hsl?.[key];
   if (!b) return false;
   return b.hue !== 0 || b.saturation !== 0 || b.luminance !== 0;
 }
@@ -3957,10 +3842,13 @@ function selectHslBand(key: keyof HslAdjustments) {
 }
 
 function resetCurrentHslBand() {
-  if (recipe.value.hsl) {
-    recipe.value.hsl[selectedHslBand.value] = { hue: 0, saturation: 0, luminance: 0 };
-    onRecipeValueChange();
-  }
+  const cur = target.hsl;
+  if (!cur) return;
+  target.hsl = {
+    ...cur,
+    [selectedHslBand.value]: { hue: 0, saturation: 0, luminance: 0 },
+  };
+  onRecipeValueChange();
 }
 
 function resetHsl() {
@@ -3968,37 +3856,32 @@ function resetHsl() {
     resetBwMix();
     return;
   }
-  recipe.value.hsl = {
-    red: { hue: 0, saturation: 0, luminance: 0 },
-    orange: { hue: 0, saturation: 0, luminance: 0 },
-    yellow: { hue: 0, saturation: 0, luminance: 0 },
-    green: { hue: 0, saturation: 0, luminance: 0 },
-    aqua: { hue: 0, saturation: 0, luminance: 0 },
-    blue: { hue: 0, saturation: 0, luminance: 0 },
-    purple: { hue: 0, saturation: 0, luminance: 0 },
-    magenta: { hue: 0, saturation: 0, luminance: 0 },
-  };
+  target.hsl = createIdentityHsl();
   onRecipeValueChange();
 }
 
 function onHslSliderInput(prop: 'hue' | 'saturation' | 'luminance', val: number) {
-  if (!recipe.value.hsl) {
-    recipe.value.hsl = createIdentityRecipe().hsl!;
-  }
-  recipe.value.hsl[selectedHslBand.value][prop] = val;
+  const base = target.hsl ?? createIdentityHsl();
+  const band = selectedHslBand.value;
+  target.hsl = {
+    ...base,
+    [band]: { ...base[band], [prop]: val },
+  };
   onRecipeValueInput();
 }
 
 function onHslSliderChange(prop: 'hue' | 'saturation' | 'luminance', val: number) {
-  if (!recipe.value.hsl) {
-    recipe.value.hsl = createIdentityRecipe().hsl!;
-  }
-  recipe.value.hsl[selectedHslBand.value][prop] = val;
+  const base = target.hsl ?? createIdentityHsl();
+  const band = selectedHslBand.value;
+  target.hsl = {
+    ...base,
+    [band]: { ...base[band], [prop]: val },
+  };
   onRecipeValueChange();
 }
 
 function isGradingWheelModified(key: GradingWheelKey): boolean {
-  const w = recipe.value.grading?.[key];
+  const w = target.grading?.[key];
   if (!w) return false;
   return w.saturation !== 0 || w.luminance !== 0;
 }
@@ -4008,93 +3891,78 @@ function selectGradingWheel(key: GradingWheelKey) {
 }
 
 function resetCurrentGradingWheel() {
-  if (recipe.value.grading) {
-    recipe.value.grading[selectedGradingWheel.value] = { hue: 0, saturation: 0, luminance: 0 };
-    onRecipeValueChange();
-  }
-}
-
-function resetGrading() {
-  recipe.value.grading = {
-    shadows: { hue: 0, saturation: 0, luminance: 0 },
-    midtones: { hue: 0, saturation: 0, luminance: 0 },
-    highlights: { hue: 0, saturation: 0, luminance: 0 },
-    global: { hue: 0, saturation: 0, luminance: 0 },
-    blending: 50,
-    balance: 0,
+  const cur = target.grading;
+  if (!cur) return;
+  target.grading = {
+    ...cur,
+    [selectedGradingWheel.value]: { hue: 0, saturation: 0, luminance: 0 },
   };
   onRecipeValueChange();
 }
 
+function resetGrading() {
+  target.grading = createIdentityGrading();
+  onRecipeValueChange();
+}
+
 function onGradingWheelInput(val: ColorWheelType) {
-  if (!recipe.value.grading) {
-    recipe.value.grading = createIdentityRecipe().grading!;
-  }
-  recipe.value.grading[selectedGradingWheel.value] = val;
+  const base = target.grading ?? createIdentityGrading();
+  target.grading = {
+    ...base,
+    [selectedGradingWheel.value]: val,
+  };
   onRecipeValueInput();
 }
 
 function onGradingWheelChange(val: ColorWheelType) {
-  if (!recipe.value.grading) {
-    recipe.value.grading = createIdentityRecipe().grading!;
-  }
-  recipe.value.grading[selectedGradingWheel.value] = val;
+  const base = target.grading ?? createIdentityGrading();
+  target.grading = {
+    ...base,
+    [selectedGradingWheel.value]: val,
+  };
   onRecipeValueChange();
 }
 
 function onGradingParamInput(param: 'blending' | 'balance', val: number) {
-  if (!recipe.value.grading) {
-    recipe.value.grading = createIdentityRecipe().grading!;
-  }
-  recipe.value.grading[param] = val;
+  const base = target.grading ?? createIdentityGrading();
+  target.grading = {
+    ...base,
+    [param]: val,
+  };
   onRecipeValueInput();
 }
 
 function onGradingParamChange(param: 'blending' | 'balance', val: number) {
-  if (!recipe.value.grading) {
-    recipe.value.grading = createIdentityRecipe().grading!;
-  }
-  recipe.value.grading[param] = val;
+  const base = target.grading ?? createIdentityGrading();
+  target.grading = {
+    ...base,
+    [param]: val,
+  };
   onRecipeValueChange();
 }
 
-function ensureLooks(): LookEffects {
-  if (!recipe.value.looks) {
-    recipe.value.looks = {
-      glow_amount: 0,
-      glow_threshold: 70,
-      glow_radius: 30,
-      halation_amount: 0,
-      halation_threshold: 80,
-      halation_radius: 20,
-      tone_mapper: null,
-    };
-  }
-  return recipe.value.looks;
-}
-
 function onLooksSliderInput(prop: keyof LookEffects, val: number) {
-  const l = ensureLooks();
-  (l as any)[prop] = val;
+  const base = target.looks ?? createDefaultLooks();
+  target.looks = { ...base, [prop]: val };
   onRecipeValueInput();
 }
 
 function onLooksSliderChange(prop: keyof LookEffects, val: number) {
-  const l = ensureLooks();
-  (l as any)[prop] = val;
+  const base = target.looks ?? createDefaultLooks();
+  target.looks = { ...base, [prop]: val };
   onRecipeValueChange();
 }
 
 function setToneMapper(mode: 'none' | 'aces') {
-  const l = ensureLooks();
-  l.tone_mapper = mode === 'aces' ? 'aces' : null;
+  const base = target.looks ?? createDefaultLooks();
+  target.looks = { ...base, tone_mapper: mode === 'aces' ? 'aces' : null };
   onRecipeValueChange();
 }
 
 function resetLook() {
-  recipe.value.lut = null;
-  recipe.value.lut_intensity = 1.0;
-  recipe.value.looks = null;
+  target.lut = null;
+  target.lut_intensity = 1.0;
+  target.looks = null;
   onRecipeValueChange();
 }
 
@@ -4233,6 +4101,7 @@ function calculatePresetCrop(preset: string): NormalizedCrop {
 }
 
 function toggleCropMode() {
+  if (selectedMask.value) return;
   if (isCropMode.value) {
     isCropMode.value = false;
     requestRender('Settle');
@@ -4264,6 +4133,7 @@ function cancelCrop() {
 }
 
 function onAspectChange() {
+  if (selectedMask.value) return;
   const g = ensureGeometry();
   if (selectedAspect.value !== 'free') {
     g.crop = calculatePresetCrop(selectedAspect.value);
@@ -4273,15 +4143,18 @@ function onAspectChange() {
 }
 
 function onStraightenInput() {
+  if (selectedMask.value) return;
   requestRender('Drag');
 }
 
 function onStraightenChange() {
+  if (selectedMask.value) return;
   requestRender('Settle');
   scheduleSave();
 }
 
 function rotateCW() {
+  if (selectedMask.value) return;
   const g = ensureGeometry();
   g.rotate = (g.rotate + 90) % 360;
   requestRender('Settle');
@@ -4289,6 +4162,7 @@ function rotateCW() {
 }
 
 function rotateCCW() {
+  if (selectedMask.value) return;
   const g = ensureGeometry();
   g.rotate = (g.rotate - 90 + 360) % 360;
   requestRender('Settle');
@@ -4296,6 +4170,7 @@ function rotateCCW() {
 }
 
 function toggleFlipH() {
+  if (selectedMask.value) return;
   const g = ensureGeometry();
   g.flip_h = !g.flip_h;
   requestRender('Settle');
@@ -4303,6 +4178,7 @@ function toggleFlipH() {
 }
 
 function toggleFlipV() {
+  if (selectedMask.value) return;
   const g = ensureGeometry();
   g.flip_v = !g.flip_v;
   requestRender('Settle');
@@ -4310,6 +4186,7 @@ function toggleFlipV() {
 }
 
 function resetGeometry() {
+  if (selectedMask.value) return;
   if (recipe.value.geometry) {
     recipe.value.geometry = null;
     isCropMode.value = false;
@@ -4318,113 +4195,71 @@ function resetGeometry() {
   }
 }
 
-function ensureVignette(): Vignette {
-  if (!recipe.value.vignette) {
-    recipe.value.vignette = {
-      amount: 0,
-      midpoint: 50,
-      roundness: 0,
-      feather: 50,
-    };
-  }
-  return recipe.value.vignette;
-}
-
 function onVignetteSliderInput(prop: keyof Vignette, val: number) {
-  const v = ensureVignette();
-  v[prop] = val;
+  const base = target.vignette ?? createDefaultVignette();
+  target.vignette = { ...base, [prop]: val };
   onRecipeValueInput();
 }
 
 function onVignetteSliderChange(prop: keyof Vignette, val: number) {
-  const v = ensureVignette();
-  v[prop] = val;
+  const base = target.vignette ?? createDefaultVignette();
+  target.vignette = { ...base, [prop]: val };
   onRecipeValueChange();
 }
 
-function ensureGrain(): FilmGrain {
-  if (!recipe.value.grain) {
-    recipe.value.grain = {
-      amount: 0,
-      size: 25,
-      roughness: 50,
-    };
-  }
-  return recipe.value.grain;
-}
-
 function onGrainSliderInput(prop: keyof FilmGrain, val: number) {
-  const g = ensureGrain();
-  g[prop] = val;
+  const base = target.grain ?? createDefaultGrain();
+  target.grain = { ...base, [prop]: val };
   onRecipeValueInput();
 }
 
 function onGrainSliderChange(prop: keyof FilmGrain, val: number) {
-  const g = ensureGrain();
-  g[prop] = val;
+  const base = target.grain ?? createDefaultGrain();
+  target.grain = { ...base, [prop]: val };
   onRecipeValueChange();
 }
 
 function resetEffects() {
-  recipe.value.vignette = null;
-  recipe.value.grain = null;
+  target.vignette = null;
+  target.grain = null;
   onRecipeValueChange();
 }
 
-function ensureDetail(): Detail {
-  if (!recipe.value.detail) {
-    recipe.value.detail = createDefaultDetail();
-  }
-  return recipe.value.detail;
-}
-
 function onPresenceSliderInput(prop: 'clarity' | 'texture' | 'dehaze', val: number) {
-  const d = ensureDetail();
-  d[prop] = val;
+  target.detail[prop] = val;
   onRecipeValueInput();
 }
 
 function onPresenceSliderChange(prop: 'clarity' | 'texture' | 'dehaze', val: number) {
-  const d = ensureDetail();
-  d[prop] = val;
+  target.detail[prop] = val;
   onRecipeValueChange();
 }
 
 function resetPresence() {
-  const d = ensureDetail();
-  d.clarity = 0;
-  d.texture = 0;
-  d.dehaze = 0;
-  commitRecipeChange('Presence');
+  target.detail.clarity = 0;
+  target.detail.texture = 0;
+  target.detail.dehaze = 0;
+  commitTargetChange('Presence');
 }
 
-function onDetailSliderInput(prop: keyof Detail, val: number) {
-  const d = ensureDetail();
-  (d as any)[prop] = val;
+function onDetailSliderInput(prop: Exclude<keyof Detail, 'hot_pixels'>, val: number) {
+  target.detail[prop] = val;
   onRecipeValueInput();
 }
 
-function onDetailSliderChange(prop: keyof Detail, val: number) {
-  const d = ensureDetail();
-  (d as any)[prop] = val;
+function onDetailSliderChange(prop: Exclude<keyof Detail, 'hot_pixels'>, val: number) {
+  target.detail[prop] = val;
   onRecipeValueChange();
 }
 
 function toggleHotPixels() {
-  const d = ensureDetail();
-  d.hot_pixels = !d.hot_pixels;
-  commitRecipeChange('Detail');
+  target.detail.hot_pixels = !target.detail.hot_pixels;
+  commitTargetChange('Detail');
 }
 
 function resetDetail() {
-  const d = ensureDetail();
-  d.sharpen_amount = 0;
-  d.sharpen_radius = 1.0;
-  d.sharpen_masking = 0;
-  d.noise_luminance = 0;
-  d.noise_colour = 0;
-  d.hot_pixels = false;
-  commitRecipeChange('Detail');
+  target.resetDetail();
+  commitTargetChange('Detail');
 }
 
 watch(sourcePath, (newPath) => {
@@ -4501,6 +4336,8 @@ onUnmounted(() => {
 });
 
 provide(EDIT_CONTEXT, {
+  target,
+  isMaskTargeted,
   selectedMask,
   resetBasic,
   sessionId,
@@ -5040,7 +4877,7 @@ provide(EDIT_CONTEXT, {
       />
 
       <!-- Side panel: Parametric adjustments & LUT grading -->
-      <aside class="adjustment-panel">
+      <aside class="adjustment-panel" :class="{ 'adjustment-panel--mask-target': isMaskTargeted }">
         <h2 class="sr-only">Adjustments</h2>
 
         <PresetBar
@@ -5049,6 +4886,7 @@ provide(EDIT_CONTEXT, {
           :selected="selectedPreset"
           :can-paste="copiedSettings !== null"
           :disabled="!sessionId"
+          :global-only="isMaskTargeted"
           :show-reset-all="true"
           :save="savePreset"
           :rename="renamePreset"
@@ -5057,6 +4895,11 @@ provide(EDIT_CONTEXT, {
           @copy="copySettings"
           @paste="pasteSettings"
           @reset-all="resetAll"
+        />
+
+        <EditTargetBar
+          :mask-name="selectedMask?.name ?? null"
+          @clear="finishMaskEditing"
         />
 
         <SegmentedControl
@@ -5113,12 +4956,8 @@ provide(EDIT_CONTEXT, {
           aria-labelledby="edit-tab-masks"
           class="adjustment-panel__tabpanel"
         >
-          <p v-if="selectedMask" class="mask-note" data-testid="global-put-away">
-            The whole photograph's adjustments are put away while a mask is edited.
-          </p>
-
-          <!-- ED-20: a selected mask takes the panel, as in every darkroom application, so its
-               sliders cannot be mistaken for the whole photograph's. -->
+          <!-- ML-3: the Masks tab holds only what defines the selection; Light, Colour and Detail
+               edit the targeted mask directly. -->
           <section v-if="selectedMask" class="mask-editing" data-testid="mask-editing">
           <header class="mask-editing__head">
             <span class="mask-editing__title">
@@ -5144,8 +4983,7 @@ provide(EDIT_CONTEXT, {
             </div>
           </header>
           <p class="mask-note">
-            These sliders act only where the mask covers. Done (or Esc) returns to the whole
-            photograph.
+            Use Light, Colour and Detail to adjust this mask. Done (or Esc) returns to Global.
           </p>
 
           <div class="mask-components" data-testid="mask-components">
@@ -5464,22 +5302,6 @@ provide(EDIT_CONTEXT, {
             </div>
           </div>
           <AdjustmentSlider
-            v-for="s in MASK_SLIDERS"
-            :key="s.key"
-            :label="s.label"
-            :model-value="selectedMask.adjustments[s.key]"
-            :min="s.min"
-            :max="s.max"
-            :step="s.step"
-            :unit="s.unit"
-            :default-value="0"
-            :track="s.track"
-            :disabled="isReadOnly"
-            :test-id="`mask-${s.key}`"
-            @update:model-value="(v) => setMaskLocal(s.key, v, false)"
-            @change="(v) => setMaskLocal(s.key, v, true)"
-          />
-          <AdjustmentSlider
             label="Opacity"
             :model-value="Math.round(selectedMask.opacity * 100)"
             :min="0"
@@ -5503,58 +5325,6 @@ provide(EDIT_CONTEXT, {
             test-id="mask-feather"
             @update:model-value="(v) => setMaskField('feather', v, false)"
             @change="(v) => setMaskField('feather', v, true)"
-          />
-        </div>
-
-        <div class="effects-group" data-testid="mask-detail-controls">
-          <span class="effects-group-title">Detail</span>
-          <AdjustmentSlider
-            label="Clarity"
-            :model-value="selectedMask.detail?.clarity ?? 0"
-            :min="-100"
-            :max="100"
-            :step="1"
-            :default-value="0"
-            :disabled="isReadOnly"
-            test-id="mask-clarity"
-            @update:model-value="(v) => setMaskDetail('clarity', v, false)"
-            @change="(v) => setMaskDetail('clarity', v, true)"
-          />
-          <AdjustmentSlider
-            label="Texture"
-            :model-value="selectedMask.detail?.texture ?? 0"
-            :min="-100"
-            :max="100"
-            :step="1"
-            :default-value="0"
-            :disabled="isReadOnly"
-            test-id="mask-texture"
-            @update:model-value="(v) => setMaskDetail('texture', v, false)"
-            @change="(v) => setMaskDetail('texture', v, true)"
-          />
-          <AdjustmentSlider
-            label="Dehaze"
-            :model-value="selectedMask.detail?.dehaze ?? 0"
-            :min="-100"
-            :max="100"
-            :step="1"
-            :default-value="0"
-            :disabled="isReadOnly"
-            test-id="mask-dehaze"
-            @update:model-value="(v) => setMaskDetail('dehaze', v, false)"
-            @change="(v) => setMaskDetail('dehaze', v, true)"
-          />
-          <AdjustmentSlider
-            label="Sharpness"
-            :model-value="selectedMask.detail?.sharpness ?? 0"
-            :min="0"
-            :max="100"
-            :step="1"
-            :default-value="0"
-            :disabled="isReadOnly"
-            test-id="mask-sharpness"
-            @update:model-value="(v) => setMaskDetail('sharpness', v, false)"
-            @change="(v) => setMaskDetail('sharpness', v, true)"
           />
         </div>
         </section>
@@ -6300,6 +6070,10 @@ provide(EDIT_CONTEXT, {
   overflow: hidden;
   min-height: 0;
   height: 100%;
+}
+
+.adjustment-panel--mask-target {
+  border-color: var(--accent);
 }
 
 .adjustment-panel__tabs {

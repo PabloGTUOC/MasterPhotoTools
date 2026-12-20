@@ -5,7 +5,6 @@ import CollapsibleSection from '../../components/CollapsibleSection.vue';
 import AdjustmentSlider from '../../components/AdjustmentSlider.vue';
 
 const {
-  selectedMask,
   resetHsl,
   isBwActive,
   toggleBlackAndWhite,
@@ -23,7 +22,7 @@ const {
   selectHslBand,
   currentBandDef,
   resetCurrentHslBand,
-  recipe,
+  target,
   onHslSliderInput,
   onHslSliderChange,
   eyedropperTarget,
@@ -41,7 +40,6 @@ const {
   <CollapsibleSection
     title="Colour / HSL"
     test-id="section-hsl"
-    v-show="!selectedMask"
     :default-open="false"
     @reset="resetHsl"
   >
@@ -135,7 +133,7 @@ const {
 
         <AdjustmentSlider
           label="Hue"
-          :model-value="recipe.hsl?.[selectedHslBand]?.hue ?? 0"
+          :model-value="target.hsl?.[selectedHslBand]?.hue ?? 0"
           :min="-180"
           :max="180"
           :step="1"
@@ -148,7 +146,7 @@ const {
 
         <AdjustmentSlider
           label="Saturation"
-          :model-value="recipe.hsl?.[selectedHslBand]?.saturation ?? 0"
+          :model-value="target.hsl?.[selectedHslBand]?.saturation ?? 0"
           :min="-100"
           :max="100"
           :step="1"
@@ -161,7 +159,7 @@ const {
 
         <AdjustmentSlider
           label="Luminance"
-          :model-value="recipe.hsl?.[selectedHslBand]?.luminance ?? 0"
+          :model-value="target.hsl?.[selectedHslBand]?.luminance ?? 0"
           :min="-100"
           :max="100"
           :step="1"
@@ -182,9 +180,9 @@ const {
           type="button"
           class="ghost point-colour-pick-btn"
           :class="{ active: eyedropperTarget === 'point-colour' }"
-          :disabled="loading || isReadOnly || (recipe.point_colours?.length ?? 0) >= 8"
+          :disabled="loading || isReadOnly || target.point_colours.length >= 8"
           data-testid="point-colour-pick-btn"
-          :title="(recipe.point_colours?.length ?? 0) >= 8 ? 'Maximum 8 points reached' : 'Pick a colour'"
+          :title="target.point_colours.length >= 8 ? 'Maximum 8 points reached' : 'Pick a colour'"
           @click="togglePointColourEyedropper"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -196,7 +194,7 @@ const {
       </div>
 
       <div
-        v-if="(recipe.point_colours?.length ?? 0) >= 8"
+        v-if="target.point_colours.length >= 8"
         class="point-colour-limit-msg"
         data-testid="point-colour-limit-msg"
       >
@@ -205,13 +203,13 @@ const {
 
       <!-- Swatches list -->
       <div
-        v-if="(recipe.point_colours?.length ?? 0) > 0"
+        v-if="target.point_colours.length > 0"
         class="point-colour-swatches"
         role="tablist"
         aria-label="Point Colours"
       >
         <button
-          v-for="(pt, idx) in recipe.point_colours"
+          v-for="(pt, idx) in target.point_colours"
           :key="idx"
           type="button"
           class="point-colour-swatch"

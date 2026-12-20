@@ -4,7 +4,6 @@ import { EDIT_CONTEXT } from './context';
 import CollapsibleSection from '../../components/CollapsibleSection.vue';
 
 const {
-  selectedMask,
   currentVersionName,
   editingCurrentVersion,
   renameCurrentInput,
@@ -29,7 +28,6 @@ const {
   <CollapsibleSection
     title="Versions"
     test-id="section-versions"
-    v-show="!selectedMask"
     :default-open="false"
   >
     <div class="versions-panel" data-testid="versions-panel">

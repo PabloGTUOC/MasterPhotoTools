@@ -254,7 +254,108 @@ confirms it exists. Do not tick the acceptance boxes; the review does that.
 
 ## Report
 
-*Written by the implementer.*
+**Branch:** `PabloGTUOC/ml-3` (cut from `main` at `6b56850`, confirmed via `git cat-file -t 6b56850` → `commit`).
+
+### What was done
+
+- Added `frontend/rollchrome/src/views/edit/target.ts` exporting `useEditTarget(recipe, selectedMask)` plus shared identity/rest helpers (`isMaskLayerAtRest`, `isMaskDetailAtRest`, `ZERO_LOCAL_ADJUSTMENTS`, `ZERO_LOCAL_DETAIL`, and default factories). It exposes a single reactive target object with writable computed getters/setters matching the existing section field names (`exposure`, `contrast`, `highlights`, `shadows`, `whites`, `blacks`, `brightness`, `temperature`, `tint`, `saturation`, `vibrance`, `hue`, `curves`, `hsl`, `black_and_white`, `point_colours`, `grading`, `lut`, `lut_intensity`, `looks`, `detail`, `vignette`, `grain`), plus `resetDetail()` and `applyWhiteBalancePick()` so no component or handler outside `target.ts` decides where a value goes.
+  - On a mask, `detail.sharpen_amount` displays `sharpen_amount + sharpness × 1.5` and writes `sharpen_amount` with `sharpness = 0`.
+  - On a mask, `detail.sharpen_radius` and `detail.sharpen_masking` show the global value while unset (`null`) and set the mask's own value on first change; `resetDetail()` resets them back to `null`.
+  - White balance eyedropper on a mask computes `mask = picked - global` (clamped to `-100..100`) so `global + mask = picked`.
+- Added `frontend/rollchrome/src/views/edit/EditTargetBar.vue` above the tool tabs (`data-testid="edit-target"`): reads `Global` when nothing is selected, or `Editing mask <name>` (`data-testid="edit-target-name"`) with a `Global` button (`data-testid="edit-target-global"`) that deselects. Uses tokens and `--radius-sm` only, with bar and button >= 32 px tall.
+- Updated `frontend/rollchrome/src/views/Edit.vue`:
+  - Removed the tab lock (`editTabOptions` no longer disables tabs or sets `Finish editing the mask first`) and removed the `watch(selectedMaskId)` jump to the Masks tab.
+  - Added `adjustment-panel--mask-target` on `<aside class="adjustment-panel">` when a mask is targeted (border uses `var(--accent)`), and mounted `EditTargetBar` above the tool tabs.
+  - Routed every Light, Colour and Detail tool handler, section reset, B&W toggle/mix (with per-target remembered mix), LUT picker, white-balance eyedropper, and point-colour eyedropper through `target`.
+  - Guarded global-only actions when a mask is targeted: Auto Tone, Geometry controls, PresetBar apply/copy/paste/save, and `Meta+C`/`Meta+V` keyboard shortcuts. Kept `preset-menu-btn` and `reset-all-btn` enabled.
+  - Trimmed the Masks tab's `mask-editing` block to shape/selection controls only (name, overlay toggle, brush, components, range controls, opacity, feather, refine object, Done), removing `global-put-away`, `MASK_SLIDERS`, `setMaskLocal`, `setMaskDetail`, and `mask-detail-controls`.
+  - Raised `MASK_LIMIT` from `4` to `8`.
+  - Updated `createIdentityRecipe` to write `version: 4`, `normaliseMask` to include `brightness: 0` and all 10 `LocalDetail` fields, and `cleanRecipeForSave` to omit `m.layer` when `isMaskLayerAtRest(m.layer)` and `m.detail` when `isMaskDetailAtRest(m.detail)`.
+  - Ensured mask edits commit history steps labelled `Masks` (via `commitTargetChange`), keeping the mask targeted on undo/redo.
+- Updated `frontend/rollchrome/src/views/edit/context.ts`, `PresetBar.vue`, `CollapsibleSection.vue`, and every `*Section.vue` in `frontend/rollchrome/src/views/edit/` to drop `v-show="!selectedMask"`, bind to `target`, and disable Geometry/Auto Tone/PresetBar global-only controls with `title="Global only"` while a mask is targeted.
+- Updated the four existing check scripts with the six briefed changes plus the two architect-authorised `check-edit.mjs` changes (eight changes total; see *Existing check changes* below).
+- Added `frontend/rollchrome/scripts/check-mask-layers.mjs` (21 assertions, including `Meta+V` no-op in assertion 13, screenshot to `layout-proof/mask-layers.png`) and registered `"check:mask-layers"` in `frontend/rollchrome/package.json`.
+- Updated `CLAUDE.md` and `docs/rollchrome/mask-layers-plan.md`.
+
+### Files changed and why
+
+- `frontend/rollchrome/src/views/edit/target.ts` *(new)* — single reactive target mapping (`useEditTarget`) and identity/rest predicates (`isMaskLayerAtRest`, `isMaskDetailAtRest`).
+- `frontend/rollchrome/src/views/edit/EditTargetBar.vue` *(new)* — always-visible target bar above the tool tabs.
+- `frontend/rollchrome/src/views/Edit.vue` — removed tab lock and forced Masks tab switch, added target bar and `.adjustment-panel--mask-target`, routed all tool/reset/eyedropper handlers through `target`, disabled global-only actions and `Meta+C`/`Meta+V` while a mask is targeted, removed mask slider block and `global-put-away`, raised `MASK_LIMIT = 8`, `createIdentityRecipe` version `4`, and cleaned at-rest `layer`/`detail` on save.
+- `frontend/rollchrome/src/views/edit/context.ts` — exposed `target` and `isMaskTargeted` on `EditContext`; narrowed `onDetailSliderInput`/`Change` key type to `Exclude<keyof Detail, 'hot_pixels'>`.
+- `frontend/rollchrome/src/components/PresetBar.vue` — added `globalOnly` prop disabling `preset-select`, `copy-settings-btn`, `paste-settings-btn`, and `preset-save-btn` with `title="Global only"`, keeping `preset-menu-btn` and `reset-all-btn` enabled.
+- `frontend/rollchrome/src/components/CollapsibleSection.vue` — added optional `resetDisabled` and `resetTitle` props so Geometry's Reset button is disabled with `title="Global only"` while keeping the Geometry collapsible header expandable to inspect its controls.
+- `frontend/rollchrome/src/views/edit/BasicSection.vue`, `PresenceSection.vue`, `ToneCurveSection.vue`, `HslSection.vue`, `ColourGradingSection.vue`, `LookSection.vue`, `DetailSection.vue`, `EffectsSection.vue` — removed `v-show="!selectedMask"` and bound controls to `target`; disabled `auto-tone-btn` with `title="Global only"` when `isMaskTargeted`.
+- `frontend/rollchrome/src/views/edit/GeometrySection.vue` — removed `v-show="!selectedMask"` and disabled all Geometry controls (crop, aspect, straighten, rotate, flip, reset) with `title="Global only"` when `isMaskTargeted`.
+- `frontend/rollchrome/src/views/edit/HistorySection.vue`, `SnapshotsSection.vue`, `VersionsSection.vue` — removed `v-show="!selectedMask"` so History remains visible and active while a mask is targeted.
+- `frontend/rollchrome/scripts/check-mask-layers.mjs` *(new)* — 21 numbered ML-3 acceptance assertions against the edit harness (no changes to `stub-api.ts` needed).
+- `frontend/rollchrome/package.json` — registered `"check:mask-layers"`.
+- `frontend/rollchrome/scripts/check-edit.mjs`, `check-masks.mjs`, `check-history.mjs`, `check-local-detail.mjs` — the eight authorised existing-check updates (see table below).
+- `CLAUDE.md` — added `check:mask-layers` to the front-end gate list and Chromium screenshot list.
+- `docs/rollchrome/mask-layers-plan.md` — updated status line to `ML-3 reported` and added an `As built (ML-3)` note.
+- `docs/briefs/ML-3.md` — filled in this **Report**.
+
+### Deviations (all architect-authorised)
+
+1. **Branch name:** Committed on the worktree's existing branch `PabloGTUOC/ml-3` (cut from `main` at `6b56850`), rather than creating a separate `ml-3` branch.
+2. **Two additional existing-check updates in `check-edit.mjs` (architect-authorised via reply `msg_4ad781efa1c6`):**
+   - Lines 1872–1895: updated the 4-mask limit assertion block to 8 masks (loop 7 linear masks after 1 radial, assert count === 8, disabled, `mask-limit` shown, Reset All + Undo restores 8).
+   - Lines 1853–1865: clicked `mask-done` before `Meta+c` on `mask_a.jpg` and after adding the radial mask on `mask_b.jpg` before `Meta+v`, because `Meta+C`/`Meta+V` are Global-only and now do nothing while a mask is targeted (also asserted in `check:mask-layers` assertion 13).
+3. **`CollapsibleSection.vue`:** Added optional `resetDisabled` and `resetTitle` props (in `frontend/rollchrome/src/components/`, not `frontend/shared/`) so `GeometrySection` can disable its Reset button with `title="Global only"` while keeping the collapsible toggle usable.
+
+### Existing check changes (before → after assertion counts)
+
+| Script | Before (`6b56850`) | After (`PabloGTUOC/ml-3`) | Changed assertions (all 8 authorised) |
+|---|---:|---:|---|
+| `check-edit.mjs` | 145 failure checks (`PASSED all checks.`) | 145 failure checks (`PASSED all checks.`) | (1) Line 1778: mask exposure set through Light tab's `exposure-number` while mask targeted instead of `mask-exposure-number`. (2) Lines 1853–1865 *(authorised #8)*: deselect via `mask-done` before `Meta+c` and `Meta+v` since copy/paste shortcuts are Global-only; same claim (pasting keeps photograph's own masks). (3) Lines 1872–1895 *(authorised #7)*: mask limit 4 → 8 (add 7 linear to 1 radial, disabled at 8, Reset All + Undo restores 8). (4) Lines 2160–2240: target bar reads `Radial 1`, Basic and Effects shown, Light's `exposure-number` sets `masks[0].adjustments.exposure === 0.8` with global 0, Done returns target bar to `Global`, Esc stops painting first then deselects; `edit-mask-editing.png` updated. |
+| `check-masks.mjs` | 15/15 assertions (52 checks) | 15/15 assertions (49 checks) | (5) Around line 642: mask limit 4 → 8 (add 7 masks to reach 8, all add buttons disabled, component add still enabled). (6) Assertion 14: clicking radial pin with Light active keeps Light active, no tab disabled / `aria-disabled="true"`, target bar reads `Radial 1`, Done returns target bar to `Global` (replaced 3 old tab-lock failure branches). |
+| `check-history.mjs` | 16/16 assertions (47 checks) | 16/16 assertions (47 checks) | (7) Assertion 7: detects mask selection via `[data-testid="edit-target-name"]` / `[data-testid="edit-target"]` instead of removed `global-put-away`; same claim (undoing mask creation deselects it). |
+| `check-local-detail.mjs` | 8/8 assertions (37 `assert.*`) | 8/8 assertions (42 `assert.*`) | (8) Assertions 1–8: moved from removed `mask-clarity`/`texture`/`dehaze`/`sharpness` to Presence (`presence-clarity`/`texture`/`dehaze`) and Detail (`detail-sharpen-amount`, range 0..150, asserting `sharpen_amount` set and `sharpness === 0`) with the mask targeted; assertion 8 measures all new controls at the 32 px compact panel rule and writes `layout-proof/local-detail.png`. |
+
+### Gate outputs
+
+#### Before (`main` at `6b56850`, measured prior to edits)
+
+- `npm --prefix frontend/rollchrome run check:edit` — exit 0 (`PASSED all checks.`; Drag p95 = 10.4 ms, Settle p95 = 44.6 ms)
+- `npm --prefix frontend/rollchrome run check:masks` — exit 0 (`15/15` assertions passed)
+- `npm --prefix frontend/rollchrome run check:history` — exit 0 (`16 / 16` assertions passed)
+- `npm --prefix frontend/rollchrome run check:local-detail` — exit 0 (`8` assertions passed)
+- `cargo test --no-fail-fast --workspace` — exit 0 (**1309 passed, 0 failed, 7 ignored** across 51 test suites)
+
+#### After (`PabloGTUOC/ml-3`)
+
+- `npm --prefix frontend/shared run build` — exit 0 (`tsc` clean)
+- `npm --prefix frontend/shared run check:shape` — exit 0 (`57 files`, `128 border-radius`, `15 box-shadow`, `3697 .vue style declarations`, `0 violations`)
+- `npm --prefix frontend/rollchrome run typecheck` — exit 0 (`vue-tsc --build --force` clean)
+- `npm --prefix frontend/rollchrome run build` — exit 0 (`139 modules transformed`, built in 804 ms)
+- `npm --prefix frontend/rollchrome run check:transport` — exit 0 (`44 files`, no network / HTTP client)
+- `npm --prefix frontend/rollchrome run check:edit` — exit 0 (`PASSED all checks.`; Drag p95 = 10.2 ms ≤ 50 ms, Settle p95 = 42.7 ms ≤ 120 ms)
+- `npm --prefix frontend/rollchrome run check:bulk-lut` — exit 0 (`PASSED cleanly`)
+- `npm --prefix frontend/rollchrome run check:develop` — exit 0 (`58 checks verified`)
+- `npm --prefix frontend/rollchrome run check:viewing` — exit 0 (`18 viewing requirements`)
+- `npm --prefix frontend/rollchrome run check:colour` — exit 0 (`11 colour tool checks`)
+- `npm --prefix frontend/rollchrome run check:history` — exit 0 (`16 / 16` assertions)
+- `npm --prefix frontend/rollchrome run check:versions` — exit 0 (`14/14` assertions)
+- `npm --prefix frontend/rollchrome run check:detail` — exit 0 (`13/13` assertions)
+- `npm --prefix frontend/rollchrome run check:export` — exit 0 (`11 browser assertions, Failures: 0`)
+- `npm --prefix frontend/rollchrome run check:point` — exit 0 (`11/11` assertions)
+- `npm --prefix frontend/rollchrome run check:masks` — exit 0 (`15/15` assertions)
+- `npm --prefix frontend/rollchrome run check:local-detail` — exit 0 (`8` assertions)
+- `npm --prefix frontend/rollchrome run check:object` — exit 0 (`15 assertions, 0 failures`)
+- `npm --prefix frontend/rollchrome run check:people` — exit 0 (`7/7` assertions)
+- `npm --prefix frontend/rollchrome run check:shell` — exit 0 (`154 assertions`)
+- `npm --prefix frontend/rollchrome run check:edit-layout` — exit 0 (`135 assertions`; Basic sliders visible without scrolling: 6/12 at 1024×700, 8/12 at 1280×800, 12/12 at 1920×1080)
+- `npm --prefix frontend/rollchrome run check:strip` — exit 0 (`72 assertions`)
+- `npm --prefix frontend/rollchrome run check:edit-folder` — exit 0 (`42 assertions`)
+- `npm --prefix frontend/rollchrome run check:batch-layout` — exit 0 (`64 assertions`)
+- `npm --prefix frontend/rollchrome run check:mask-layers` — exit 0 (**21/21 assertions passed**; `layout-proof/mask-layers.png` verified)
+- `cargo fmt --all --check` — exit 0 (clean)
+- `cargo test --no-fail-fast --workspace` — exit 0 (**1309 passed, 0 failed, 7 ignored** across 51 suites; unchanged, zero Rust files touched)
+
+### Unverified / Notes
+
+- No Rust files or `frontend/shared/` source files were modified.
+- `check:mask-layers` runs against the edit harness stub (`stub-api.ts`) and verifies all UI routing, target-bar, global-only disabling, history, save-payload, limit, and layout requirements; pixel-level layered rendering in `rollchrome-core` was verified in ML-2 (`mask_layer_render_tests.rs`). End-to-end visual inspection inside the Tauri desktop app on real photographs remains for ML-4 (`MV-48`).
 
 ---
 

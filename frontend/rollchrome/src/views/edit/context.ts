@@ -55,7 +55,13 @@ export interface GradingWheelDef {
   label: string;
 }
 
+import type { EditTarget } from './target';
+
 export interface EditContext {
+  // Active edit target (ML-3): single mapping for Global or selected mask
+  target: EditTarget;
+  isMaskTargeted: ComputedRef<boolean>;
+
   // Basic section
   selectedMask: ComputedRef<Mask | null> | Ref<Mask | null>;
   resetBasic: () => void;
@@ -160,8 +166,8 @@ export interface EditContext {
   // Detail section
   resetDetail: () => void;
   zoom: Ref<'fit' | number>;
-  onDetailSliderInput: (prop: keyof Detail, val: number) => void;
-  onDetailSliderChange: (prop: keyof Detail, val: number) => void;
+  onDetailSliderInput: (prop: Exclude<keyof Detail, 'hot_pixels'>, val: number) => void;
+  onDetailSliderChange: (prop: Exclude<keyof Detail, 'hot_pixels'>, val: number) => void;
   toggleHotPixels: () => void;
 
   // Geometry section

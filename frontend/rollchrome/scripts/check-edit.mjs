@@ -1775,13 +1775,15 @@ try {
     failures.push(`The moved mask was not saved: ${JSON.stringify(savedMasks)}`);
   }
 
-  await page.locator('input[data-testid="mask-exposure-number"]').fill('1.5');
-  await page.locator('input[data-testid="mask-exposure-number"]').press('Enter');
+  await page.getByRole('tab', { name: 'Light' }).click();
+  await page.locator('input[data-testid="exposure-number"]').fill('1.5');
+  await page.locator('input[data-testid="exposure-number"]').press('Enter');
   await page.waitForTimeout(100);
   ms = await lastMasks();
   if (ms[0].adjustments.exposure !== 1.5) {
     failures.push(`The mask's exposure slider should set its local exposure; got ${JSON.stringify(ms[0].adjustments)}`);
   }
+  await page.getByRole('tab', { name: 'Masks' }).click();
 
   // A radial, nudged with the keyboard.
   await page.locator('[data-testid="add-radial-mask"]').click();
@@ -1855,12 +1857,14 @@ try {
   }
 
   // Copy and paste carry the look, never the masks: the target keeps its own.
+  await page.locator('[data-testid="mask-done"]').click();
   await blurAll();
   await page.keyboard.press('Meta+c');
   await openPhoto('/Volumes/Photos/mask_b.jpg');
   await page.locator('[data-testid="add-radial-mask"]').click();
   await page.waitForTimeout(100);
   const targetMaskId = (await lastMasks())[0]?.id;
+  await page.locator('[data-testid="mask-done"]').click();
   await blurAll();
   await page.keyboard.press('Meta+v');
   await page.waitForTimeout(150);
@@ -1869,16 +1873,16 @@ try {
     failures.push(`Pasting settings must keep the photograph's own masks; got ${JSON.stringify(ms.map((m) => m.id))}, expected [${targetMaskId}]`);
   }
 
-  // Four masks at most, with the reason shown.
-  for (let i = 0; i < 3; i++) await page.locator('[data-testid="add-linear-mask"]').click();
+  // Eight masks at most, with the reason shown.
+  for (let i = 0; i < 7; i++) await page.locator('[data-testid="add-linear-mask"]').click();
   await page.waitForTimeout(100);
   const limited = await page.evaluate(() => ({
     count: window.__STUB__.renders.at(-1).recipe.masks.length,
     disabled: document.querySelector('[data-testid="add-radial-mask"]').disabled,
     note: !!document.querySelector('[data-testid="mask-limit"]'),
   }));
-  if (limited.count !== 4 || !limited.disabled || !limited.note) {
-    failures.push(`Masks should stop at four with the reason shown; got ${JSON.stringify(limited)}`);
+  if (limited.count !== 8 || !limited.disabled || !limited.note) {
+    failures.push(`Masks should stop at eight with the reason shown; got ${JSON.stringify(limited)}`);
   }
 
   // Reset all clears the masks too, and can be undone.
@@ -1888,10 +1892,10 @@ try {
   const afterReset = (await lastMasks()).length;
   await page.locator('[data-testid="edit-notice-undo"]').click();
   await page.waitForTimeout(100);
-  if (afterReset !== 0 || (await lastMasks()).length !== 4) {
-    failures.push(`Reset all should clear masks and Undo bring all four back; got ${afterReset} then ${(await lastMasks()).length}`);
+  if (afterReset !== 0 || (await lastMasks()).length !== 8) {
+    failures.push(`Reset all should clear masks and Undo bring all eight back; got ${afterReset} then ${(await lastMasks()).length}`);
   } else {
-    console.log('  Masks: added where they appear, shaped by mouse and keyboard, adjusted, shown, kept on the content, limited to four, undoable.');
+    console.log('  Masks: added where they appear, shaped by mouse and keyboard, adjusted, shown, kept on the content, limited to eight, undoable.');
   }
   await page.screenshot({ path: join(OUT, 'edit-masks.png'), fullPage: true });
   // Turn the overlay off again: select a mask so its controls show, then toggle.
@@ -2155,9 +2159,9 @@ try {
   }
   await page.screenshot({ path: join(OUT, 'edit-auto-masks.png'), fullPage: true });
 
-  // 9o. Editing a mask takes the panel, so its sliders cannot be mistaken for the whole
-  // photograph's (owner's report after testing masks, 2026-10-04).
-  console.log('Asserting a selected mask takes the panel, and Done or Esc give it back...');
+  // 9o. Targeting a mask routes the normal Light/Colour/Detail tools to it, and Done or Esc
+  // return the target to Global (ML-3).
+  console.log('Asserting a selected mask targets the normal tools, and Done or Esc return to Global...');
   await openPhoto('/Volumes/Photos/focus_a.jpg');
   await page.getByRole('tab', { name: 'Masks' }).click();
   if (!(await page.locator('[data-testid="add-radial-mask"]').isVisible())) {
@@ -2165,56 +2169,43 @@ try {
   }
   await page.locator('[data-testid="add-radial-mask"]').click();
   await page.waitForTimeout(100);
-  const editing = await page.evaluate(() => {
-    const box = (sel) => document.querySelector(sel)?.getBoundingClientRect();
-    const visible = (sel) => {
-      const el = document.querySelector(sel);
-      return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0;
-    };
-    return {
-      header: visible('[data-testid="mask-editing"]'),
-      name: document.querySelector('[data-testid="mask-editing-name"]')?.textContent?.trim(),
-      basicShown: visible('[data-testid="section-basic"]'),
-      effectsShown: visible('[data-testid="section-effects"]'),
-      controlsAboveList:
-        (box('[data-testid="mask-controls"]')?.top ?? 1e9) < (box('[data-testid="section-masks"]')?.top ?? 0),
-      note: visible('[data-testid="global-put-away"]'),
-      // The header must be in view, at the top of the panel, not scrolled out of sight.
-      headerInView: (() => {
-        const h = box('[data-testid="mask-editing"]');
-        const panel = box('.adjustment-panel');
-        return !!h && !!panel && h.top >= panel.top - 1 && h.top < panel.bottom - 40;
-      })(),
-    };
-  });
-  if (!editing.header || editing.name !== 'Radial 1' || editing.basicShown || editing.effectsShown || !editing.controlsAboveList || !editing.note || !editing.headerInView) {
-    failures.push(`Selecting a mask should show "Editing mask Radial 1" with its sliders on top and the whole-photograph sections put away; got ${JSON.stringify(editing)}`);
-  }
-
+  const targetName = await page.locator('[data-testid="edit-target-name"]').textContent();
+  await page.getByRole('tab', { name: 'Light' }).click();
+  await page.waitForTimeout(50);
+  const basicShown = await page.locator('[data-testid="section-basic"]').isVisible();
   await page.screenshot({ path: join(OUT, 'edit-mask-editing.png'), fullPage: true });
 
-  // The Exposure in view now is the mask's: the whole photograph's is untouched.
-  await page.locator('input[data-testid="mask-exposure-number"]').fill('0.8');
-  await page.locator('input[data-testid="mask-exposure-number"]').press('Enter');
+  // The Exposure on the Light tab now edits the targeted mask: the whole photograph's is untouched.
+  await page.locator('input[data-testid="exposure-number"]').fill('0.8');
+  await page.locator('input[data-testid="exposure-number"]').press('Enter');
   await page.waitForTimeout(100);
   const after = await page.evaluate(() => {
     const r = window.__STUB__.renders.at(-1).recipe;
     return { global: r.exposure, local: r.masks[0].adjustments.exposure };
   });
   if (after.global !== 0 || after.local !== 0.8) {
-    failures.push(`While editing a mask, its Exposure must change only the mask; got ${JSON.stringify(after)}`);
+    failures.push(`While targeting a mask, Light's Exposure must change only the mask; got ${JSON.stringify(after)}`);
   }
 
-  // Done gives the panel back; the mask stays.
+  await page.getByRole('tab', { name: 'Detail' }).click();
+  await page.waitForTimeout(50);
+  const effectsShown = await page.locator('[data-testid="section-effects"]').isVisible();
+  if (targetName?.trim() !== 'Radial 1' || !basicShown || !effectsShown) {
+    failures.push(`Targeting a radial mask should read "Radial 1" in the target bar and show Basic and Effects; got ${JSON.stringify({ targetName: targetName?.trim(), basicShown, effectsShown })}`);
+  }
+
+  // Done returns the target bar to Global; the mask stays.
+  await page.getByRole('tab', { name: 'Masks' }).click();
+  await page.waitForTimeout(50);
   await page.locator('[data-testid="mask-done"]').click();
   await page.waitForTimeout(50);
   const done = await page.evaluate(() => ({
     header: !!document.querySelector('[data-testid="mask-editing"]'),
-    basic: getComputedStyle(document.querySelector('[data-testid="section-basic"]')).display !== 'none',
+    targetText: document.querySelector('[data-testid="edit-target"]')?.textContent?.trim(),
     masks: window.__STUB__.renders.at(-1).recipe.masks.length,
   }));
-  if (done.header || !done.basic || done.masks !== 1) {
-    failures.push(`Done should return to the whole photograph and keep the mask; got ${JSON.stringify(done)}`);
+  if (done.header || done.targetText !== 'Global' || done.masks !== 1) {
+    failures.push(`Done should return the target bar to Global and keep the mask; got ${JSON.stringify(done)}`);
   }
 
   // Selecting again, painting, then Esc twice: the first stops painting, the second leaves the mask.
@@ -2232,7 +2223,7 @@ try {
   if (afterFirstEsc.painting !== 'false' || !afterFirstEsc.editing || afterSecondEsc) {
     failures.push(`Esc should stop painting first, then leave the mask; got ${JSON.stringify({ afterFirstEsc, afterSecondEsc })}`);
   } else {
-    console.log('  A selected mask takes the panel; its Exposure is its own; Done and Esc give the panel back.');
+    console.log('  A selected mask targets the normal tools; its Exposure is its own; Done and Esc return to Global.');
   }
   const doneBox = await page.locator('[data-testid="add-radial-mask"]').boundingBox();
   if (!doneBox || doneBox.height < 39.5) failures.push('Mask controls must stay 40 px targets');

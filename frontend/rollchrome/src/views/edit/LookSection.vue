@@ -6,9 +6,8 @@ import LutPicker from '../../components/LutPicker.vue';
 import AdjustmentSlider from '../../components/AdjustmentSlider.vue';
 
 const {
-  selectedMask,
   resetLook,
-  recipe,
+  target,
   lutList,
   roots,
   rootsError,
@@ -29,14 +28,13 @@ const {
   <CollapsibleSection
     title="Look"
     test-id="section-look"
-    v-show="!selectedMask"
     :default-open="true"
     @reset="resetLook"
   >
     <div class="look-panel" data-testid="look-panel">
       <LutPicker
-        :model-value="recipe.lut ?? null"
-        :intensity="recipe.lut_intensity ?? 1.0"
+        :model-value="target.lut ?? null"
+        :intensity="target.lut_intensity"
         :luts="lutList.luts"
         :errors="lutList.errors"
         :roots="roots"
@@ -55,7 +53,7 @@ const {
           <button
             type="button"
             class="secondary tone-btn"
-            :class="{ active: !recipe.looks?.tone_mapper || recipe.looks?.tone_mapper === 'none' }"
+            :class="{ active: !target.looks?.tone_mapper || target.looks?.tone_mapper === 'none' }"
             data-testid="tone-mapper-plain"
             :disabled="loading || isReadOnly"
             @click="setToneMapper('none')"
@@ -65,7 +63,7 @@ const {
           <button
             type="button"
             class="secondary tone-btn"
-            :class="{ active: recipe.looks?.tone_mapper === 'aces' }"
+            :class="{ active: target.looks?.tone_mapper === 'aces' }"
             data-testid="tone-mapper-filmic"
             :disabled="loading || isReadOnly"
             @click="setToneMapper('aces')"
@@ -74,7 +72,7 @@ const {
           </button>
         </div>
         <div
-          v-if="recipe.looks?.tone_mapper === 'aces'"
+          v-if="target.looks?.tone_mapper === 'aces'"
           class="tone-mapper-banner"
           data-testid="tone-mapper-banner"
         >
@@ -87,7 +85,7 @@ const {
         <div class="look-group-title">Glow</div>
         <AdjustmentSlider
           label="Amount"
-          :model-value="recipe.looks?.glow_amount ?? 0"
+          :model-value="target.looks?.glow_amount ?? 0"
           :min="0"
           :max="100"
           :step="1"
@@ -100,7 +98,7 @@ const {
         />
         <AdjustmentSlider
           label="Threshold"
-          :model-value="recipe.looks?.glow_threshold ?? 70"
+          :model-value="target.looks?.glow_threshold ?? 70"
           :min="0"
           :max="100"
           :step="1"
@@ -113,7 +111,7 @@ const {
         />
         <AdjustmentSlider
           label="Radius"
-          :model-value="recipe.looks?.glow_radius ?? 30"
+          :model-value="target.looks?.glow_radius ?? 30"
           :min="0"
           :max="100"
           :step="1"
@@ -131,7 +129,7 @@ const {
         <div class="look-group-title">Halation</div>
         <AdjustmentSlider
           label="Amount"
-          :model-value="recipe.looks?.halation_amount ?? 0"
+          :model-value="target.looks?.halation_amount ?? 0"
           :min="0"
           :max="100"
           :step="1"
@@ -144,7 +142,7 @@ const {
         />
         <AdjustmentSlider
           label="Threshold"
-          :model-value="recipe.looks?.halation_threshold ?? 80"
+          :model-value="target.looks?.halation_threshold ?? 80"
           :min="0"
           :max="100"
           :step="1"
@@ -157,7 +155,7 @@ const {
         />
         <AdjustmentSlider
           label="Radius"
-          :model-value="recipe.looks?.halation_radius ?? 20"
+          :model-value="target.looks?.halation_radius ?? 20"
           :min="0"
           :max="100"
           :step="1"

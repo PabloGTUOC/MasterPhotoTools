@@ -6,7 +6,6 @@ import ColorWheel from '../../components/ColorWheel.vue';
 import AdjustmentSlider from '../../components/AdjustmentSlider.vue';
 
 const {
-  selectedMask,
   resetGrading,
   GRADING_WHEELS,
   selectedGradingWheel,
@@ -16,7 +15,7 @@ const {
   loading,
   isReadOnly,
   resetCurrentGradingWheel,
-  recipe,
+  target,
   onGradingWheelInput,
   onGradingWheelChange,
   onGradingParamInput,
@@ -28,7 +27,6 @@ const {
   <CollapsibleSection
     title="Colour Grading"
     test-id="section-grading"
-    v-show="!selectedMask"
     :default-open="false"
     @reset="resetGrading"
   >
@@ -76,7 +74,7 @@ const {
         </div>
 
         <ColorWheel
-          :model-value="recipe.grading?.[selectedGradingWheel]"
+          :model-value="target.grading?.[selectedGradingWheel]"
           :disabled="loading || isReadOnly"
           :test-id="`grading-wheel-${selectedGradingWheel}`"
           @update:model-value="onGradingWheelInput"
@@ -88,7 +86,7 @@ const {
       <div class="grading-range-controls">
         <AdjustmentSlider
           label="Blending"
-          :model-value="recipe.grading?.blending ?? 50"
+          :model-value="target.grading?.blending ?? 50"
           :min="0"
           :max="100"
           :step="1"
@@ -101,7 +99,7 @@ const {
 
         <AdjustmentSlider
           label="Balance"
-          :model-value="recipe.grading?.balance ?? 0"
+          :model-value="target.grading?.balance ?? 0"
           :min="-100"
           :max="100"
           :step="1"

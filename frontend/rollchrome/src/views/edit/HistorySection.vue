@@ -4,7 +4,6 @@ import { EDIT_CONTEXT } from './context';
 import CollapsibleSection from '../../components/CollapsibleSection.vue';
 
 const {
-  selectedMask,
   historyEntries,
   reversedHistory,
   historyCursor,
@@ -16,7 +15,6 @@ const {
   <CollapsibleSection
     title="History"
     test-id="section-history"
-    v-show="!selectedMask"
     :default-open="false"
   >
     <div class="history-panel" data-testid="history-panel">

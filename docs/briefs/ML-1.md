@@ -1,6 +1,6 @@
 # `ML-1` · The mask layer in the model
 
-> **Status:** reported
+> **Status:** **approved**
 > **Plan:** [`docs/rollchrome/mask-layers-plan.md`](../rollchrome/mask-layers-plan.md), step `ML-1` · **Branch:** `ml-1`, cut from `main` after this brief
 
 One file per piece of work, three sections, filled in turn: the architect briefs, the implementer
@@ -150,7 +150,7 @@ it and silently dropping what it does not understand.
 
 ### Acceptance
 
-- [ ] `rollchrome-core` gains exactly these thirteen tests, in `tests/mask_layer_tests.rs`:
+- [x] `rollchrome-core` gains exactly these thirteen tests, in `tests/mask_layer_tests.rs`:
   1. `a_v3_recipe_renders_the_same_bytes_after_the_model_change` — a v3 recipe with four masks
      (linear, radial, brush, luminance range) using every one of the fourteen existing local values
      between them, plus global curves, HSL, grading and a LUT, rendered through `apply_recipe` at
@@ -176,16 +176,16 @@ it and silently dropping what it does not understand.
   12. `a_local_sharpen_radius_replaces_the_global_one_inside_the_mask` — at full coverage, equals the
       global render with that radius, within 1 level.
   13. `local_hot_pixel_removal_acts_only_where_the_mask_covers`
-- [ ] Each test can fail for the reason its name gives. For test 1, temporarily change
+- [x] Each test can fail for the reason its name gives. For test 1, temporarily change
   `combine_detail`'s `× 1.5` to `× 1.6`, confirm it fails, revert, and say so in the Report.
-- [ ] `a_recipe_version_four_is_refused_as_unsupported` renamed and changed exactly as *Change*
+- [x] `a_recipe_version_four_is_refused_as_unsupported` renamed and changed exactly as *Change*
   says, and no other existing test changed, skipped or deleted.
-- [ ] Counts (the numbers `CLAUDE.md` gives today; report the **before** you measure as well):
+- [x] Counts (the numbers `CLAUDE.md` gives today; report the **before** you measure as well):
   `rollchrome-core` 569 → 582; with `apple-raw` 580 → 593; with `film` 593 → 606; with
   `film,film-ql` 607 → 620; workspace 1283 → 1296. `phototools-core` 546, `phototools-desktop` 26,
   `rollchrome-desktop` 32, `rollchrome-cli` 8 unchanged.
-- [ ] `check:masks` gains one assertion and passes; every other Rollchrome check passes unchanged.
-- [ ] No `todo!()`, bare lock `unwrap()` or swallowed error on a shipped path (G10); no logic in a
+- [x] `check:masks` gains one assertion and passes; every other Rollchrome check passes unchanged.
+- [x] No `todo!()`, bare lock `unwrap()` or swallowed error on a shipped path (G10); no logic in a
   binary (G1); `rollchrome-core` passes alone (G2).
 
 ### Gates
@@ -358,3 +358,37 @@ New integration test target `crates/rollchrome-core/tests/mask_layer_tests.rs`: 
 ## Review
 
 *Written by the architect, after re-running the gates on the branch.*
+
+**Approved** (2026-12-20), on `PabloGTUOC/ml-1` at `201ff81`.
+
+What was checked:
+
+1. **Gates re-run on the branch**, not read from the report (on battery, as the report says):
+   `fmt`, both `clippy` runs and `build` clean; workspace 1296 passed / 6 ignored;
+   `phototools-core` 546; `rollchrome-core` 582 (1 ignored); `apple-raw` 593 (1 ignored); `film`
+   606 (4 ignored); `film,film-ql` 620 (4 ignored); `phototools-desktop` 26; `rollchrome-desktop`
+   32; `rollchrome-cli` 8 — every number the brief expected. Front end: shared build and
+   `check:shape`, Rollchrome typecheck, build and `check:transport` clean, and all nineteen
+   Rollchrome browser checks pass (`check:masks` 15/15, the others at their previous counts).
+2. **Tests (G7).** 13 new tests in `mask_layer_tests.rs`, names as briefed. The one renamed test
+   (version four → five) and the three version literals → `CURRENT_RECIPE_VERSION` are exactly the
+   changes the brief and the architect's answer allowed; the 32 `layer: Default::default()` lines
+   and one `..Default::default()` in test literals change no claim. No assertion loosened, no
+   `#[ignore]` added, no test removed.
+3. **The byte-identity promise, beyond the brief's test.** Test 1 covers export only, but the
+   preview's `PixelParams::with_local` was restructured for brightness. A throwaway reviewer test
+   (not committed) rendered six v3 recipes — the regression recipe, and variants with global
+   brightness on/off, global contrast on/off and a local contrast cancelling the global — through
+   `PreviewSession` at Drag and Settle, 8- and 16-bit, on `main` and on the branch: all 24 SHA-256s
+   identical.
+4. **The diff.** `combine_detail` does what design point 2 says (adds and clamps, radius and masking
+   replace, hot pixels OR). `MaskLayer` matches design point 3 including `lut_intensity` defaulting
+   to 1.0 and `is_identity` judged as the global recipe judges it. Brightness reaches both pipelines
+   with a `touches_brightness` flag so a mask-only brightness runs the stage. Version 4 in core, the
+   default recipe and `editHistory.ts`. `normaliseMask` and `cleanRecipeForSave` keep the layer and
+   the new detail fields. No logic in a binary, no new dependency, no `unwrap` on a shipped path.
+   Out-of-list changes, all justified in the report: `mod.rs` re-exports `MaskLayer`;
+   `setMaskDetail`'s key type excludes the boolean `hot_pixels`.
+
+Left for later, not defects of this step: `Edit.vue`'s `createIdentityRecipe` still says version 2
+(core normalises on save; ML-3 touches that file and can tidy it).

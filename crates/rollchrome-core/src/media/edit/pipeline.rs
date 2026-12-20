@@ -138,7 +138,7 @@ pub struct Version {
 impl Default for AdjustmentRecipe {
     fn default() -> Self {
         Self {
-            version: 3,
+            version: 4,
             source_sha256: String::new(),
             exposure: 0.0,
             temperature: 0.0,
@@ -657,6 +657,7 @@ impl LinearBuffer {
         let touches = |f: fn(&super::masks::CompiledMasks) -> bool| masks.is_some_and(f);
         let flags = StageFlags {
             tone: global.has_tone || touches(|m| m.touches_tone),
+            brightness: global.has_brightness || touches(|m| m.touches_brightness),
             contrast: global.has_contrast || touches(|m| m.touches_contrast),
             sat_vib: global.has_sat_vib || touches(|m| m.touches_saturation),
         };
@@ -744,6 +745,7 @@ impl LinearBuffer {
 #[derive(Clone, Copy)]
 struct StageFlags {
     tone: bool,
+    brightness: bool,
     contrast: bool,
     sat_vib: bool,
 }
@@ -784,7 +786,7 @@ impl LinearParams {
         let w = (recipe.whites + local.whites) / 100.0;
         let b_val = (recipe.blacks + local.blacks) / 100.0;
 
-        let bright = recipe.brightness / 100.0;
+        let bright = (recipe.brightness + local.brightness) / 100.0;
         let c = (recipe.contrast + local.contrast) / 100.0;
         let sat = (recipe.saturation + local.saturation) / 100.0;
         let vib = (recipe.vibrance + local.vibrance) / 100.0;
@@ -830,7 +832,7 @@ impl LinearParams {
         }
 
         // Brightness (mid-tone power curve pivoting on mid-grey, keeping 0.0 and 1.0 pinned)
-        if self.has_brightness {
+        if flags.brightness && self.has_brightness {
             let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
             if y > 1e-7 && (y - 1.0).abs() > 1e-7 {
                 let factor = y.powf(self.bright_exp);

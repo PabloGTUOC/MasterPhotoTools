@@ -25,10 +25,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use phototools_core::sidecar::{is_sidecar, sidecar_path, SIDECAR_EXTENSION};
 
-/// Version 3 added masks (ED-19). A sidecar is written at this version even without
-/// masks, so an older build refuses every sidecar a newer one wrote rather than opening
-/// one and silently dropping what it does not know.
-pub const CURRENT_RECIPE_VERSION: u32 = 3;
+/// Version 4 added mask layers, local brightness, and local noise reduction/sharpening (ML-1).
+/// A sidecar is written at this version even without masks, so an older build refuses every
+/// sidecar a newer one wrote rather than opening one and silently dropping what it does not know.
+pub const CURRENT_RECIPE_VERSION: u32 = 4;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 

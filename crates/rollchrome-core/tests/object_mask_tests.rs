@@ -431,6 +431,7 @@ fn object_mask_renders_byte_identically_to_auto_mask_as_base_and_as_component_in
             enabled: true,
             adjustments: adj,
             detail: det,
+            layer: Default::default(),
             strokes: Vec::new(),
             components: Vec::new(),
         }],
@@ -449,6 +450,7 @@ fn object_mask_renders_byte_identically_to_auto_mask_as_base_and_as_component_in
             enabled: true,
             adjustments: adj,
             detail: det,
+            layer: Default::default(),
             strokes: Vec::new(),
             components: Vec::new(),
         }],
@@ -498,6 +500,7 @@ fn object_mask_renders_byte_identically_to_auto_mask_as_base_and_as_component_in
             enabled: true,
             adjustments: adj,
             detail: det,
+            layer: Default::default(),
             strokes: Vec::new(),
             components: vec![MaskComponent {
                 op: MaskOp::Subtract,
@@ -523,6 +526,7 @@ fn object_mask_renders_byte_identically_to_auto_mask_as_base_and_as_component_in
             enabled: true,
             adjustments: adj,
             detail: det,
+            layer: Default::default(),
             strokes: Vec::new(),
             components: vec![MaskComponent {
                 op: MaskOp::Subtract,
@@ -590,6 +594,7 @@ fn a_sidecar_with_an_object_mask_round_trips_with_its_clicks_and_a_preset_never_
                 ..Default::default()
             },
             detail: LocalDetail::default(),
+            layer: Default::default(),
             strokes: Vec::new(),
             components: Vec::new(),
         }],
@@ -665,6 +670,7 @@ fn changing_an_object_mask_raster_changes_the_next_render() {
                 ..Default::default()
             },
             detail: LocalDetail::default(),
+            layer: Default::default(),
             strokes: Vec::new(),
             components: Vec::new(),
         }],

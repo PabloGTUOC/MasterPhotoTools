@@ -460,6 +460,7 @@ fn masks_are_never_applied_by_batch() {
         strokes: Vec::new(),
         components: Vec::new(),
         detail: Default::default(),
+        layer: Default::default(),
     };
 
     let plain = AdjustmentRecipe {

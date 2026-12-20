@@ -1465,6 +1465,7 @@ mod tests {
             strokes: Vec::new(),
             components: Vec::new(),
             detail: Default::default(),
+            layer: Default::default(),
         };
 
         let subject = render(vec![mask_for(AutoTarget::Subject)]);

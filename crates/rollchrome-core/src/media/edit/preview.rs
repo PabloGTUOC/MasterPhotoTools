@@ -1205,6 +1205,7 @@ struct PixelParams {
     b_val: f32,
     combined_exp: f32,
     combined_scale: f32,
+    has_brightness: bool,
     has_tone_curve: bool,
     sat_term: f32,
     sat_vib: f32,
@@ -1220,7 +1221,6 @@ impl PixelParams {
         &self,
         recipe: &AdjustmentRecipe,
         local: &LocalAdjustments,
-        has_brightness: bool,
         bright_gamma: f32,
     ) -> Self {
         let mut p = *self;
@@ -1236,16 +1236,42 @@ impl PixelParams {
         p.s_val += local.shadows / 100.0;
         p.w_val += local.whites / 100.0;
         p.b_val += local.blacks / 100.0;
-        if local.contrast != 0.0 {
-            let gamma_minus_one = 0.5 * (recipe.contrast + local.contrast) / 100.0;
-            // (1 / 0.18)^γ−1, as the global path computes it, through exp2.
-            p.combined_scale = (-gamma_minus_one * 0.18f32.log2()).exp2();
-            p.combined_exp = if has_brightness {
-                (bright_gamma - 1.0) + bright_gamma * gamma_minus_one
+        if local.contrast != 0.0 || local.brightness != 0.0 {
+            let b_eff = (recipe.brightness + local.brightness) / 100.0;
+            let eff_has_brightness = b_eff != 0.0;
+            let eff_bright_gamma = if local.brightness != 0.0 {
+                (-0.5 * b_eff).exp2()
             } else {
-                gamma_minus_one
+                bright_gamma
             };
-            p.has_tone_curve = true;
+            let c_eff = (recipe.contrast + local.contrast) / 100.0;
+            let eff_has_contrast = c_eff != 0.0;
+            let gamma_minus_one = 0.5 * c_eff;
+
+            p.has_brightness = eff_has_brightness;
+            match (eff_has_brightness, eff_has_contrast) {
+                (true, true) => {
+                    // (1 / 0.18)^γ−1, as the global path computes it, through exp2.
+                    p.combined_scale = (-gamma_minus_one * 0.18f32.log2()).exp2();
+                    p.combined_exp = (eff_bright_gamma - 1.0) + eff_bright_gamma * gamma_minus_one;
+                    p.has_tone_curve = true;
+                }
+                (true, false) => {
+                    p.combined_scale = 1.0;
+                    p.combined_exp = eff_bright_gamma - 1.0;
+                    p.has_tone_curve = true;
+                }
+                (false, true) => {
+                    p.combined_scale = (-gamma_minus_one * 0.18f32.log2()).exp2();
+                    p.combined_exp = gamma_minus_one;
+                    p.has_tone_curve = true;
+                }
+                (false, false) => {
+                    p.combined_scale = 1.0;
+                    p.combined_exp = 0.0;
+                    p.has_tone_curve = false;
+                }
+            }
         }
         if local.saturation != 0.0 || local.vibrance != 0.0 {
             p.sat_term = 1.0 + (recipe.saturation + local.saturation) / 100.0;
@@ -1344,13 +1370,15 @@ pub fn render_rgba_frame_masked_with_base(
         b_val,
         combined_exp,
         combined_scale,
+        has_brightness,
         has_tone_curve,
         sat_term,
         sat_vib,
     };
     // A stage at rest globally still runs where a mask is active.
     let has_tone = has_tone || masks.is_some_and(|m| m.touches_tone);
-    let has_tone_curve = has_tone_curve || masks.is_some_and(|m| m.touches_contrast);
+    let has_tone_curve =
+        has_tone_curve || masks.is_some_and(|m| m.touches_contrast || m.touches_brightness);
     let has_sat_vib = has_sat_vib || masks.is_some_and(|m| m.touches_saturation);
 
     let compiled_hsl = super::hsl::CompiledHslTable::from_recipe_with_bw(
@@ -1495,8 +1523,7 @@ pub fn render_rgba_frame_masked_with_base(
                             if local.is_zero() {
                                 &global
                             } else {
-                                local_params =
-                                    global.with_local(recipe, &local, has_brightness, bright_gamma);
+                                local_params = global.with_local(recipe, &local, bright_gamma);
                                 &local_params
                             }
                         }
@@ -1558,7 +1585,7 @@ pub fn render_rgba_frame_masked_with_base(
                     if has_tone_curve
                         && p.has_tone_curve
                         && y > 1e-7
-                        && (!has_brightness || (y - 1.0).abs() > 1e-7)
+                        && (!p.has_brightness || (y - 1.0).abs() > 1e-7)
                     {
                         let factor = (p.combined_exp * y.log2()).exp2() * p.combined_scale;
                         r *= factor;

@@ -677,6 +677,7 @@ fn benchmark_edit_preview() {
             strokes: Vec::new(),
             components: Vec::new(),
             detail: Default::default(),
+            layer: Default::default(),
         };
         let mut r = recipe.clone();
         r.masks = vec![
@@ -764,6 +765,7 @@ fn benchmark_edit_preview() {
             }],
             components: Vec::new(),
             detail: Default::default(),
+            layer: Default::default(),
         }
     }];
     let mut paint_times = Vec::with_capacity(200);
@@ -2019,6 +2021,7 @@ fn radial_mask(center: [f32; 2], radius: f32, exposure: f32) -> rollchrome_core:
         strokes: Vec::new(),
         components: Vec::new(),
         detail: Default::default(),
+        layer: Default::default(),
     }
 }
 
@@ -2254,6 +2257,7 @@ fn export_matches_preview_with_masks_within_delta_e_1_5() {
         strokes: Vec::new(),
         components: Vec::new(),
         detail: Default::default(),
+        layer: Default::default(),
     };
     let mut face = radial_mask([0.6, 0.4], 0.12, 0.7);
     face.adjustments.contrast = 15.0;
@@ -2320,7 +2324,7 @@ fn a_v2_sidecar_loads_with_no_masks_and_masks_round_trip_in_v3() {
     };
     save_recipe(&img, &recipe).unwrap();
     let back = load_recipe(&sidecar).unwrap();
-    assert_eq!(back.version, 3);
+    assert_eq!(back.version, rollchrome_core::tools::CURRENT_RECIPE_VERSION);
     assert_eq!(back.masks, recipe.masks);
 }
 
@@ -2415,6 +2419,7 @@ fn brush_mask(
         strokes,
         components: Vec::new(),
         detail: Default::default(),
+        layer: Default::default(),
     }
 }
 
@@ -2626,6 +2631,7 @@ fn a_stored_automatic_mask_acts_where_it_covers_and_a_damaged_one_is_refused() {
         strokes: Vec::new(),
         components: Vec::new(),
         detail: Default::default(),
+        layer: Default::default(),
     };
 
     let img = marked_frame(1500, 1000, [0.3, 0.35]);
@@ -2825,6 +2831,7 @@ fn the_full_stage_applies_crop_and_masks_as_settle_does() {
         strokes: vec![],
         components: Vec::new(),
         detail: Default::default(),
+        layer: Default::default(),
     };
     let recipe = AdjustmentRecipe {
         geometry: Some(geom),

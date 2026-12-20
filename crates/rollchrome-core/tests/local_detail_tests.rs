@@ -62,6 +62,7 @@ fn full_coverage_mask(detail: LocalDetail) -> Mask {
         enabled: true,
         adjustments: LocalAdjustments::default(),
         detail,
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     }
@@ -179,6 +180,7 @@ fn a_mask_with_only_local_detail_is_active() {
             clarity: 25.0,
             ..Default::default()
         },
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     };
@@ -241,6 +243,7 @@ fn local_clarity_acts_only_where_the_mask_covers() {
             clarity: 45.0,
             ..Default::default()
         },
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     };
@@ -596,6 +599,7 @@ fn a_range_mask_does_not_move_with_its_own_dehaze() {
                 dehaze,
                 ..Default::default()
             },
+            layer: Default::default(),
             strokes: Vec::new(),
             components: Vec::new(),
         }],
@@ -791,6 +795,7 @@ fn local_detail_follows_a_crop_and_a_rotation() {
             dehaze: 40.0,
             ..Default::default()
         },
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     };
@@ -807,6 +812,7 @@ fn local_detail_follows_a_crop_and_a_rotation() {
             ..Default::default()
         },
         detail: LocalDetail::default(),
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     };
@@ -926,7 +932,9 @@ fn export_and_preview_agree_on_local_detail() {
             texture: 20.0,
             dehaze: 15.0,
             sharpness: 30.0,
+            ..Default::default()
         },
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     };
@@ -986,6 +994,7 @@ fn moving_exposure_recomputes_no_local_detail_and_one_mask_recomputes_alone() {
             dehaze: 10.0,
             ..Default::default()
         },
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     };
@@ -1006,6 +1015,7 @@ fn moving_exposure_recomputes_no_local_detail_and_one_mask_recomputes_alone() {
             texture: 15.0,
             ..Default::default()
         },
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     };
@@ -1059,6 +1069,7 @@ fn a_deleted_mask_releases_its_local_detail_frames() {
             clarity: 20.0,
             ..Default::default()
         },
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     };
@@ -1078,6 +1089,7 @@ fn a_deleted_mask_releases_its_local_detail_frames() {
             texture: 30.0,
             ..Default::default()
         },
+        layer: Default::default(),
         strokes: Vec::new(),
         components: Vec::new(),
     };

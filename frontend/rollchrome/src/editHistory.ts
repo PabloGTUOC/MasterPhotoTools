@@ -36,7 +36,7 @@ export class EditHistory {
   constructor(maxEntries = 100, maxBytes = 64 * 1024 * 1024) {
     this.maxEntries = maxEntries;
     this.maxBytes = maxBytes;
-    this.initialRecipe = { version: 3, source_sha256: '' };
+    this.initialRecipe = { version: 4, source_sha256: '' };
   }
 
   /**

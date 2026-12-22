@@ -1,6 +1,6 @@
 # Mask layers — a mask takes every tool, not a sub-menu of its own
 
-> **Status: decided 2026-12-19 (owner: D1–D5 below). [ML-1](../briefs/ML-1.md) done 2026-12-20; [ML-2](../briefs/ML-2.md) done 2026-12-20; [ML-3](../briefs/ML-3.md) done 2026-12-20; ML-4 done 2026-12-20. Built; MV-48 awaits the Mac Studio.**
+> **Status: decided 2026-12-19 (owner: D1–D5 below). [ML-1](../briefs/ML-1.md) done 2026-12-20; [ML-2](../briefs/ML-2.md) done 2026-12-20; [ML-3](../briefs/ML-3.md) done 2026-12-20; ML-4 done 2026-12-20; [ML-5](../briefs/ML-5.md), faster previews, briefed 2026-12-22. MV-48 awaits the Mac Studio.**
 > Asked for by the owner after using Edit's masks: *"create a mask and then apply everything —
 > light, LUTs, hues, colour grading, all options — to the mask, not that sub-menu of options
 > within the mask area."* Supersedes decision 3 of the edit plan's Round 3
@@ -172,6 +172,20 @@ Each step is one brief in `docs/briefs/`, implemented by agy on its own branch.
 `CLAUDE.md`'s status line and gate counts; a new **MV-48** in
 `docs/rollchrome/manual-verification.md`: on the Mac Studio, a sky mask with its own LUT and
 grading over a different global LUT, exported, compared against the preview.
+
+### `ML-5` · Faster previews with layered masks (core, front end)
+
+Asked for by the owner on 2026-12-21 after ML-2's numbers. The architect measured on the M4 Pro:
+compiling eight masks' tables costs about 1.5 ms of a 373 ms settle, so caching the compiled
+tables, as first suggested, would gain nothing. The cost is each layer's per-pixel work. The owner
+chose both of these remedies, preview only, with export left exact:
+
+- **A smaller drag frame** (960 px rather than 1280) while dragging, whenever a mask carries layer
+  tools.
+- **One baked 33³ table per mask** for curves, grading and LUT together, when a mask has two or more
+  of them. It is kept in the session until that mask's settings change.
+
+Brief: [`ML-5`](../briefs/ML-5.md).
 
 ## Decisions (owner, 2026-12-19)
 

@@ -2898,7 +2898,7 @@ fn coverage_overlay_matches_the_frame_size() {
 }
 
 #[test]
-fn baked_display_colour_is_within_two_levels_of_exact() {
+fn baked_display_colour_is_within_five_levels_of_exact() {
     let curves = ToneCurvesTable::from_recipe(Some(&sample_curves()));
     let grading = CompiledGradingTable::from_recipe(Some(&sample_grading()));
     let lut = warm_lut("bake_accuracy.cube");

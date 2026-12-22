@@ -130,12 +130,12 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings
 cargo build --workspace
-cargo test --workspace          # 1309 passing (7 ignored) on Mac
+cargo test --workspace          # 1317 passing (7 ignored) on Mac
 cargo test -p phototools-core   # 546 passing — G2
-cargo test -p rollchrome-core   # 594 passing (2 ignored) — G2 (no features: the Linux CI's view)
-cargo test -p rollchrome-core --features apple-raw # 605 passing (2 ignored) (macOS only)
-cargo test -p rollchrome-core --features film # 618 passing (5 ignored)
-cargo test -p rollchrome-core --features film,film-ql # 632 passing (5 ignored): Qlick Lab's engine (QL-1b)
+cargo test -p rollchrome-core   # 602 passing (2 ignored) — G2 (no features: the Linux CI's view)
+cargo test -p rollchrome-core --features apple-raw # 613 passing (2 ignored) (macOS only)
+cargo test -p rollchrome-core --features film # 626 passing (5 ignored)
+cargo test -p rollchrome-core --features film,film-ql # 640 passing (5 ignored): Qlick Lab's engine (QL-1b)
 cargo test -p phototools-desktop   # 26 passing
 cargo test -p rollchrome-desktop   # 33 passing
 cargo test -p rollchrome-cli       # 8 passing
@@ -171,7 +171,7 @@ npm --prefix frontend/rollchrome run check:detail   # RP-7 detail acceptance, me
 npm --prefix frontend/rollchrome run check:export   # RP-9 export acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:point    # RP-10 point colour acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:masks    # RP-11 masks acceptance, measured in a browser
-npm --prefix frontend/rollchrome run check:mask-layers # ML-3 mask layers panel acceptance, measured in a browser (21 assertions)
+npm --prefix frontend/rollchrome run check:mask-layers # ML-3/ML-5 mask layers acceptance, measured in a browser (23 assertions)
 npm --prefix frontend/rollchrome run check:local-detail # RP-11b local detail acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:object   # RP-11c object mask acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:people   # RP-11d people mask acceptance, measured in a browser

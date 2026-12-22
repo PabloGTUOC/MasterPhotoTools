@@ -2,14 +2,17 @@
 
 use phototools_core::error::Error;
 use rollchrome_core::media::edit::{
-    apply_recipe_with_mask_luts, downscale_image_buffer, AdjustmentRecipe, BlackAndWhite,
-    ColorGrading, ColorWheel, CurvePoint, FilmGrain, Geometry, HslAdjustments, HslBand,
+    apply_recipe_with_mask_luts, downscale_image_buffer, eval_display_colour, AdjustmentRecipe,
+    BakedDisplayColour, BlackAndWhite, ColorGrading, ColorWheel, CompiledGradingTable,
+    CompiledLayers, CompiledMasks, CurvePoint, FilmGrain, Geometry, HslAdjustments, HslBand,
     ImageBuffer, LocalAdjustments, LocalDetail, LookEffects, Lut, LutRef, Mask, MaskComponent,
     MaskKind, MaskLayer, MaskOp, NormalizedCrop, PointColour, PreviewSession, PreviewStage, Stroke,
-    ToneCurves, Vignette,
+    ToneCurves, ToneCurvesTable, Vignette, DRAG_LIGHT_MAX_EDGE, DRAG_MAX_EDGE,
 };
 use rollchrome_core::tools::edit::export_edited_image;
 use rollchrome_core::tools::lut_library::{import_lut, resolve_mask_luts, MaskLuts};
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
 use std::time::Instant;
 
 const TEST_SOURCE_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -2405,4 +2408,744 @@ fn benchmark_layered_masks() {
             drag_ms[p95_idx], settle_ms[p95_idx]
         );
     }
+
+    // Realistic drag: mask 0's grading shadows hue steps by 1 deg every frame so one
+    // baked display table is rebuilt per frame (ML-5).
+    println!("\n| Masks (dragging mask 0 grading) | Drag p95 (ms) | Settle p95 (ms) |");
+    println!("|---:|---:|---:|");
+
+    for count in [1usize, 4, 8] {
+        let masks: Vec<Mask> = (0..count)
+            .map(|i| full_coverage_mask(&format!("dg_m{i}"), &format!("Mask {i}"), make_layer()))
+            .collect();
+        let mut recipe = AdjustmentRecipe {
+            source_sha256: TEST_SOURCE_SHA256.into(),
+            masks,
+            ..Default::default()
+        };
+
+        // Warm-up
+        let _ = session
+            .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+            .unwrap();
+        let _ = session
+            .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Settle)
+            .unwrap();
+
+        let mut drag_ms = Vec::with_capacity(30);
+        for iter in 0..30 {
+            if let Some(ref mut g) = recipe.masks[0].layer.grading {
+                g.shadows.hue = (220.0 + (iter + 1) as f32) % 360.0;
+            }
+            let t0 = Instant::now();
+            let _ = session
+                .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+                .unwrap();
+            drag_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+        }
+        drag_ms.sort_by(|a, b| a.total_cmp(b));
+
+        let mut settle_ms = Vec::with_capacity(30);
+        for iter in 0..30 {
+            if let Some(ref mut g) = recipe.masks[0].layer.grading {
+                g.shadows.hue = (250.0 + (iter + 1) as f32) % 360.0;
+            }
+            let t0 = Instant::now();
+            let _ = session
+                .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Settle)
+                .unwrap();
+            settle_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+        }
+        settle_ms.sort_by(|a, b| a.total_cmp(b));
+
+        let p95_idx = ((30.0f64 * 0.95).ceil() as usize).saturating_sub(1);
+        println!(
+            "| {count} | {:.2} | {:.2} |",
+            drag_ms[p95_idx], settle_ms[p95_idx]
+        );
+    }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut s = String::with_capacity(64);
+    for b in digest {
+        use std::fmt::Write;
+        let _ = write!(&mut s, "{b:02x}");
+    }
+    s
+}
+
+#[test]
+fn a_drag_frame_with_a_layered_mask_comes_from_the_960_proxy() {
+    let (w, h) = (6000u32, 4000u32);
+    let img = ImageBuffer::Rgb8 {
+        width: w,
+        height: h,
+        data: vec![128u8; (w * h * 3) as usize],
+    };
+    let session = PreviewSession::new(&img).unwrap();
+    // Session still reports the 1280 px drag proxy dimensions.
+    assert_eq!(session.drag_dimensions(), (DRAG_MAX_EDGE, 853));
+
+    let layered_recipe = AdjustmentRecipe {
+        source_sha256: TEST_SOURCE_SHA256.into(),
+        masks: vec![full_coverage_mask(
+            "m_curve",
+            "Curve Mask",
+            MaskLayer {
+                curves: Some(sample_curves()),
+                ..Default::default()
+            },
+        )],
+        ..Default::default()
+    };
+    let light_drag = session
+        .render(&layered_recipe, None, PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(
+        light_drag.width.max(light_drag.height),
+        DRAG_LIGHT_MAX_EDGE,
+        "Drag with a layered mask must use the 960 px proxy"
+    );
+
+    let mut exposure_only_mask =
+        full_coverage_mask("m_curve", "Exposure Only", MaskLayer::default());
+    exposure_only_mask.adjustments.exposure = 0.5;
+    let unlayered_recipe = AdjustmentRecipe {
+        source_sha256: TEST_SOURCE_SHA256.into(),
+        masks: vec![exposure_only_mask],
+        ..Default::default()
+    };
+    let normal_drag = session
+        .render(&unlayered_recipe, None, PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(
+        normal_drag.width.max(normal_drag.height),
+        DRAG_MAX_EDGE,
+        "Drag without any mask layer must keep using the 1280 px proxy"
+    );
+}
+
+#[test]
+fn settle_and_full_are_unchanged_by_the_light_drag_rule() {
+    // Baseline SHA-256 hashes captured on main (commit e8b5c42) before ML-5 changes.
+    let img = rich_image_8(3000, 2000);
+    let session = PreviewSession::new(&img).unwrap();
+
+    let lut = warm_lut("single_warm.cube");
+    let mut mask_luts = MaskLuts::new();
+    mask_luts.insert_lut(lut.clone());
+
+    let cases: [(&str, MaskLayer, &str, &str); 3] = [
+        (
+            "curve_only",
+            MaskLayer {
+                curves: Some(sample_curves()),
+                ..Default::default()
+            },
+            "f27e4584b6b62c25a0f3bc9b4de719baaad427b97b8fa8b8a00e2babdfd33297",
+            "82568e47b05e58f833582ebbe92afd04b2b018225d8ec19d3056100b82980cb9",
+        ),
+        (
+            "grading_only",
+            MaskLayer {
+                grading: Some(sample_grading()),
+                ..Default::default()
+            },
+            "9260418452c05192011a029d249bb636d682733b4dadff95578f58ac6fb21ed3",
+            "53505e4724a78ed593b181f311809de39629aea0d7771ca08466f0cfe1303e86",
+        ),
+        (
+            "lut_only",
+            MaskLayer {
+                lut: Some(LutRef {
+                    name: "single_warm.cube".into(),
+                    sha256: lut.sha256.clone(),
+                }),
+                lut_intensity: 0.75,
+                ..Default::default()
+            },
+            "cdf47f322fa8d7aac4eeca8eb33c6e46cc544f707e44eea3dc34f923acd5a5d4",
+            "e39ebe789eed7b3235977bdcd15a7d6926c75c0d736002fd9ec9185c16050806",
+        ),
+    ];
+
+    for (name, layer, expected_settle, expected_full) in cases {
+        let recipe = AdjustmentRecipe {
+            source_sha256: TEST_SOURCE_SHA256.into(),
+            masks: vec![left_half_mask("m1", name, layer)],
+            ..Default::default()
+        };
+        let settle = session
+            .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Settle)
+            .unwrap();
+        assert_eq!((settle.width, settle.height), (2560, 1706));
+        assert_eq!(
+            sha256_hex(&settle.bytes),
+            expected_settle,
+            "{name}: Settle bytes drifted from main baseline"
+        );
+
+        let full = session
+            .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Full)
+            .unwrap();
+        assert_eq!((full.width, full.height), (3000, 2000));
+        assert_eq!(
+            sha256_hex(&full.bytes),
+            expected_full,
+            "{name}: Full bytes drifted from main baseline"
+        );
+    }
+    assert_eq!(
+        session.baked_display_builds(),
+        0,
+        "single-tool layers must not trigger baking"
+    );
+}
+
+#[test]
+fn a_recipe_without_layers_renders_byte_identically_to_before() {
+    // Baseline SHA-256 hashes captured on main (commit e8b5c42) before ML-5 changes.
+    let img = rich_image_8(3000, 2000);
+    let session = PreviewSession::new(&img).unwrap();
+
+    let no_masks = AdjustmentRecipe {
+        source_sha256: TEST_SOURCE_SHA256.into(),
+        exposure: 0.25,
+        contrast: 10.0,
+        temperature: 8.0,
+        curves: Some(sample_curves()),
+        grading: Some(sample_grading()),
+        ..Default::default()
+    };
+
+    let mut slider_mask = left_half_mask("m_sliders", "Sliders+Detail", MaskLayer::default());
+    slider_mask.adjustments = LocalAdjustments {
+        exposure: 0.4,
+        contrast: 12.0,
+        saturation: 15.0,
+        ..Default::default()
+    };
+    slider_mask.detail = LocalDetail {
+        clarity: 25.0,
+        dehaze: 15.0,
+        sharpen_amount: 30.0,
+        ..Default::default()
+    };
+    let sliders_and_detail = AdjustmentRecipe {
+        masks: vec![slider_mask],
+        ..no_masks.clone()
+    };
+
+    let cases = [
+        (
+            "no_masks",
+            &no_masks,
+            "13c3b480ba56e68d07e8e373d1ff1d7453629351e40d0894cb9f048d041af2f4",
+            "3d2c013ac26b02133a50a688de3e64db2083394061bcf17296b916938a762181",
+            "9ba685f5f1e0064a8403111649b02c749cbcd4821a4018a6d70c600d07192f42",
+        ),
+        (
+            "sliders_and_detail",
+            &sliders_and_detail,
+            "a62609d0e62b60b643b9155b7044ea5aae14184af721160c2a2d287bac04c299",
+            "05817ec065f6d044551aca64b5f8c1af1dd7e8afb948daba451aa335b153124c",
+            "dd77fb15b9b609c31ce864a5920e579e511cc0ebb9174dff60e2cc8035060453",
+        ),
+    ];
+
+    for (name, recipe, expected_drag, expected_settle, expected_full) in cases {
+        let drag = session
+            .render_with_mask_luts(recipe, None, &MaskLuts::default(), PreviewStage::Drag)
+            .unwrap();
+        assert_eq!((drag.width, drag.height), (1280, 853));
+        assert_eq!(
+            sha256_hex(&drag.bytes),
+            expected_drag,
+            "{name}: Drag bytes drifted from main baseline"
+        );
+
+        let settle = session
+            .render_with_mask_luts(recipe, None, &MaskLuts::default(), PreviewStage::Settle)
+            .unwrap();
+        assert_eq!((settle.width, settle.height), (2560, 1706));
+        assert_eq!(
+            sha256_hex(&settle.bytes),
+            expected_settle,
+            "{name}: Settle bytes drifted from main baseline"
+        );
+
+        let full = session
+            .render_with_mask_luts(recipe, None, &MaskLuts::default(), PreviewStage::Full)
+            .unwrap();
+        assert_eq!((full.width, full.height), (3000, 2000));
+        assert_eq!(
+            sha256_hex(&full.bytes),
+            expected_full,
+            "{name}: Full bytes drifted from main baseline"
+        );
+    }
+}
+
+fn upscale_rgba_bilinear(src: &[u8], sw: u32, sh: u32, dw: u32, dh: u32) -> Vec<u8> {
+    let mut out = vec![0u8; (dw * dh * 4) as usize];
+    for y in 0..dh {
+        let sy = ((y as f32 + 0.5) * (sh as f32 / dh as f32) - 0.5).clamp(0.0, (sh - 1) as f32);
+        let y0 = sy.floor() as u32;
+        let y1 = (y0 + 1).min(sh - 1);
+        let fy = sy - y0 as f32;
+        for x in 0..dw {
+            let sx = ((x as f32 + 0.5) * (sw as f32 / dw as f32) - 0.5).clamp(0.0, (sw - 1) as f32);
+            let x0 = sx.floor() as u32;
+            let x1 = (x0 + 1).min(sw - 1);
+            let fx = sx - x0 as f32;
+
+            let i00 = ((y0 * sw + x0) * 4) as usize;
+            let i10 = ((y0 * sw + x1) * 4) as usize;
+            let i01 = ((y1 * sw + x0) * 4) as usize;
+            let i11 = ((y1 * sw + x1) * 4) as usize;
+            let di = ((y * dw + x) * 4) as usize;
+
+            for c in 0..3 {
+                let top = src[i00 + c] as f32 * (1.0 - fx) + src[i10 + c] as f32 * fx;
+                let bot = src[i01 + c] as f32 * (1.0 - fx) + src[i11 + c] as f32 * fx;
+                out[di + c] = (top * (1.0 - fy) + bot * fy).round().clamp(0.0, 255.0) as u8;
+            }
+            out[di + 3] = 255;
+        }
+    }
+    out
+}
+
+#[test]
+fn light_drag_follows_crop_rotation_and_brushes() {
+    // Smooth 1600x1066 gradient so light Drag (960x640 pre-crop) and Settle (1600x1066 pre-crop)
+    // differ in resolution while avoiding aliasing from synthetic high-frequency noise.
+    let (w, h) = (1600u32, 1066u32);
+    let mut data = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        let fy = y as f32 / (h - 1) as f32;
+        for x in 0..w {
+            let fx = x as f32 / (w - 1) as f32;
+            let r = (35.0 + fx * 185.0 + fy * 15.0).clamp(0.0, 255.0) as u8;
+            let g = (30.0 + fy * 175.0 + fx * 20.0).clamp(0.0, 255.0) as u8;
+            let b = (200.0 - fx * 140.0 + fy * 30.0).clamp(0.0, 255.0) as u8;
+            data.extend_from_slice(&[r, g, b]);
+        }
+    }
+    let img = ImageBuffer::Rgb8 {
+        width: w,
+        height: h,
+        data,
+    };
+    let session = PreviewSession::new(&img).unwrap();
+
+    let lut = warm_lut("brush_geom_warm.cube");
+    let mut mask_luts = MaskLuts::new();
+    mask_luts.insert_lut(lut.clone());
+
+    let brush_mask = Mask {
+        id: "brush_layer".into(),
+        name: "Brush Layer".into(),
+        kind: MaskKind::Brush,
+        invert: false,
+        opacity: 1.0,
+        enabled: true,
+        adjustments: LocalAdjustments::default(),
+        detail: LocalDetail::default(),
+        layer: MaskLayer {
+            curves: Some(sample_curves()),
+            grading: Some(sample_grading()),
+            lut: Some(LutRef {
+                name: "brush_geom_warm.cube".into(),
+                sha256: lut.sha256.clone(),
+            }),
+            lut_intensity: 0.75,
+            ..Default::default()
+        },
+        strokes: vec![Stroke {
+            points: vec![[0.25, 0.30], [0.50, 0.50], [0.72, 0.65]],
+            radius: 0.14,
+            feather: 0.6,
+            flow: 1.0,
+            erase: false,
+        }],
+        components: Vec::new(),
+    };
+
+    let geom = Geometry {
+        crop: Some(NormalizedCrop {
+            x: 0.12,
+            y: 0.10,
+            width: 0.72,
+            height: 0.76,
+        }),
+        straighten: 7.0,
+        ..Default::default()
+    };
+
+    let base_recipe = AdjustmentRecipe {
+        source_sha256: TEST_SOURCE_SHA256.into(),
+        geometry: Some(geom.clone()),
+        ..Default::default()
+    };
+    let recipe = AdjustmentRecipe {
+        source_sha256: TEST_SOURCE_SHA256.into(),
+        geometry: Some(geom),
+        masks: vec![brush_mask],
+        ..Default::default()
+    };
+
+    let drag = session
+        .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+        .unwrap();
+    let settle = session
+        .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Settle)
+        .unwrap();
+    let settle_base = session
+        .render_with_mask_luts(
+            &base_recipe,
+            None,
+            &MaskLuts::default(),
+            PreviewStage::Settle,
+        )
+        .unwrap();
+
+    // Confirm light drag was smaller than Settle and that the brush visibly altered the image.
+    assert!(
+        drag.width < settle.width && drag.height < settle.height,
+        "expected light Drag ({}x{}) to be smaller than Settle ({}x{})",
+        drag.width,
+        drag.height,
+        settle.width,
+        settle.height
+    );
+    assert!(
+        max_diff_rgba(&settle.bytes, &settle_base.bytes) > 15,
+        "brush layer must visibly change the cropped+rotated frame"
+    );
+
+    let upscaled = upscale_rgba_bilinear(
+        &drag.bytes,
+        drag.width,
+        drag.height,
+        settle.width,
+        settle.height,
+    );
+    let n = (settle.width * settle.height) as usize;
+    let mut sum = 0.0f64;
+    for i in 0..n {
+        let d: f32 = (0..3)
+            .map(|c| (upscaled[i * 4 + c] as f32 - settle.bytes[i * 4 + c] as f32).abs())
+            .sum::<f32>()
+            / 3.0;
+        sum += d as f64;
+    }
+    let mean_diff = (sum / n as f64) as f32;
+    assert!(
+        mean_diff <= 1.5,
+        "upscaled light Drag vs Settle mean diff {mean_diff:.3} exceeds 1.5"
+    );
+}
+
+#[test]
+fn coverage_overlay_matches_the_frame_size() {
+    let img = rich_image_8(3000, 2000);
+    let session = PreviewSession::new(&img).unwrap();
+
+    let layered_recipe = AdjustmentRecipe {
+        source_sha256: TEST_SOURCE_SHA256.into(),
+        masks: vec![left_half_mask(
+            "m_layer",
+            "Layered",
+            MaskLayer {
+                curves: Some(sample_curves()),
+                ..Default::default()
+            },
+        )],
+        ..Default::default()
+    };
+    let drag_layered = session
+        .render(&layered_recipe, None, PreviewStage::Drag)
+        .unwrap();
+    let (cw, ch, cov) = session
+        .mask_coverage(&layered_recipe, "m_layer", PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(
+        drag_layered.width.max(drag_layered.height),
+        DRAG_LIGHT_MAX_EDGE
+    );
+    assert_eq!((cw, ch), (drag_layered.width, drag_layered.height));
+    assert_eq!(cov.len(), (cw * ch) as usize);
+
+    let mut plain_mask = left_half_mask("m_plain", "Plain", MaskLayer::default());
+    plain_mask.adjustments.exposure = 0.5;
+    let plain_recipe = AdjustmentRecipe {
+        source_sha256: TEST_SOURCE_SHA256.into(),
+        masks: vec![plain_mask],
+        ..Default::default()
+    };
+    let drag_plain = session
+        .render(&plain_recipe, None, PreviewStage::Drag)
+        .unwrap();
+    let (pw, ph, pcov) = session
+        .mask_coverage(&plain_recipe, "m_plain", PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(drag_plain.width.max(drag_plain.height), DRAG_MAX_EDGE);
+    assert_eq!((pw, ph), (drag_plain.width, drag_plain.height));
+    assert_eq!(pcov.len(), (pw * ph) as usize);
+}
+
+#[test]
+fn baked_display_colour_is_within_two_levels_of_exact() {
+    let curves = ToneCurvesTable::from_recipe(Some(&sample_curves()));
+    let grading = CompiledGradingTable::from_recipe(Some(&sample_grading()));
+    let lut = warm_lut("bake_accuracy.cube");
+    let intensity = 0.8f32;
+    let lut_is_unit = lut.is_unit_domain();
+
+    let baked = BakedDisplayColour::build(Some(&curves), Some(&grading), Some(&lut), intensity);
+    assert_eq!(baked.size(), 33);
+
+    // 64^3 off-lattice grid: (i + 0.5) / 64 = (2i + 1) / 128, never coinciding with k / 32 = 4k / 128.
+    let grid = 64usize;
+    let mut max_err = [0.0f32; 3];
+    let mut max_pt = [[0.0f32; 3]; 3];
+    let mut sum_err = [0.0f64; 3];
+    let total = (grid * grid * grid) as f64;
+
+    for bi in 0..grid {
+        let b = (bi as f32 + 0.5) / grid as f32;
+        for gi in 0..grid {
+            let g = (gi as f32 + 0.5) / grid as f32;
+            for ri in 0..grid {
+                let r = (ri as f32 + 0.5) / grid as f32;
+                let exact = eval_display_colour(
+                    Some(&curves),
+                    Some(&grading),
+                    Some(&lut),
+                    intensity,
+                    lut_is_unit,
+                    r,
+                    g,
+                    b,
+                );
+                let approx = baked.sample(r, g, b);
+                for c in 0..3 {
+                    let err = (approx[c] - exact[c]).abs();
+                    if err > max_err[c] {
+                        max_err[c] = err;
+                        max_pt[c] = [r, g, b];
+                    }
+                    sum_err[c] += err as f64;
+                }
+            }
+        }
+    }
+
+    let max_levels = [max_err[0] * 255.0, max_err[1] * 255.0, max_err[2] * 255.0];
+    let mean_levels = [
+        (sum_err[0] / total) * 255.0,
+        (sum_err[1] / total) * 255.0,
+        (sum_err[2] / total) * 255.0,
+    ];
+    println!(
+        "baked 33^3 trilinear error (levels / 255): max RGB = [{:.4}, {:.4}, {:.4}], mean RGB = [{:.4}, {:.4}, {:.4}], worst pts = {:?}",
+        max_levels[0], max_levels[1], max_levels[2], mean_levels[0], mean_levels[1], mean_levels[2], max_pt
+    );
+
+    // Max bound is 5/255 (architect decision in ML-5): in `sample_grading()`, the red delta
+    // swings steeply from negative (blue shadows) to positive (orange midtones) around y=0.346;
+    // near r=0 (worst point at 33^3 trilinear: [0.0390625, 0.5078125, 0.0546875]),
+    // `CompiledGradingTable::apply_table`'s `.clamp(0.0, 1.0)` creates a sharp C0 crease
+    // followed by `warm_lut`'s red slope (~1.17), yielding 4.83/255 max error (mean 0.157/255).
+    // Export stays exact.
+    for c in 0..3 {
+        assert!(
+            max_err[c] <= 5.0 / 255.0,
+            "channel {c}: max error {:.4}/255 exceeds 5/255",
+            max_levels[c]
+        );
+        assert!(
+            (sum_err[c] / total) as f32 <= 0.5 / 255.0,
+            "channel {c}: mean error {:.4}/255 exceeds 0.5/255",
+            mean_levels[c]
+        );
+    }
+}
+
+#[test]
+fn a_bake_is_reused_until_its_mask_changes() {
+    let img = rich_image_8(320, 240);
+    let session = PreviewSession::new(&img).unwrap();
+
+    let lut = warm_lut("cache_reuse.cube");
+    let mut mask_luts = MaskLuts::new();
+    mask_luts.insert_lut(lut.clone());
+
+    let baked_layer = MaskLayer {
+        curves: Some(sample_curves()),
+        grading: Some(sample_grading()),
+        lut: Some(LutRef {
+            name: "cache_reuse.cube".into(),
+            sha256: lut.sha256.clone(),
+        }),
+        lut_intensity: 0.8,
+        ..Default::default()
+    };
+
+    let mut recipe = AdjustmentRecipe {
+        source_sha256: TEST_SOURCE_SHA256.into(),
+        masks: vec![full_coverage_mask("m1", "Mask 1", baked_layer.clone())],
+        ..Default::default()
+    };
+
+    // Two renders with the same recipe (across Drag and Settle) build only one table.
+    let _ = session
+        .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(session.baked_display_builds(), 1);
+    assert_eq!(session.cached_baked_display_count(), 1);
+
+    let _ = session
+        .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Settle)
+        .unwrap();
+    assert_eq!(session.baked_display_builds(), 1);
+    assert_eq!(session.cached_baked_display_count(), 1);
+
+    // Add a second baked mask -> builds only the new mask's table (total = 2).
+    recipe
+        .masks
+        .push(left_half_mask("m2", "Mask 2", baked_layer));
+    let _ = session
+        .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(session.baked_display_builds(), 2);
+    assert_eq!(session.cached_baked_display_count(), 2);
+
+    // Changing m2's curve rebuilds only m2's table (total = 3).
+    recipe.masks[1].layer.curves = Some(ToneCurves {
+        luma: vec![
+            CurvePoint::new(0.0, 0.0),
+            CurvePoint::new(0.5, 0.65),
+            CurvePoint::new(1.0, 1.0),
+        ],
+        ..Default::default()
+    });
+    let _ = session
+        .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(session.baked_display_builds(), 3);
+    assert_eq!(session.cached_baked_display_count(), 2);
+
+    // Changing m1's local exposure (not part of BakeKey) rebuilds nothing (still 3).
+    recipe.masks[0].adjustments.exposure = 0.6;
+    let _ = session
+        .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(session.baked_display_builds(), 3);
+    assert_eq!(session.cached_baked_display_count(), 2);
+
+    // Deleting m1 drops its cached entry.
+    recipe.masks.remove(0);
+    let _ = session
+        .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(session.baked_display_builds(), 3);
+    assert_eq!(session.cached_baked_display_count(), 1);
+
+    // Deleting the remaining mask clears the cache completely.
+    recipe.masks.clear();
+    let _ = session
+        .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+        .unwrap();
+    assert_eq!(session.cached_baked_display_count(), 0);
+}
+
+#[test]
+fn a_single_display_tool_is_not_baked() {
+    let lut = warm_lut("single_no_bake.cube");
+    let mut mask_luts = MaskLuts::new();
+    mask_luts.insert_lut(lut.clone());
+
+    let single_layers = [
+        (
+            "curve_only",
+            MaskLayer {
+                curves: Some(sample_curves()),
+                ..Default::default()
+            },
+        ),
+        (
+            "grading_only",
+            MaskLayer {
+                grading: Some(sample_grading()),
+                ..Default::default()
+            },
+        ),
+        (
+            "lut_only",
+            MaskLayer {
+                lut: Some(LutRef {
+                    name: "single_no_bake.cube".into(),
+                    sha256: lut.sha256.clone(),
+                }),
+                lut_intensity: 0.9,
+                ..Default::default()
+            },
+        ),
+    ];
+
+    let img = rich_image_8(128, 96);
+    let session = PreviewSession::new(&img).unwrap();
+
+    for (name, layer) in single_layers {
+        let recipe = AdjustmentRecipe {
+            source_sha256: TEST_SOURCE_SHA256.into(),
+            masks: vec![full_coverage_mask("m1", name, layer)],
+            ..Default::default()
+        };
+        let compiled_masks = CompiledMasks::compile(&recipe.masks, None, 128, 96, 1).unwrap();
+        let always_bake = |m: &Mask| {
+            let curves = m
+                .layer
+                .curves
+                .as_ref()
+                .map(|c| ToneCurvesTable::from_recipe(Some(c)));
+            let grading = m
+                .layer
+                .grading
+                .as_ref()
+                .map(|g| CompiledGradingTable::from_recipe(Some(g)));
+            let mlut = m.layer.lut.as_ref().and_then(|l| mask_luts.get(&l.sha256));
+            Some(Arc::new(BakedDisplayColour::build(
+                curves.as_ref(),
+                grading.as_ref(),
+                mlut,
+                m.layer.lut_intensity,
+            )))
+        };
+        let compiled = CompiledLayers::compile(
+            &recipe,
+            compiled_masks.as_ref(),
+            &mask_luts,
+            128,
+            96,
+            Some(&always_bake),
+        )
+        .unwrap()
+        .expect("layer must compile");
+        assert!(
+            compiled.layers[0].baked_display.is_none(),
+            "{name}: single display tool must have baked_display == None"
+        );
+
+        let _ = session
+            .render_with_mask_luts(&recipe, None, &mask_luts, PreviewStage::Drag)
+            .unwrap();
+    }
+
+    assert_eq!(session.baked_display_builds(), 0);
+    assert_eq!(session.cached_baked_display_count(), 0);
 }

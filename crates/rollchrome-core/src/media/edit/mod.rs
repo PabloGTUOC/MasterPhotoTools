@@ -33,7 +33,10 @@ pub use geometry::{
 pub use grading::{ColorGrading, ColorWheel, CompiledGradingTable};
 pub use grain::{CompiledGrain, FilmGrain};
 pub use hsl::{BlackAndWhite, CompiledHslTable, HslAdjustments, HslBand};
-pub use layers::{validate_mask_luts, CompiledLayer, CompiledLayers};
+pub use layers::{
+    eval_display_colour, layer_should_bake_display, validate_mask_luts, BakedDisplayColour,
+    BakedDisplayProvider, CompiledLayer, CompiledLayers, BAKED_DISPLAY_SIZE,
+};
 pub use looks::{aces_narkowicz, apply_looks_linear, LookEffects, HALATION_TINT};
 pub use lut::{Lut, MAX_LUT_SIZE, MIN_LUT_SIZE};
 pub use masks::{
@@ -48,9 +51,9 @@ pub use pipeline::{
 };
 pub use point_colour::{CompiledPointColours, PickedColour, PointColour};
 pub use preview::{
-    downscale_image_buffer, encode_preview_frame, fit_full_edge, render_rgba_frame, AutoTone,
-    PreviewSession, PreviewStage, RgbaFrame, WhiteBalancePick, DRAG_MAX_EDGE, FULL_MAX_EDGE,
-    PREVIEW_FRAME_HEADER_LEN, SETTLE_MAX_EDGE,
+    downscale_image_buffer, drag_uses_light_proxy, encode_preview_frame, fit_full_edge,
+    render_rgba_frame, AutoTone, PreviewSession, PreviewStage, RgbaFrame, WhiteBalancePick,
+    DRAG_LIGHT_MAX_EDGE, DRAG_MAX_EDGE, FULL_MAX_EDGE, PREVIEW_FRAME_HEADER_LEN, SETTLE_MAX_EDGE,
 };
 pub use raster::{CoverageRaster, StoredRaster};
 pub use vignette::{CompiledVignette, Vignette};

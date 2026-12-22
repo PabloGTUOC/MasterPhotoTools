@@ -205,24 +205,72 @@ const VALID_JPEG_64_BYTES = Uint8Array.from(atob(VALID_JPEG_64_B64), (c) => c.ch
 // Reusable frame buffers to avoid GC pressure during rapid benchmark scrubs
 const DRAG_WIDTH = 1280;
 const DRAG_HEIGHT = 854;
+const DRAG_LIGHT_WIDTH = 960;
+const DRAG_LIGHT_HEIGHT = 640;
 const SETTLE_WIDTH = 2560;
 const SETTLE_HEIGHT = 1708;
 
 const dragBuffer = new Uint8ClampedArray(DRAG_WIDTH * DRAG_HEIGHT * 4);
+const dragLightBuffer = new Uint8ClampedArray(DRAG_LIGHT_WIDTH * DRAG_LIGHT_HEIGHT * 4);
 const settleBuffer = new Uint8ClampedArray(SETTLE_WIDTH * SETTLE_HEIGHT * 4);
 
 // Fill with neutral grey background by default
-for (let i = 0; i < dragBuffer.length; i += 4) {
-  dragBuffer[i] = 118; // 18% neutral grey (~#767676)
-  dragBuffer[i + 1] = 118;
-  dragBuffer[i + 2] = 118;
-  dragBuffer[i + 3] = 255;
+for (const b of [dragBuffer, dragLightBuffer, settleBuffer]) {
+  for (let i = 0; i < b.length; i += 4) {
+    b[i] = 118; // 18% neutral grey (~#767676)
+    b[i + 1] = 118;
+    b[i + 2] = 118;
+    b[i + 3] = 255;
+  }
 }
-for (let i = 0; i < settleBuffer.length; i += 4) {
-  settleBuffer[i] = 118;
-  settleBuffer[i + 1] = 118;
-  settleBuffer[i + 2] = 118;
-  settleBuffer[i + 3] = 255;
+
+function isMaskLayerIdentity(layer: any): boolean {
+  if (!layer) return true;
+  if (layer.curves) {
+    for (const ch of ['luma', 'red', 'green', 'blue']) {
+      const pts = layer.curves[ch];
+      if (!pts || pts.length === 0) continue;
+      if (pts.some((p: { x: number; y: number }) => Math.abs(p.x - p.y) > 1e-5)) return false;
+    }
+  }
+  if (layer.hsl) {
+    for (const band of Object.values(layer.hsl) as Array<{ hue?: number; saturation?: number; luminance?: number }>) {
+      if ((band?.hue ?? 0) !== 0 || (band?.saturation ?? 0) !== 0 || (band?.luminance ?? 0) !== 0) {
+        return false;
+      }
+    }
+  }
+  if ((layer.hue ?? 0) !== 0) return false;
+  if (layer.black_and_white != null) return false;
+  if (Array.isArray(layer.point_colours) && layer.point_colours.length > 0) return false;
+  if (layer.grading) {
+    for (const w of ['shadows', 'midtones', 'highlights', 'global']) {
+      const wheel = layer.grading[w];
+      if ((wheel?.saturation ?? 0) !== 0 || (wheel?.luminance ?? 0) !== 0) return false;
+    }
+  }
+  if (layer.lut != null && (layer.lut_intensity ?? 1) > 0) return false;
+  if (layer.looks) {
+    if (
+      (layer.looks.glow_amount ?? 0) > 0 ||
+      (layer.looks.halation_amount ?? 0) > 0 ||
+      layer.looks.tone_mapper != null
+    ) {
+      return false;
+    }
+  }
+  if (layer.vignette && (layer.vignette.amount ?? 0) !== 0) return false;
+  if (layer.grain && (layer.grain.amount ?? 0) !== 0) return false;
+  return true;
+}
+
+/** Mirrors core's `drag_uses_light_proxy` (ML-5): 960 px Drag whenever an active mask carries a layer. */
+function dragUsesLightProxy(recipe: AdjustmentRecipe): boolean {
+  return (
+    recipe.masks?.some(
+      (m) => m.enabled !== false && (m.opacity ?? 1) > 0 && !isMaskLayerIdentity(m.layer),
+    ) ?? false
+  );
 }
 
 function isIdentityDetail(d: Detail): boolean {
@@ -327,9 +375,22 @@ export class StubDesktopApiClient {
 
     const isFull = stage === 'Full';
     const isSettle = stage === 'Settle';
+    const isLightDrag = stage === 'Drag' && dragUsesLightProxy(recipe);
     const isSwapped = [5, 6, 7, 8].includes(stubState.orientation);
-    let baseW = isFull ? 6000 : isSettle ? SETTLE_WIDTH : DRAG_WIDTH;
-    let baseH = isFull ? 4000 : isSettle ? SETTLE_HEIGHT : DRAG_HEIGHT;
+    let baseW = isFull
+      ? 6000
+      : isSettle
+        ? SETTLE_WIDTH
+        : isLightDrag
+          ? DRAG_LIGHT_WIDTH
+          : DRAG_WIDTH;
+    let baseH = isFull
+      ? 4000
+      : isSettle
+        ? SETTLE_HEIGHT
+        : isLightDrag
+          ? DRAG_LIGHT_HEIGHT
+          : DRAG_HEIGHT;
 
     // In ED-13: Backend bakes orientation whenever geometry is present (not only when non-identity)
     const hasGeom = recipe.geometry !== null && recipe.geometry !== undefined;
@@ -353,8 +414,12 @@ export class StubDesktopApiClient {
 
     const pixelCount = width * height;
     let buf: Uint8ClampedArray;
-    if (width === (isSettle ? SETTLE_WIDTH : DRAG_WIDTH) && height === (isSettle ? SETTLE_HEIGHT : DRAG_HEIGHT)) {
-      buf = isSettle ? settleBuffer : dragBuffer;
+    if (isSettle && width === SETTLE_WIDTH && height === SETTLE_HEIGHT) {
+      buf = settleBuffer;
+    } else if (isLightDrag && width === DRAG_LIGHT_WIDTH && height === DRAG_LIGHT_HEIGHT) {
+      buf = dragLightBuffer;
+    } else if (!isFull && !isSettle && !isLightDrag && width === DRAG_WIDTH && height === DRAG_HEIGHT) {
+      buf = dragBuffer;
     } else {
       buf = new Uint8ClampedArray(pixelCount * 4);
       buf.fill(128);
@@ -380,6 +445,7 @@ export class StubDesktopApiClient {
     buf[7] = 255;
 
     let histogram: StubHistogram;
+    const isSharedBuf = buf === settleBuffer || buf === dragBuffer || buf === dragLightBuffer;
     if (stubState.pattern === 'clipping') {
       // Left quarter black, right quarter white, markers kept.
       const q = Math.floor(width / 4);
@@ -395,7 +461,7 @@ export class StubDesktopApiClient {
       }
       histogram = countHistogram(buf, pixelCount);
     } else {
-      if (buf === settleBuffer || buf === dragBuffer) {
+      if (isSharedBuf) {
         // Undo a clipping pattern a previous frame left in a shared buffer.
         if (buf[(pixelCount - 1) * 4] !== 118) {
           for (let i = 8; i < buf.length; i += 4) {
@@ -405,7 +471,7 @@ export class StubDesktopApiClient {
           }
         }
       }
-      histogram = uniformHistogram(pixelCount, buf === settleBuffer || buf === dragBuffer ? 118 : 128, [
+      histogram = uniformHistogram(pixelCount, isSharedBuf ? 118 : 128, [
         [255, 0, 0],
         [exposureVal, 128, 128],
       ]);
@@ -416,7 +482,13 @@ export class StubDesktopApiClient {
     const crop = recipe.geometry?.crop;
     const toStored: [number, number, number, number, number, number] =
       stubState.toStoredOverride ??
-      (crop ? [crop.width, 0, crop.x, 0, crop.height, crop.y] : [1, 0, 0, 0, 1, 0]);
+      (uprightSwapped
+        ? crop
+          ? [0, -crop.height, crop.y + crop.height, crop.width, 0, crop.x]
+          : [0, -1, 1, 1, 0, 0]
+        : crop
+          ? [crop.width, 0, crop.x, 0, crop.height, crop.y]
+          : [1, 0, 0, 0, 1, 0]);
     return { width, height, pixels: buf, orientation: deliveredOrientation, histogram, toStored };
   }
 
@@ -430,8 +502,27 @@ export class StubDesktopApiClient {
     stubState.maskCoverageRequests.push({ maskId, stage });
     const m = recipe.masks?.find((x) => x.id === maskId);
     if (!m) throw new Error(`No mask ${maskId} in this recipe`);
-    const width = stage === 'Settle' ? SETTLE_WIDTH : DRAG_WIDTH;
-    const height = stage === 'Settle' ? SETTLE_HEIGHT : DRAG_HEIGHT;
+    const isLightDrag = stage === 'Drag' && dragUsesLightProxy(recipe);
+    let width =
+      stage === 'Full'
+        ? 6000
+        : stage === 'Settle'
+          ? SETTLE_WIDTH
+          : isLightDrag
+            ? DRAG_LIGHT_WIDTH
+            : DRAG_WIDTH;
+    let height =
+      stage === 'Full'
+        ? 4000
+        : stage === 'Settle'
+          ? SETTLE_HEIGHT
+          : isLightDrag
+            ? DRAG_LIGHT_HEIGHT
+            : DRAG_HEIGHT;
+    if (recipe.geometry?.crop) {
+      width = Math.max(16, Math.round(width * recipe.geometry.crop.width));
+      height = Math.max(16, Math.round(height * recipe.geometry.crop.height));
+    }
     const coverage = new Uint8Array(width * height);
     const long = Math.max(width, height);
 

@@ -36,7 +36,11 @@
 
 use super::brush::{BrushCache, BrushRaster};
 use super::curves::ToneCurvesTable;
-use super::layers::{validate_mask_luts, CompiledLayers};
+use super::grading::CompiledGradingTable;
+use super::layers::{
+    layer_should_bake_display, validate_mask_luts, BakedDisplayColour, BakedDisplayProvider,
+    CompiledLayers,
+};
 use super::lut::Lut;
 use super::masks::{CompiledMasks, LocalAdjustments, Mask, MaskKind, MaskRasters};
 use super::pipeline::{linear_to_srgb, validate_lut, AdjustmentRecipe, ImageBuffer, LinearBuffer};
@@ -99,6 +103,11 @@ pub fn fast_linear_to_srgb(l: f32) -> f32 {
 
 /// Maximum long-edge pixel dimension for active dragging preview (720p long edge).
 pub const DRAG_MAX_EDGE: u32 = 1280;
+
+/// Maximum long-edge pixel dimension for active dragging preview when at least one active
+/// mask carries layer tools (ML-5). Cuts per-pixel layer work by (1280/960)^2 ~= 1.78x
+/// while scrubbing without affecting Settle, Full, or unlayered recipes.
+pub const DRAG_LIGHT_MAX_EDGE: u32 = 960;
 
 /// Maximum long-edge pixel dimension for settled preview on release (1440p long edge).
 pub const SETTLE_MAX_EDGE: u32 = 2560;
@@ -192,17 +201,92 @@ pub fn encode_preview_frame(frame: &RgbaFrame) -> Vec<u8> {
     out
 }
 
+/// Returns true when a `Drag` preview should render from the 960 px light proxy rather than
+/// the 1280 px drag proxy (ML-5): at least one non-identity mask carries a non-identity layer.
+pub fn drag_uses_light_proxy(recipe: &AdjustmentRecipe) -> bool {
+    recipe
+        .masks
+        .iter()
+        .any(|m| !m.is_identity() && !m.layer.is_identity())
+}
+
+/// Internal proxy resolution slot used to key every resolution-dependent cache so the
+/// 960 px light-drag proxy and the 1280 px drag proxy never collide (ML-5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ProxyLevel {
+    Drag,
+    DragLight,
+    Settle,
+    Full,
+}
+
+impl ProxyLevel {
+    fn for_recipe(recipe: &AdjustmentRecipe, stage: PreviewStage) -> Self {
+        match stage {
+            PreviewStage::Drag => {
+                if drag_uses_light_proxy(recipe) {
+                    Self::DragLight
+                } else {
+                    Self::Drag
+                }
+            }
+            PreviewStage::Settle => Self::Settle,
+            PreviewStage::Full => Self::Full,
+        }
+    }
+
+    fn from_stage(stage: PreviewStage) -> Self {
+        match stage {
+            PreviewStage::Drag => Self::Drag,
+            PreviewStage::Settle => Self::Settle,
+            PreviewStage::Full => Self::Full,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct BakeKey {
+    curves: Option<super::curves::ToneCurves>,
+    grading: Option<super::grading::ColorGrading>,
+    lut_sha256: Option<String>,
+    lut_intensity: f32,
+}
+
+impl BakeKey {
+    fn from_layer(layer: &super::masks::MaskLayer) -> Self {
+        let curves = layer.curves.as_ref().filter(|c| !c.is_identity()).cloned();
+        let grading = layer.grading.as_ref().filter(|g| !g.is_identity()).cloned();
+        let raw_intensity = if layer.lut.is_some() {
+            layer.lut_intensity.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (lut_sha256, lut_intensity) = if raw_intensity > 0.0 {
+            (layer.lut.as_ref().map(|l| l.sha256.clone()), raw_intensity)
+        } else {
+            (None, 0.0)
+        };
+        Self {
+            curves,
+            grading,
+            lut_sha256,
+            lut_intensity,
+        }
+    }
+}
+
 struct CachedGeometry {
     geometry: super::geometry::Geometry,
     detail: Option<super::detail::Detail>,
     drag_transformed: Option<Arc<LinearBuffer>>,
+    drag_light_transformed: Option<Arc<LinearBuffer>>,
     settle_transformed: Option<Arc<LinearBuffer>>,
     full_transformed: Option<Arc<LinearBuffer>>,
 }
 
 type StoredMaskKey = (String, Option<usize>);
 type StoredMaskEntry = (u64, Arc<CoverageRaster>);
-type LocalDetailKey = (String, PreviewStage);
+type LocalDetailKey = (String, ProxyLevel);
 type LocalDetailEntry = (
     super::detail::Detail,
     Option<super::geometry::Geometry>,
@@ -211,8 +295,9 @@ type LocalDetailEntry = (
 
 /// An interactive preview session constructed once per image.
 ///
-/// Holds pre-downscaled, pre-linearised proxies for drag (720p) and settle (1440p)
-/// stages. Linearisation is performed once during session creation rather than per slider tick.
+/// Holds pre-downscaled, pre-linearised proxies for drag (720p), light drag (960 px for
+/// layered masks), and settle (1440p) stages. Linearisation is performed once during
+/// session creation rather than per slider tick.
 /// The full-resolution linear buffer is decoded and linearised lazily when first requested
 /// by `PreviewStage::Full`, capped at `FULL_MAX_EDGE = 8192`.
 ///
@@ -222,6 +307,9 @@ type LocalDetailEntry = (
 /// Thread-safe `geom_recompute_count` tracks recomputations for performance verification.
 pub struct PreviewSession {
     drag_linear: Arc<LinearBuffer>,
+    /// 960 px long-edge proxy used during Drag whenever at least one active mask carries
+    /// layer tools (ML-5), cutting per-pixel layer work by ~1.78x while scrubbing.
+    drag_light_linear: Arc<LinearBuffer>,
     settle_linear: Arc<LinearBuffer>,
     source_path: Option<std::path::PathBuf>,
     source_clone: Option<ImageBuffer>,
@@ -235,15 +323,21 @@ pub struct PreviewSession {
     cached_geom: Mutex<Option<CachedGeometry>>,
     pub geom_recompute_count: AtomicUsize,
     cached_detail_drag: Mutex<Option<(super::detail::Detail, Arc<LinearBuffer>)>>,
+    cached_detail_drag_light: Mutex<Option<(super::detail::Detail, Arc<LinearBuffer>)>>,
     cached_detail_settle: Mutex<Option<(super::detail::Detail, Arc<LinearBuffer>)>>,
     cached_detail_full: Mutex<Option<(super::detail::Detail, Arc<LinearBuffer>)>>,
     pub detail_recompute_count: AtomicUsize,
-    /// Brush rasters per mask and stage, so painting redraws only the new segments (ED-21).
-    brushes: Mutex<HashMap<(String, PreviewStage), BrushCache>>,
+    /// Brush rasters per mask and proxy level, so painting redraws only the new segments (ED-21, ML-5).
+    brushes: Mutex<HashMap<(String, ProxyLevel), BrushCache>>,
     /// Decoded automatic masks per (mask, component), with a hash of the PNG they came from (ED-23, RP-11).
+    /// Stored rasters are decoded at their model resolution in stored-frame coordinates and
+    /// sampled bilinearly at normalised `(u, v)`, so they do not depend on proxy size.
     stored: Mutex<HashMap<StoredMaskKey, StoredMaskEntry>>,
-    /// Cached local detail frames per (mask, stage) with combined Detail and geometry (RP-11b).
+    /// Cached local detail frames per (mask, proxy level) with combined Detail and geometry (RP-11b, ML-5).
     local_detail_cache: Mutex<HashMap<LocalDetailKey, LocalDetailEntry>>,
+    /// Cached baked 33^3 display-colour tables per mask id, shared across all preview stages (ML-5).
+    baked_display_cache: Mutex<HashMap<String, (BakeKey, Arc<BakedDisplayColour>)>>,
+    baked_display_builds: AtomicUsize,
 }
 
 impl PreviewSession {
@@ -259,19 +353,33 @@ impl PreviewSession {
             .unwrap_or_else(|e| e.into_inner())
             .len()
     }
+
+    /// Number of baked display-colour tables currently cached in the session (ML-5).
+    pub fn cached_baked_display_count(&self) -> usize {
+        self.baked_display_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .len()
+    }
+
+    /// Total number of baked display-colour tables constructed during this session (ML-5).
+    pub fn baked_display_builds(&self) -> usize {
+        self.baked_display_builds
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
 }
 
-/// A session's caches, offered to mask compilation for one stage.
+/// A session's caches, offered to mask compilation for one proxy level.
 struct SessionRasters<'a> {
     session: &'a PreviewSession,
-    stage: PreviewStage,
+    level: ProxyLevel,
     w: u32,
     h: u32,
 }
 
 impl MaskRasters for SessionRasters<'_> {
     fn brush(&mut self, m: &Mask) -> Arc<BrushRaster> {
-        self.session.brush_raster(m, self.stage, self.w, self.h)
+        self.session.brush_raster(m, self.level, self.w, self.h)
     }
 
     fn stored(
@@ -313,13 +421,18 @@ impl PreviewSession {
         let full_dimensions = fit_full_edge(image.width(), image.height(), FULL_MAX_EDGE);
         let source_long_edge = image.width().max(image.height()).max(1);
         let drag_buf = downscale_image_buffer(&image, DRAG_MAX_EDGE)?;
+        // Built at session open alongside drag_linear so layered-mask scrubbing renders
+        // ~1.78x fewer pixels without re-downscaling from disk or keeping the source decoded.
+        let drag_light_buf = downscale_image_buffer(&image, DRAG_LIGHT_MAX_EDGE)?;
         let settle_buf = downscale_image_buffer(&image, SETTLE_MAX_EDGE)?;
 
         let drag_linear = Arc::new(LinearBuffer::from_image_buffer(&drag_buf));
+        let drag_light_linear = Arc::new(LinearBuffer::from_image_buffer(&drag_light_buf));
         let settle_linear = Arc::new(LinearBuffer::from_image_buffer(&settle_buf));
 
         Ok(Self {
             drag_linear,
+            drag_light_linear,
             settle_linear,
             source_path: Some(path.to_path_buf()),
             source_clone: None,
@@ -333,12 +446,15 @@ impl PreviewSession {
             cached_geom: Mutex::new(None),
             geom_recompute_count: AtomicUsize::new(0),
             cached_detail_drag: Mutex::new(None),
+            cached_detail_drag_light: Mutex::new(None),
             cached_detail_settle: Mutex::new(None),
             cached_detail_full: Mutex::new(None),
             detail_recompute_count: AtomicUsize::new(0),
             brushes: Mutex::new(HashMap::new()),
             stored: Mutex::new(HashMap::new()),
             local_detail_cache: Mutex::new(HashMap::new()),
+            baked_display_cache: Mutex::new(HashMap::new()),
+            baked_display_builds: AtomicUsize::new(0),
         })
     }
 
@@ -364,13 +480,18 @@ impl PreviewSession {
         let full_dimensions = fit_full_edge(image.width(), image.height(), FULL_MAX_EDGE);
         let source_long_edge = image.width().max(image.height()).max(1);
         let drag_buf = downscale_image_buffer(image, DRAG_MAX_EDGE)?;
+        // Built at session construction alongside drag_linear so layered-mask scrubbing renders
+        // ~1.78x fewer pixels without re-downscaling on every drag frame (ML-5).
+        let drag_light_buf = downscale_image_buffer(image, DRAG_LIGHT_MAX_EDGE)?;
         let settle_buf = downscale_image_buffer(image, SETTLE_MAX_EDGE)?;
 
         let drag_linear = Arc::new(LinearBuffer::from_image_buffer(&drag_buf));
+        let drag_light_linear = Arc::new(LinearBuffer::from_image_buffer(&drag_light_buf));
         let settle_linear = Arc::new(LinearBuffer::from_image_buffer(&settle_buf));
 
         Ok(Self {
             drag_linear,
+            drag_light_linear,
             settle_linear,
             source_path: None,
             source_clone: Some(image.clone()),
@@ -384,12 +505,15 @@ impl PreviewSession {
             cached_geom: Mutex::new(None),
             geom_recompute_count: AtomicUsize::new(0),
             cached_detail_drag: Mutex::new(None),
+            cached_detail_drag_light: Mutex::new(None),
             cached_detail_settle: Mutex::new(None),
             cached_detail_full: Mutex::new(None),
             detail_recompute_count: AtomicUsize::new(0),
             brushes: Mutex::new(HashMap::new()),
             stored: Mutex::new(HashMap::new()),
             local_detail_cache: Mutex::new(HashMap::new()),
+            baked_display_cache: Mutex::new(HashMap::new()),
+            baked_display_builds: AtomicUsize::new(0),
         })
     }
 
@@ -441,21 +565,34 @@ impl PreviewSession {
         stage: PreviewStage,
         detail: Option<&super::detail::Detail>,
     ) -> Result<Arc<LinearBuffer>, Error> {
+        self.level_linear(ProxyLevel::from_stage(stage), detail)
+    }
+
+    fn level_linear(
+        &self,
+        level: ProxyLevel,
+        detail: Option<&super::detail::Detail>,
+    ) -> Result<Arc<LinearBuffer>, Error> {
         let active_detail = match detail {
             Some(d) if !d.is_identity() => d,
             _ => {
-                return match stage {
-                    PreviewStage::Drag => Ok(self.drag_linear.clone()),
-                    PreviewStage::Settle => Ok(self.settle_linear.clone()),
-                    PreviewStage::Full => self.ensure_full_linear(),
+                return match level {
+                    ProxyLevel::Drag => Ok(self.drag_linear.clone()),
+                    ProxyLevel::DragLight => Ok(self.drag_light_linear.clone()),
+                    ProxyLevel::Settle => Ok(self.settle_linear.clone()),
+                    ProxyLevel::Full => self.ensure_full_linear(),
                 };
             }
         };
 
-        let (cache_mutex, base) = match stage {
-            PreviewStage::Drag => (&self.cached_detail_drag, self.drag_linear.clone()),
-            PreviewStage::Settle => (&self.cached_detail_settle, self.settle_linear.clone()),
-            PreviewStage::Full => {
+        let (cache_mutex, base) = match level {
+            ProxyLevel::Drag => (&self.cached_detail_drag, self.drag_linear.clone()),
+            ProxyLevel::DragLight => (
+                &self.cached_detail_drag_light,
+                self.drag_light_linear.clone(),
+            ),
+            ProxyLevel::Settle => (&self.cached_detail_settle, self.settle_linear.clone()),
+            ProxyLevel::Full => {
                 let full = self.ensure_full_linear()?;
                 (&self.cached_detail_full, full)
             }
@@ -498,12 +635,61 @@ impl PreviewSession {
         Ok(linear)
     }
 
-    fn raw_stage_linear(&self, stage: PreviewStage) -> Result<Arc<LinearBuffer>, Error> {
-        match stage {
-            PreviewStage::Drag => Ok(self.drag_linear.clone()),
-            PreviewStage::Settle => Ok(self.settle_linear.clone()),
-            PreviewStage::Full => self.ensure_full_linear(),
+    fn raw_level_linear(&self, level: ProxyLevel) -> Result<Arc<LinearBuffer>, Error> {
+        match level {
+            ProxyLevel::Drag => Ok(self.drag_linear.clone()),
+            ProxyLevel::DragLight => Ok(self.drag_light_linear.clone()),
+            ProxyLevel::Settle => Ok(self.settle_linear.clone()),
+            ProxyLevel::Full => self.ensure_full_linear(),
         }
+    }
+
+    /// Returns (and caches) a baked 33^3 display-colour table for `mask` when it has 2+ display tools.
+    fn baked_display_for(
+        &self,
+        mask: &Mask,
+        mask_luts: &MaskLuts,
+    ) -> Option<Arc<BakedDisplayColour>> {
+        if !layer_should_bake_display(&mask.layer) {
+            return None;
+        }
+        let key = BakeKey::from_layer(&mask.layer);
+        {
+            let cache = self
+                .baked_display_cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if let Some((cached_key, table)) = cache.get(&mask.id) {
+                if *cached_key == key {
+                    return Some(table.clone());
+                }
+            }
+        }
+
+        let curves = key
+            .curves
+            .as_ref()
+            .map(|c| ToneCurvesTable::from_recipe(Some(c)));
+        let grading = key
+            .grading
+            .as_ref()
+            .map(|g| CompiledGradingTable::from_recipe(Some(g)));
+        let lut = key.lut_sha256.as_deref().and_then(|sha| mask_luts.get(sha));
+        let built = Arc::new(BakedDisplayColour::build(
+            curves.as_ref(),
+            grading.as_ref(),
+            lut,
+            key.lut_intensity,
+        ));
+        self.baked_display_builds
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+
+        let mut cache = self
+            .baked_display_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        cache.insert(mask.id.clone(), (key, built.clone()));
+        Some(built)
     }
 
     /// Renders an RGBA8 frame for the requested preview stage with the specified recipe and LUT.
@@ -543,6 +729,14 @@ impl PreviewSession {
             recipe
         };
 
+        let level = ProxyLevel::for_recipe(recipe_ref, stage);
+
+        // Drop baked display tables for masks no longer in the recipe (ML-5).
+        self.baked_display_cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|id, _| recipe_ref.masks.iter().any(|m| &m.id == id));
+
         let (proxy, to_stored, frame_orientation, geom_opt) = if let Some(geom) =
             recipe_ref.geometry.as_ref()
         {
@@ -563,45 +757,54 @@ impl PreviewSession {
                     geometry: geom.clone(),
                     detail: active_detail,
                     drag_transformed: None,
+                    drag_light_transformed: None,
                     settle_transformed: None,
                     full_transformed: None,
                 });
             }
             let c = cache.as_mut().unwrap();
-            match stage {
-                PreviewStage::Drag => {
+            match level {
+                ProxyLevel::Drag => {
                     if c.drag_transformed.is_none() {
-                        let input = self.stage_linear(stage, recipe_ref.detail.as_ref())?;
+                        let input = self.level_linear(level, recipe_ref.detail.as_ref())?;
                         c.drag_transformed =
                             Some(Arc::new(geom.apply_to_linear(&input, self.orientation)?));
                     }
                 }
-                PreviewStage::Settle => {
+                ProxyLevel::DragLight => {
+                    if c.drag_light_transformed.is_none() {
+                        let input = self.level_linear(level, recipe_ref.detail.as_ref())?;
+                        c.drag_light_transformed =
+                            Some(Arc::new(geom.apply_to_linear(&input, self.orientation)?));
+                    }
+                }
+                ProxyLevel::Settle => {
                     if c.settle_transformed.is_none() {
-                        let input = self.stage_linear(stage, recipe_ref.detail.as_ref())?;
+                        let input = self.level_linear(level, recipe_ref.detail.as_ref())?;
                         c.settle_transformed =
                             Some(Arc::new(geom.apply_to_linear(&input, self.orientation)?));
                     }
                 }
-                PreviewStage::Full => {
+                ProxyLevel::Full => {
                     if c.full_transformed.is_none() {
-                        let input = self.stage_linear(stage, recipe_ref.detail.as_ref())?;
+                        let input = self.level_linear(level, recipe_ref.detail.as_ref())?;
                         c.full_transformed =
                             Some(Arc::new(geom.apply_to_linear(&input, self.orientation)?));
                     }
                 }
             }
-            let proxy = match stage {
-                PreviewStage::Drag => c.drag_transformed.clone().unwrap(),
-                PreviewStage::Settle => c.settle_transformed.clone().unwrap(),
-                PreviewStage::Full => c.full_transformed.clone().unwrap(),
+            let proxy = match level {
+                ProxyLevel::Drag => c.drag_transformed.clone().unwrap(),
+                ProxyLevel::DragLight => c.drag_light_transformed.clone().unwrap(),
+                ProxyLevel::Settle => c.settle_transformed.clone().unwrap(),
+                ProxyLevel::Full => c.full_transformed.clone().unwrap(),
             };
-            let (stored_w, stored_h) = self.stored_dims(stage);
+            let (stored_w, stored_h) = self.stored_dims_for_level(level);
             let to_stored =
                 super::masks::output_to_stored(Some(geom), stored_w, stored_h, self.orientation)?;
             (proxy, to_stored, 1, Some(geom))
         } else {
-            let proxy = self.stage_linear(stage, recipe_ref.detail.as_ref())?;
+            let proxy = self.level_linear(level, recipe_ref.detail.as_ref())?;
             (
                 proxy,
                 [1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
@@ -610,12 +813,12 @@ impl PreviewSession {
             )
         };
 
-        let masks = self.compile_masks(recipe_ref, geom_opt, stage)?;
+        let masks = self.compile_masks(recipe_ref, geom_opt, level)?;
 
         let (frame_buf, base_ref) = if let Some(compiled_masks) =
             masks.as_ref().filter(|m| m.has_local_detail())
         {
-            let raw_source = self.raw_stage_linear(stage)?;
+            let raw_source = self.raw_level_linear(level)?;
             let scale =
                 (raw_source.width.max(raw_source.height) as f32) / (self.source_long_edge as f32);
 
@@ -630,7 +833,7 @@ impl PreviewSession {
                     let combined =
                         super::detail::combine_detail(recipe_ref.detail.as_ref(), &m.detail);
                     let geom_opt_cloned = recipe_ref.geometry.clone();
-                    let key = (m.id.clone(), stage);
+                    let key = (m.id.clone(), level);
 
                     let arc_buf = match cache.get(&key) {
                         Some((d, g, buf)) if d == &combined && g == &geom_opt_cloned => buf.clone(),
@@ -665,13 +868,15 @@ impl PreviewSession {
             (proxy.clone(), None)
         };
 
-        let mut frame = render_rgba_frame_masked_with_base_and_layers(
+        let baked_provider = |mask: &Mask| self.baked_display_for(mask, mask_luts);
+        let mut frame = render_rgba_frame_masked_with_base_and_layers_with_bake(
             &frame_buf,
             recipe_ref,
             lut,
             mask_luts,
             masks.as_ref(),
             base_ref.as_deref(),
+            Some(&baked_provider),
         )?;
         frame.orientation = frame_orientation;
         frame.to_stored = to_stored;
@@ -692,22 +897,23 @@ impl PreviewSession {
             .expect("a linear proxy holds three values per pixel")
     }
 
-    fn stored_dims(&self, stage: PreviewStage) -> (u32, u32) {
-        match stage {
-            PreviewStage::Drag => (self.drag_linear.width, self.drag_linear.height),
-            PreviewStage::Settle => (self.settle_linear.width, self.settle_linear.height),
-            PreviewStage::Full => self.full_dimensions,
+    fn stored_dims_for_level(&self, level: ProxyLevel) -> (u32, u32) {
+        match level {
+            ProxyLevel::Drag => (self.drag_linear.width, self.drag_linear.height),
+            ProxyLevel::DragLight => (self.drag_light_linear.width, self.drag_light_linear.height),
+            ProxyLevel::Settle => (self.settle_linear.width, self.settle_linear.height),
+            ProxyLevel::Full => self.full_dimensions,
         }
     }
 
-    /// The masks of `recipe` for a frame at `stage`, with brush rasters from the cache.
+    /// The masks of `recipe` for a frame at `level`, with brush rasters from the cache.
     fn compile_masks(
         &self,
         recipe: &AdjustmentRecipe,
         geometry: Option<&super::geometry::Geometry>,
-        stage: PreviewStage,
+        level: ProxyLevel,
     ) -> Result<Option<CompiledMasks>, Error> {
-        let (w, h) = self.stored_dims(stage);
+        let (w, h) = self.stored_dims_for_level(level);
         // Forget the rasters of masks that are gone.
         self.brushes
             .lock()
@@ -729,18 +935,18 @@ impl PreviewSession {
             self.orientation,
             &mut SessionRasters {
                 session: self,
-                stage,
+                level,
                 w,
                 h,
             },
         )
     }
 
-    /// The brush rasters of mask `m` at `stage`, drawing only what changed since last asked.
-    fn brush_raster(&self, m: &Mask, stage: PreviewStage, w: u32, h: u32) -> Arc<BrushRaster> {
+    /// The brush rasters of mask `m` at `level`, drawing only what changed since last asked.
+    fn brush_raster(&self, m: &Mask, level: ProxyLevel, w: u32, h: u32) -> Arc<BrushRaster> {
         let mut caches = self.brushes.lock().unwrap_or_else(|e| e.into_inner());
         caches
-            .entry((m.id.clone(), stage))
+            .entry((m.id.clone(), level))
             .or_insert_with(|| BrushCache::new(w, h))
             .update(&m.strokes)
     }
@@ -769,7 +975,8 @@ impl PreviewSession {
             .iter()
             .find(|m| m.id == mask_id)
             .ok_or_else(|| Error::Refused(format!("No mask {mask_id} in this recipe")))?;
-        let input = self.stage_linear(stage, recipe.detail.as_ref())?;
+        let level = ProxyLevel::for_recipe(recipe, stage);
+        let input = self.level_linear(level, recipe.detail.as_ref())?;
         let (stored_w, stored_h) = (input.width, input.height);
         let has_range = matches!(
             mask.kind,
@@ -813,7 +1020,7 @@ impl PreviewSession {
             mask,
             &mut SessionRasters {
                 session: self,
-                stage,
+                level,
                 w: stored_w,
                 h: stored_h,
             },
@@ -1326,7 +1533,6 @@ pub fn render_rgba_frame_masked_with_base(
 }
 
 /// As `render_rgba_frame_masked_with_base`, additionally applying non-identity mask layers (ML-2).
-#[allow(clippy::uninit_vec)]
 pub fn render_rgba_frame_masked_with_base_and_layers(
     proxy: &LinearBuffer,
     recipe: &AdjustmentRecipe,
@@ -1334,6 +1540,22 @@ pub fn render_rgba_frame_masked_with_base_and_layers(
     mask_luts: &MaskLuts,
     masks: Option<&CompiledMasks>,
     base: Option<&LinearBuffer>,
+) -> Result<RgbaFrame, Error> {
+    render_rgba_frame_masked_with_base_and_layers_with_bake(
+        proxy, recipe, lut, mask_luts, masks, base, None,
+    )
+}
+
+/// Internal preview render helper that also accepts an optional baked display-colour provider (ML-5).
+#[allow(clippy::uninit_vec)]
+fn render_rgba_frame_masked_with_base_and_layers_with_bake(
+    proxy: &LinearBuffer,
+    recipe: &AdjustmentRecipe,
+    lut: Option<&Lut>,
+    mask_luts: &MaskLuts,
+    masks: Option<&CompiledMasks>,
+    base: Option<&LinearBuffer>,
+    baked_provider: Option<BakedDisplayProvider<'_>>,
 ) -> Result<RgbaFrame, Error> {
     let w = proxy.width;
     let h = proxy.height;
@@ -1494,7 +1716,7 @@ pub fn render_rgba_frame_masked_with_base_and_layers(
     };
     let inv_w_bloom = inv_w * bloom_w_f;
 
-    let compiled_layers = CompiledLayers::compile(recipe, masks, mask_luts, w, h)?;
+    let compiled_layers = CompiledLayers::compile(recipe, masks, mask_luts, w, h, baked_provider)?;
 
     let mut out_bytes = Vec::with_capacity(out_len);
     unsafe {

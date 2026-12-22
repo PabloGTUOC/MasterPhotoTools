@@ -1503,6 +1503,7 @@ pub fn apply_recipe_with_mask_luts(
         mask_luts,
         linear.width,
         linear.height,
+        None,
     )?;
 
     let mut weight_planes = layers.as_ref().and_then(|l| {

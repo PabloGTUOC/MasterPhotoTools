@@ -1146,8 +1146,6 @@ const zoom = ref<'fit' | number>('fit');
 const pan = ref<{ x: number; y: number }>({ x: 0, y: 0 });
 const fullWidth = ref(0);
 const fullHeight = ref(0);
-const dragWidth = ref(1280);
-const dragHeight = ref(854);
 const settleWidth = ref(2560);
 const settleHeight = ref(1707);
 const compareMode = ref<'off' | 'side-by-side' | 'split'>('off');
@@ -1206,24 +1204,21 @@ const canvasTransform = computed(() => {
   }
 });
 
-function getProxyLongEdge(stage: PreviewStage): number {
-  if (stage === 'Full') {
-    return Math.max(fullWidth.value, fullHeight.value) || 6000;
-  }
-  if (stage === 'Drag') {
-    return Math.max(dragWidth.value, dragHeight.value) || 1280;
-  }
-  return Math.max(settleWidth.value, settleHeight.value) || 2560;
-}
-
 function getVisualFullContentDimensions(): { width: number; height: number } {
   const fw = frameWidth.value || 1280;
   const fh = frameHeight.value || 854;
-  const fullLongEdge = Math.max(fullWidth.value, fullHeight.value) || 6000;
-  const proxyLongEdge = getProxyLongEdge(paintedStage.value);
-  const multiplier = paintedStage.value === 'Full' ? 1.0 : fullLongEdge / proxyLongEdge;
-  const fullContentW = fw * multiplier;
-  const fullContentH = fh * multiplier;
+  if (paintedStage.value === 'Full') {
+    return swapsAxes.value ? { width: fh, height: fw } : { width: fw, height: fh };
+  }
+  const fullW = fullWidth.value || 6000;
+  const fullH = fullHeight.value || 4000;
+  // Derive full-resolution content dimensions directly from the frame's own toStored map
+  // rather than assuming a fixed proxy size per stage (ML-5: layered masks drag at 960 px).
+  const [a, b, , d, e] = frameToStored.value;
+  const spanW = Math.hypot(a * fullW, d * fullH);
+  const spanH = Math.hypot(b * fullW, e * fullH);
+  const fullContentW = spanW > 0 ? spanW : fullW;
+  const fullContentH = spanH > 0 ? spanH : fullH;
 
   if (swapsAxes.value) {
     return {
@@ -1475,6 +1470,7 @@ function paintPixels(
   paintedStage.value = stage;
   frameWidth.value = frame.width;
   frameHeight.value = frame.height;
+  if (frame.toStored) frameToStored.value = frame.toStored;
 
   if (canvas.width !== frame.width || canvas.height !== frame.height) {
     canvas.width = frame.width;
@@ -1487,7 +1483,6 @@ function paintPixels(
   ctx.putImageData(imgData, 0, 0);
 
   histogram.value = frame.histogram ?? null;
-  if (frame.toStored) frameToStored.value = frame.toStored;
   void refreshMaskCoverage();
   // Kept so the warning can be turned on over the frame already showing.
   lastFrame = { width: frame.width, height: frame.height, pixels: frame.pixels };
@@ -2911,14 +2906,11 @@ async function openImage(path: string) {
     isReadOnly.value = info.read_only;
     baseProxyWidth.value = info.settle[0];
     baseProxyHeight.value = info.settle[1];
-    if (info.drag) {
-      dragWidth.value = info.drag[0];
-      dragHeight.value = info.drag[1];
-    }
     settleWidth.value = info.settle_width ?? info.settle[0];
     settleHeight.value = info.settle_height ?? info.settle[1];
     fullWidth.value = info.full_width ?? info.settle[0];
     fullHeight.value = info.full_height ?? info.settle[1];
+    frameToStored.value = [1, 0, 0, 0, 1, 0];
     zoom.value = 'fit';
     pan.value = { x: 0, y: 0 };
     compareMode.value = 'off';

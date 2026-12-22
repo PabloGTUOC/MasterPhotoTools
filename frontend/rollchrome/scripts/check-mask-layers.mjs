@@ -1,9 +1,8 @@
 /**
- * ML-3 Mask layers (select a mask, then use the normal tools) acceptance & verification
- * in a real headless browser.
+ * ML-3 / ML-5 Mask layers acceptance & verification in a real headless browser.
  *
- * Asserts all 21 acceptance criteria from docs/briefs/ML-3.md, numbered 1..21;
- * every failure names its number.
+ * Asserts all 21 ML-3 acceptance criteria plus 2 ML-5 frame-scale & coverage
+ * assertions (23 total), numbered 1..23; every failure names its number.
  */
 
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
@@ -892,13 +891,210 @@ try {
       console.log(`  Screenshot saved to ${shotPath}`);
     },
   );
+
+  // 22. ML-5: With a layered mask, a 960 px Drag frame and the 2560 px Settle frame that
+  //     follows display at the same on-screen size and position (within 1 px), zoom % is
+  //     unchanged, and the coverage overlay box equals the image's.
+  await runAssertion(
+    22,
+    'ML-5: layered mask 960 px Drag and 2560 px Settle match on screen within 1 px, zoom % unchanged, coverage box matches image',
+    async () => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openPhoto('/Volumes/Photos/mask_layers_ml5.jpg');
+
+      await ensureSectionOpen('Masks', 'section-masks');
+      await page.locator('button[data-testid="add-radial-mask"]').click();
+      await page.waitForTimeout(120);
+      await page.locator('button[data-testid="mask-show-overlay"]').click();
+      await page.waitForTimeout(120);
+
+      // Add a layer tool (LUT) so Drag uses the 960 px light proxy
+      await ensureSectionOpen('Colour', 'section-look');
+      await page.locator('select[data-testid="lut-select"]').selectOption('sha_provia_123');
+      await page.waitForTimeout(150);
+
+      await ensureSectionOpen('Light', 'section-basic');
+      const slider = page.locator('input[data-testid="exposure-slider"]');
+      await slider.waitFor({ state: 'visible' });
+
+      const waitNextPainted = (expectedStage) =>
+        page.evaluate(
+          (stage) =>
+            new Promise((resolve, reject) => {
+              const canvas = document.querySelector('canvas[data-testid="edit-canvas"]');
+              if (!canvas) return reject(new Error('edit-canvas missing'));
+              const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${stage}`)), 5000);
+              const handler = (ev) => {
+                const detail = ev.detail;
+                if (detail?.stage === stage) {
+                  clearTimeout(timer);
+                  canvas.removeEventListener('frame-painted', handler);
+                  // Let Vue flush reactive layout + async mask coverage paint
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => resolve(detail)),
+                  );
+                }
+              };
+              canvas.addEventListener('frame-painted', handler);
+            }),
+          expectedStage,
+        );
+
+      const readLayout = () =>
+        page.evaluate(() => {
+          const img = document.querySelector('canvas[data-testid="edit-canvas"]');
+          const cov = document.querySelector('canvas[data-testid="mask-coverage"]');
+          const zoom = document.querySelector('[data-testid="zoom-readout"]')?.textContent?.trim() ?? '';
+          const iRect = img.getBoundingClientRect();
+          const cRect = cov.getBoundingClientRect();
+          return {
+            frameW: img.width,
+            frameH: img.height,
+            covW: cov.width,
+            covH: cov.height,
+            covVisible: getComputedStyle(cov).display !== 'none',
+            imgBox: { x: iRect.x, y: iRect.y, w: iRect.width, h: iRect.height },
+            covBox: { x: cRect.x, y: cRect.y, w: cRect.width, h: cRect.height },
+            zoom,
+          };
+        });
+
+      // Trigger Drag only (input without change)
+      const dragWait = waitNextPainted('Drag');
+      await slider.evaluate((el) => {
+        el.value = '0.6';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await dragWait;
+      await page.waitForTimeout(80);
+      const dragState = await readLayout();
+
+      // Trigger Settle (change)
+      const settleWait = waitNextPainted('Settle');
+      await slider.evaluate((el) => {
+        el.value = '0.6';
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await settleWait;
+      await page.waitForTimeout(80);
+      const settleState = await readLayout();
+
+      assert.equal(dragState.frameW, 960, `Layered mask Drag width must be 960, got ${dragState.frameW}`);
+      assert.equal(dragState.frameH, 640, `Layered mask Drag height must be 640, got ${dragState.frameH}`);
+      assert.equal(settleState.frameW, 2560, `Settle width must be 2560, got ${settleState.frameW}`);
+      assert.equal(settleState.frameH, 1708, `Settle height must be 1708, got ${settleState.frameH}`);
+
+      assert.equal(
+        dragState.zoom,
+        settleState.zoom,
+        `Zoom readout must not change between 960 Drag (${dragState.zoom}) and Settle (${settleState.zoom})`,
+      );
+
+      for (const k of ['x', 'y', 'w', 'h']) {
+        assert.ok(
+          Math.abs(dragState.imgBox[k] - settleState.imgBox[k]) <= 1.0,
+          `Image ${k} shifted between Drag (${dragState.imgBox[k]}) and Settle (${settleState.imgBox[k]})`,
+        );
+      }
+
+      assert.ok(dragState.covVisible && settleState.covVisible, 'Coverage overlay must be visible');
+      assert.equal(dragState.covW, 960, `Drag coverage canvas width must be 960, got ${dragState.covW}`);
+      assert.equal(dragState.covH, 640, `Drag coverage canvas height must be 640, got ${dragState.covH}`);
+      assert.equal(settleState.covW, 2560, `Settle coverage canvas width must be 2560, got ${settleState.covW}`);
+      assert.equal(settleState.covH, 1708, `Settle coverage canvas height must be 1708, got ${settleState.covH}`);
+
+      for (const [label, st] of [['Drag', dragState], ['Settle', settleState]]) {
+        for (const k of ['x', 'y', 'w', 'h']) {
+          assert.ok(
+            Math.abs(st.covBox[k] - st.imgBox[k]) <= 1.0,
+            `${label} coverage ${k} (${st.covBox[k]}) must match image ${k} (${st.imgBox[k]})`,
+          );
+        }
+      }
+    },
+  );
+
+  // 23. ML-5: Cropped recipe without layered masks: 1280 Drag and 2560 Settle display at the
+  //     same on-screen size and position (within 1 px) and keep the same zoom percentage.
+  await runAssertion(
+    23,
+    'ML-5: cropped unlayered recipe keeps 1280 Drag and 2560 Settle at same size, position and zoom %',
+    async () => {
+      await openPhoto('/Volumes/Photos/crop_test.jpg');
+      await ensureSectionOpen('Light', 'section-basic');
+      const slider = page.locator('input[data-testid="exposure-slider"]');
+      await slider.waitFor({ state: 'visible' });
+
+      const waitNextPainted = (expectedStage) =>
+        page.evaluate(
+          (stage) =>
+            new Promise((resolve, reject) => {
+              const canvas = document.querySelector('canvas[data-testid="edit-canvas"]');
+              if (!canvas) return reject(new Error('edit-canvas missing'));
+              const timer = setTimeout(() => reject(new Error(`Timed out waiting for ${stage}`)), 5000);
+              const handler = (ev) => {
+                if (ev.detail?.stage === stage) {
+                  clearTimeout(timer);
+                  canvas.removeEventListener('frame-painted', handler);
+                  requestAnimationFrame(() => requestAnimationFrame(() => resolve(ev.detail)));
+                }
+              };
+              canvas.addEventListener('frame-painted', handler);
+            }),
+          expectedStage,
+        );
+
+      const readCropLayout = () =>
+        page.evaluate(() => {
+          const img = document.querySelector('canvas[data-testid="edit-canvas"]');
+          const zoom = document.querySelector('[data-testid="zoom-readout"]')?.textContent?.trim() ?? '';
+          const r = img.getBoundingClientRect();
+          return {
+            frameW: img.width,
+            frameH: img.height,
+            box: { x: r.x, y: r.y, w: r.width, h: r.height },
+            zoom,
+          };
+        });
+
+      const dragWait = waitNextPainted('Drag');
+      await slider.evaluate((el) => {
+        el.value = '0.4';
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await dragWait;
+      const dragCrop = await readCropLayout();
+
+      const settleWait = waitNextPainted('Settle');
+      await slider.evaluate((el) => {
+        el.value = '0.4';
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await settleWait;
+      const settleCrop = await readCropLayout();
+
+      assert.equal(dragCrop.frameW, 512, `Cropped unlayered Drag width must be 512 (40% of 1280), got ${dragCrop.frameW}`);
+      assert.equal(settleCrop.frameW, 1024, `Cropped Settle width must be 1024 (40% of 2560), got ${settleCrop.frameW}`);
+      assert.equal(
+        dragCrop.zoom,
+        settleCrop.zoom,
+        `Zoom readout must not change between cropped 1280 Drag (${dragCrop.zoom}) and Settle (${settleCrop.zoom})`,
+      );
+      for (const k of ['x', 'y', 'w', 'h']) {
+        assert.ok(
+          Math.abs(dragCrop.box[k] - settleCrop.box[k]) <= 1.0,
+          `Cropped image ${k} shifted between Drag (${dragCrop.box[k]}) and Settle (${settleCrop.box[k]})`,
+        );
+      }
+    },
+  );
 } finally {
   await browser.close();
   await server.close();
 }
 
 console.log('\n--- check:mask-layers Summary ---');
-console.log(`Assertions executed: ${assertionsRun}/21`);
+console.log(`Assertions executed: ${assertionsRun}/23`);
 if (failures.length > 0) {
   console.error(`FAILURES (${failures.length}):`);
   for (const f of failures) {
@@ -906,5 +1102,5 @@ if (failures.length > 0) {
   }
   process.exit(1);
 } else {
-  console.log('ALL 21 ASSERTIONS PASSED');
+  console.log('ALL 23 ASSERTIONS PASSED');
 }

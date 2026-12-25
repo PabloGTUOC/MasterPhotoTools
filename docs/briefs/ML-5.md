@@ -1,6 +1,6 @@
 # `ML-5` · Faster previews with layered masks
 
-> **Status:** reported
+> **Status:** **approved**
 > **Plan:** [`docs/rollchrome/mask-layers-plan.md`](../rollchrome/mask-layers-plan.md), step `ML-5` · **Branch:** `ml-5`, cut from `main` after this brief
 
 One file per piece of work, three sections, filled in turn: the architect briefs, the implementer
@@ -375,3 +375,87 @@ Target check:
 ## Review
 
 *Written by the architect.*
+
+**Approved** (2026-12-25). The architect re-ran every gate on `9f640cc`, on mains power, and read
+the whole diff.
+
+**Gates, re-run.** `cargo fmt --all --check` was clean. Both clippy passes were clean apart from
+the pre-existing `block v0.1.6` future-incompatibility note. `cargo build --workspace` passed. Test
+results, every one the brief's expected count plus the eight new tests:
+
+| Suite | Passed | Ignored |
+|---|---:|---:|
+| `--workspace` | 1317 | 7 |
+| `rollchrome-core` | 602 | 2 |
+| `rollchrome-core --features apple-raw` | 613 | 2 |
+| `rollchrome-core --features film` | 626 | 5 |
+| `rollchrome-core --features film,film-ql` | 640 | 5 |
+| `rollchrome-desktop` | 33 | 0 |
+
+Front end: shared build, `check:shape`, typecheck, build and `check:transport` passed. Assertion
+counts:
+
+| Check | Assertions |
+|---|---:|
+| `check:edit` | all passed |
+| `check:viewing` | 18 |
+| `check:colour` | 11 |
+| `check:detail` | 13 |
+| `check:point` | 11 |
+| `check:masks` | 15 |
+| `check:mask-layers` | 23 |
+| `check:local-detail` | 8 |
+| `check:object` | 15 |
+| `check:people` | 7 |
+| `check:edit-layout` | 135 |
+| `check:edit-folder` | 42 |
+
+Of these, only `check:mask-layers`' script changed on this branch.
+
+**Tests (G7).** No existing assertion, tolerance or test was changed or removed.
+`export_matches_preview_with_eight_layered_masks` passes unchanged. The SHA-256 baselines could not
+be re-captured on `main` by the reviewer, because the test file uses the new API. The diff leaves
+the unlayered render path untouched, which is consistent with them.
+
+**Code.**
+- The exact display path is a pure factoring-out into `eval_display_colour`, so the baked and the
+  exact paths share one function.
+- A missing mask LUT is refused before a bake is requested, so a bake can never silently drop a LUT.
+- The bounds argument for the unchecked lattice read holds: the largest index is n³ − 1.
+- Every resolution-dependent cache is keyed by `ProxyLevel`.
+- `mask_coverage` follows the same proxy rule as `render`.
+- `white_balance_at` samples `settle_linear` at normalised coordinates, so the smaller drag frame
+  does not affect it.
+- The `Edit.vue` scale now comes from `frameToStored`, as agreed. Assertion 23 shows it unchanged
+  for unlayered 1280/2560 frames.
+- Export passes `None` and stays exact.
+
+**Deviations, all decided by the architect.**
+- The scale formula is based on `frameToStored`.
+- The table is 33³ trilinear, and its error bound is max 5/255 (from 2/255) with mean 0.5/255.
+  The measured error is max 4.83/255 and mean 0.157/255, at a clamp crease in `apply_table`.
+- The accuracy test was renamed to `…_within_five_levels_of_exact`.
+
+**Benchmark on mains.** The machine was under heavy outside load: Spotlight indexing, plus a Dart
+process and a Python process, with a load average of 120–250. Single p95 runs swung by 2× (`main`'s
+8-mask Settle measured anywhere from 435 to 807 ms). So the reviewer alternated `main` and the branch:
+
+- **p95, three alternating rounds, 8 masks:** Drag was 40 %, 35 % and 38 % of `main` (limit 55 %);
+  Settle was 66 %, 64 % and 75 % (limit 80 %).
+- **Medians, the benchmark's own layer, two alternating rounds:**
+
+  | Masks | Drag, branch vs `main` | Settle, branch vs `main` |
+  |---:|---|---|
+  | 1 | 5.9 / 11.2 and 5.8 / 10.5 ms | 39.7 / 41.4 and 41.0 / 39.5 ms |
+  | 4 | 18.8 / 47.4 and 19.0 / 45.3 ms | 129 / 196 and 129 / 187 ms |
+  | 8 | 41.4 / 95.5 and 42.1 / 102.1 ms (about 42 %) | 269 / 402 and 274 / 405 ms (about 67 %) |
+
+- **One mask after release is unchanged, not slower.** The p95 regression seen in single runs, and in
+  the report's 101 %, disappears in the medians. A probe confirmed that no table is rebuilt in steady
+  state, and that one baked mask costs the same as one curve-only mask (21 ms).
+- **0 masks** was within noise in the cleanest round (1.54 vs 1.46 ms, 5.27 vs 5.30 ms).
+- The "dragging one mask's grading" row costs one 33³ rebuild per frame. It still comes out ahead at
+  4 and 8 masks. At one mask it is roughly level with `main` while dragging.
+
+**For later, not in this step.** Two ideas from the brief's *Do not touch* list are still open:
+baking the global display chain, and cheaper HSL per pixel. HSL is now the largest per-mask cost.

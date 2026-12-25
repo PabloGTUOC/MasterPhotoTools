@@ -1,6 +1,6 @@
 # Mask layers — a mask takes every tool, not a sub-menu of its own
 
-> **Status: decided 2026-12-19 (owner: D1–D5 below). [ML-1](../briefs/ML-1.md) done 2026-12-20; [ML-2](../briefs/ML-2.md) done 2026-12-20; [ML-3](../briefs/ML-3.md) done 2026-12-20; ML-4 done 2026-12-20; [ML-5](../briefs/ML-5.md), faster previews, reported 2026-12-22. MV-48 awaits the Mac Studio.**
+> **Status: decided 2026-12-19 (owner: D1–D5 below). [ML-1](../briefs/ML-1.md) done 2026-12-20; [ML-2](../briefs/ML-2.md) done 2026-12-20; [ML-3](../briefs/ML-3.md) done 2026-12-20; ML-4 done 2026-12-20; [ML-5](../briefs/ML-5.md), faster previews, done 2026-12-25. MV-48 awaits the Mac Studio.**
 > Asked for by the owner after using Edit's masks: *"create a mask and then apply everything —
 > light, LUTs, hues, colour grading, all options — to the mask, not that sub-menu of options
 > within the mask area."* Supersedes decision 3 of the edit plan's Round 3
@@ -198,7 +198,7 @@ Brief: [`ML-5`](../briefs/ML-5.md).
   off-lattice 64³ grid (`sample_curves()` + `sample_grading()` + `warm_lut` at 0.8), 33³ trilinear
   measures max RGB `[4.83, 1.88, 1.72]/255` and mean `[0.157, 0.053, 0.090]/255`. `Edit.vue`
   derives full-resolution content size directly from `frameToStored` rather than `getProxyLongEdge`.
-  Back-to-back release benchmark (on battery power — see ML-5 report): 8 masks steady-state Drag p95
+  Reviewer's medians on mains power, alternating with `main` (ML-5 review): 8 masks Drag about 42 % of `main` (95–102 → 41–42 ms), Settle about 67 % (402–405 → 269–274 ms); one mask after release unchanged (about 40 ms). Implementer's run on battery: 8 masks steady-state Drag p95
   `113.99 → 49.52 ms` (43.4 % of `main`), Settle p95 `414.36 → 316.31 ms` (76.3 %); dragging mask
   0's grading (8 masks) Drag p95 `108.00 → 67.26 ms` (62.3 %), Settle p95 `446.79 → 304.31 ms`
   (68.1 %).

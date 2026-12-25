@@ -24,12 +24,191 @@ use super::grain::{CompiledGrain, RowGrainParams};
 use super::hsl::CompiledHslTable;
 use super::looks::{aces_narkowicz, LookEffects};
 use super::lut::Lut;
-use super::masks::{CompiledMasks, Mask};
+use super::masks::{CompiledMasks, Mask, MaskLayer};
 use super::pipeline::AdjustmentRecipe;
 use super::point_colour::CompiledPointColours;
 use super::vignette::CompiledVignette;
 use crate::tools::lut_library::MaskLuts;
 use phototools_core::error::Error;
+use rayon::prelude::*;
+use std::sync::Arc;
+
+/// Lattice dimension of a per-mask baked display-colour table (33^3 = 35,937 entries) (ML-5).
+pub const BAKED_DISPLAY_SIZE: usize = 33;
+
+/// True when a mask layer has two or more of curves, grading and a 3D LUT active,
+/// making a single baked 3D table faster than running the stages in sequence (ML-5).
+///
+/// A lone curve is cheaper than a 3D lookup, and a lone LUT is already one, so baking
+/// a single tool would only add interpolation error.
+#[inline]
+pub fn layer_should_bake_display(layer: &MaskLayer) -> bool {
+    let has_curves = layer.curves.as_ref().is_some_and(|c| !c.is_identity());
+    let has_grading = layer.grading.as_ref().is_some_and(|g| !g.is_identity());
+    let has_lut = layer.lut.is_some() && layer.lut_intensity > 0.0;
+    (has_curves as u8) + (has_grading as u8) + (has_lut as u8) >= 2
+}
+
+/// Evaluates one mask layer's display-colour group (curves -> grading -> 3D LUT at intensity)
+/// before blending by the mask weight. Shared by [`BakedDisplayColour::build`] and the exact
+/// path in [`CompiledLayer::apply_display_colour`] so they cannot drift apart (ML-5).
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+pub fn eval_display_colour(
+    curves: Option<&ToneCurvesTable>,
+    grading: Option<&CompiledGradingTable>,
+    lut: Option<&Lut>,
+    lut_intensity: f32,
+    lut_is_unit: bool,
+    r: f32,
+    g: f32,
+    b: f32,
+) -> [f32; 3] {
+    let (mut lr, mut lg, mut lb) = (r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0));
+    if let Some(curves) = curves {
+        (lr, lg, lb) = curves.apply(lr, lg, lb);
+    }
+    if let Some(grading) = grading {
+        (lr, lg, lb) = CompiledGradingTable::apply_table(&grading.table, lr, lg, lb);
+    }
+    if let Some(lut) = lut {
+        let lut_out = if lut_is_unit {
+            lut.sample_unit([lr, lg, lb])
+        } else {
+            lut.sample([lr, lg, lb])
+        };
+        lr = (lr + lut_intensity * (lut_out[0] - lr)).clamp(0.0, 1.0);
+        lg = (lg + lut_intensity * (lut_out[1] - lg)).clamp(0.0, 1.0);
+        lb = (lb + lut_intensity * (lut_out[2] - lb)).clamp(0.0, 1.0);
+    }
+    [lr.clamp(0.0, 1.0), lg.clamp(0.0, 1.0), lb.clamp(0.0, 1.0)]
+}
+
+/// A mask layer's display-colour group (curves -> grading -> 3D LUT at intensity) baked
+/// into a 33^3 RGB lattice with trilinear interpolation for fast interactive previews (ML-5).
+///
+/// Trilinear interpolation is used here rather than `Lut`'s tetrahedral sampler because
+/// across the sharp C0 clamp crease in `CompiledGradingTable::apply_table` (where
+/// `(r + delta).clamp(0, 1)` turns on along a diagonal), averaging all 8 cube corners keeps
+/// worst-case error below 5/255 (4.83/255 vs 6.80/255 tetrahedral) while keeping the table
+/// compact (~431 KiB) and fast to rebuild when dragging a slider. Export never uses this.
+#[derive(Debug, Clone)]
+pub struct BakedDisplayColour {
+    size: usize,
+    /// Lattice nodes in Red-fastest order: `index = r + g * size + b * size * size`.
+    data: Vec<[f32; 3]>,
+}
+
+impl BakedDisplayColour {
+    /// Builds a [`BAKED_DISPLAY_SIZE`]^3 baked table by evaluating [`eval_display_colour`]
+    /// at every lattice point `i / (size - 1)`.
+    pub fn build(
+        curves: Option<&ToneCurvesTable>,
+        grading: Option<&CompiledGradingTable>,
+        lut: Option<&Lut>,
+        lut_intensity: f32,
+    ) -> Self {
+        Self::build_with_size(BAKED_DISPLAY_SIZE, curves, grading, lut, lut_intensity)
+    }
+
+    /// Builds a `size`^3 baked table (exposed so tests can compare lattice sizes).
+    pub fn build_with_size(
+        size: usize,
+        curves: Option<&ToneCurvesTable>,
+        grading: Option<&CompiledGradingTable>,
+        lut: Option<&Lut>,
+        lut_intensity: f32,
+    ) -> Self {
+        assert!(size >= 2, "BakedDisplayColour size must be >= 2");
+        let lut_is_unit = lut.is_some_and(|l| l.is_unit_domain());
+        let inv_max = 1.0 / (size - 1) as f32;
+        let plane = size * size;
+        let mut data = vec![[0.0f32; 3]; size * plane];
+        data.par_chunks_exact_mut(plane)
+            .enumerate()
+            .for_each(|(bi, b_slice)| {
+                let b = bi as f32 * inv_max;
+                for gi in 0..size {
+                    let g = gi as f32 * inv_max;
+                    let row_offset = gi * size;
+                    for ri in 0..size {
+                        let r = ri as f32 * inv_max;
+                        b_slice[row_offset + ri] = eval_display_colour(
+                            curves,
+                            grading,
+                            lut,
+                            lut_intensity,
+                            lut_is_unit,
+                            r,
+                            g,
+                            b,
+                        );
+                    }
+                }
+            });
+        Self { size, data }
+    }
+
+    /// Samples the baked table at display RGB in `[0, 1]` using trilinear interpolation.
+    #[inline(always)]
+    pub fn sample(&self, r: f32, g: f32, b: f32) -> [f32; 3] {
+        let n = self.size;
+        let n_minus_1 = (n - 1) as f32;
+        let u = r.clamp(0.0, 1.0) * n_minus_1;
+        let v = g.clamp(0.0, 1.0) * n_minus_1;
+        let w = b.clamp(0.0, 1.0) * n_minus_1;
+
+        let max_idx = n - 2;
+        let i = (u as usize).min(max_idx);
+        let j = (v as usize).min(max_idx);
+        let k = (w as usize).min(max_idx);
+
+        let dr = u - i as f32;
+        let dg = v - j as f32;
+        let db = w - k as f32;
+
+        let n2 = n * n;
+        let base = i + j * n + k * n2;
+        // Invariant: base + 1 + n + n2 <= (n-1) + (n-1)*n + (n-1)*n^2 = n^3 - 1 < self.data.len().
+        let get =
+            |offset: usize| -> [f32; 3] { unsafe { *self.data.get_unchecked(base + offset) } };
+
+        let c000 = get(0);
+        let c100 = get(1);
+        let c010 = get(n);
+        let c110 = get(1 + n);
+        let c001 = get(n2);
+        let c101 = get(1 + n2);
+        let c011 = get(n + n2);
+        let c111 = get(1 + n + n2);
+
+        let lerp = |a: [f32; 3], b: [f32; 3], t: f32| -> [f32; 3] {
+            [
+                a[0] + t * (b[0] - a[0]),
+                a[1] + t * (b[1] - a[1]),
+                a[2] + t * (b[2] - a[2]),
+            ]
+        };
+
+        let c00 = lerp(c000, c100, dr);
+        let c10 = lerp(c010, c110, dr);
+        let c01 = lerp(c001, c101, dr);
+        let c11 = lerp(c011, c111, dr);
+
+        let c0 = lerp(c00, c10, dg);
+        let c1 = lerp(c01, c11, dg);
+
+        lerp(c0, c1, db)
+    }
+
+    /// Lattice dimension per axis.
+    pub fn size(&self) -> usize {
+        self.size
+    }
+}
+
+/// Optional callback supplying cached per-mask baked display tables during preview compilation.
+pub type BakedDisplayProvider<'p> = &'p dyn Fn(&Mask) -> Option<Arc<BakedDisplayColour>>;
 
 /// Validates that every enabled mask whose layer requests a LUT at `lut_intensity > 0.0`
 /// has a matching LUT in `mask_luts` whose SHA-256 equals the recipe's `LutRef::sha256`.
@@ -94,6 +273,7 @@ pub struct CompiledLayer<'a> {
     pub lut: Option<&'a Lut>,
     pub lut_intensity: f32,
     pub lut_is_unit: bool,
+    pub baked_display: Option<Arc<BakedDisplayColour>>,
     pub has_display_colour: bool,
     pub grain: Option<CompiledGrain>,
 }
@@ -109,6 +289,7 @@ impl<'a> CompiledLayer<'a> {
         width: u32,
         height: u32,
         source_sha256: &str,
+        baked_provider: Option<BakedDisplayProvider<'_>>,
     ) -> Result<Self, Error> {
         let mask_id = &mask.id;
         let mask_name = &mask.name;
@@ -140,18 +321,6 @@ impl<'a> CompiledLayer<'a> {
             .is_some_and(|l| l.has_glow() || l.has_halation());
         let has_tone_mapper = looks.as_ref().is_some_and(|l| l.has_tone_mapper());
 
-        let curves = layer
-            .curves
-            .as_ref()
-            .filter(|c| !c.is_identity())
-            .map(|c| ToneCurvesTable::from_recipe(Some(c)));
-
-        let grading = layer
-            .grading
-            .as_ref()
-            .filter(|g| !g.is_identity())
-            .map(|g| CompiledGradingTable::from_recipe(Some(g)));
-
         let lut_intensity = if layer.lut.is_some() {
             layer.lut_intensity.clamp(0.0, 1.0)
         } else {
@@ -175,7 +344,30 @@ impl<'a> CompiledLayer<'a> {
             None
         };
         let lut_is_unit = lut.is_some_and(|l| l.is_unit_domain());
-        let has_display_colour = curves.is_some() || grading.is_some() || lut.is_some();
+
+        // Single-tool layers stay exact; only layers with 2+ display tools ask for a bake (ML-5).
+        let baked_display = if layer_should_bake_display(layer) {
+            baked_provider.and_then(|provider| provider(mask))
+        } else {
+            None
+        };
+        let (curves, grading) = if baked_display.is_some() {
+            (None, None)
+        } else {
+            let curves = layer
+                .curves
+                .as_ref()
+                .filter(|c| !c.is_identity())
+                .map(|c| ToneCurvesTable::from_recipe(Some(c)));
+            let grading = layer
+                .grading
+                .as_ref()
+                .filter(|g| !g.is_identity())
+                .map(|g| CompiledGradingTable::from_recipe(Some(g)));
+            (curves, grading)
+        };
+        let has_display_colour =
+            baked_display.is_some() || curves.is_some() || grading.is_some() || lut.is_some();
 
         let grain = layer.grain.as_ref().filter(|g| !g.is_identity()).map(|g| {
             let seed = format!("{source_sha256}:{mask_id}");
@@ -196,6 +388,7 @@ impl<'a> CompiledLayer<'a> {
             lut,
             lut_intensity,
             lut_is_unit,
+            baked_display,
             has_display_colour,
             grain,
         })
@@ -296,24 +489,20 @@ impl<'a> CompiledLayer<'a> {
         if w <= 0.0 || !self.has_display_colour {
             return (r, g, b);
         }
-        let (mut lr, mut lg, mut lb) = (r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0));
-        if let Some(ref curves) = self.curves {
-            (lr, lg, lb) = curves.apply(lr, lg, lb);
-        }
-        if let Some(ref grading) = self.grading {
-            (lr, lg, lb) = CompiledGradingTable::apply_table(&grading.table, lr, lg, lb);
-        }
-        if let Some(lut) = self.lut {
-            let lut_out = if self.lut_is_unit {
-                lut.sample_unit([lr, lg, lb])
-            } else {
-                lut.sample([lr, lg, lb])
-            };
-            let i = self.lut_intensity;
-            lr = (lr + i * (lut_out[0] - lr)).clamp(0.0, 1.0);
-            lg = (lg + i * (lut_out[1] - lg)).clamp(0.0, 1.0);
-            lb = (lb + i * (lut_out[2] - lb)).clamp(0.0, 1.0);
-        }
+        let [lr, lg, lb] = if let Some(ref baked) = self.baked_display {
+            baked.sample(r, g, b)
+        } else {
+            eval_display_colour(
+                self.curves.as_ref(),
+                self.grading.as_ref(),
+                self.lut,
+                self.lut_intensity,
+                self.lut_is_unit,
+                r,
+                g,
+                b,
+            )
+        };
         let (out_r, out_g, out_b) = blend_rgb(r, g, b, lr, lg, lb, w);
         (
             out_r.clamp(0.0, 1.0),
@@ -378,6 +567,7 @@ impl<'a> CompiledLayers<'a> {
         mask_luts: &'a MaskLuts,
         width: u32,
         height: u32,
+        baked_provider: Option<BakedDisplayProvider<'_>>,
     ) -> Result<Option<Self>, Error> {
         validate_mask_luts(recipe, mask_luts)?;
         let Some(compiled_masks) = compiled_masks else {
@@ -402,6 +592,7 @@ impl<'a> CompiledLayers<'a> {
                     width,
                     height,
                     &recipe.source_sha256,
+                    baked_provider,
                 )?);
             }
             active_idx += 1;

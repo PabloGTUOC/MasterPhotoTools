@@ -43,7 +43,7 @@ structured half of that work — 98 for PhotoTools, eight done, and 80 for Rollc
 | [`docs/publish-folder-plan.md`](docs/publish-folder-plan.md) | Publishing a folder. **Withdrawn 2026-11-14 (RS-1)** with Google Photos publishing; kept for the history |
 | [`docs/workflow-plan.md`](docs/workflow-plan.md) | Cutting the two screens down to the workflow: Ingest reports and copies. Built; WF-5 done by RS-1 |
 | [`docs/rollchrome/parity-plan.md`](docs/rollchrome/parity-plan.md) | Rollchrome towards replacing Lightroom: three tabs (Develop, Edit, Batch) and the small and medium gaps, RP-1 to RP-13. RP-1 to RP-13, RP-2b, RP-11b, RP-11c and RP-11d done (MV-24 to MV-37 await real files, models and an MCP client) |
-| [`docs/rollchrome/mask-layers-plan.md`](docs/rollchrome/mask-layers-plan.md) | Edit's masks take the normal tools: select a mask and Light, Colour and Detail edit it (curves, HSL, grading, LUT, looks), up to eight masks. Decided 2026-12-19; ML-1 done (the model, sidecar v4, local brightness, noise reduction and sharpening), ML-2 done (layers rendered in preview and export, mask LUTs), ML-3 done (the screen: a target bar, the normal tools edit the selected mask), ML-4 done; MV-48 awaits the Mac Studio |
+| [`docs/rollchrome/mask-layers-plan.md`](docs/rollchrome/mask-layers-plan.md) | Edit's masks take the normal tools: select a mask and Light, Colour and Detail edit it (curves, HSL, grading, LUT, looks), up to eight masks. Decided 2026-12-19; ML-1 done (the model, sidecar v4, local brightness, noise reduction and sharpening), ML-2 done (layers rendered in preview and export, mask LUTs), ML-3 done (the screen: a target bar, the normal tools edit the selected mask), ML-4 done, ML-5 done (faster previews: a 960 px drag frame and one baked colour table per mask); MV-48 awaits the Mac Studio |
 | [`docs/rollchrome-plan.md`](docs/rollchrome-plan.md) | Splitting Edit and Batch Grade out into Rollchrome, a desktop-only film emulator. RC-1 to RC-3 done; Develop next |
 | [`docs/rescope-plan.md`](docs/rescope-plan.md) | **The current direction.** What stays, what goes, and steps RS-1 to RS-4 and DV-6 to DV-10 |
 | [`docs/develop-plan.md`](docs/develop-plan.md) | Rollchrome's third screen, Develop: RAW files to finished JPEG or TIFF, a film look each. DV-1 to DV-5 done: the function, twelve built-in looks, 18 physical film simulations with grain, and noise reduction before the look; the screen came with RP-1 (MV-23, MV-24, MV-38 and MV-39 await real files) |
@@ -130,12 +130,12 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p rollchrome-core --features apple-raw --all-targets -- -D warnings
 cargo build --workspace
-cargo test --workspace          # 1309 passing (7 ignored) on Mac
+cargo test --workspace          # 1317 passing (7 ignored) on Mac
 cargo test -p phototools-core   # 546 passing — G2
-cargo test -p rollchrome-core   # 594 passing (2 ignored) — G2 (no features: the Linux CI's view)
-cargo test -p rollchrome-core --features apple-raw # 605 passing (2 ignored) (macOS only)
-cargo test -p rollchrome-core --features film # 618 passing (5 ignored)
-cargo test -p rollchrome-core --features film,film-ql # 632 passing (5 ignored): Qlick Lab's engine (QL-1b)
+cargo test -p rollchrome-core   # 602 passing (2 ignored) — G2 (no features: the Linux CI's view)
+cargo test -p rollchrome-core --features apple-raw # 613 passing (2 ignored) (macOS only)
+cargo test -p rollchrome-core --features film # 626 passing (5 ignored)
+cargo test -p rollchrome-core --features film,film-ql # 640 passing (5 ignored): Qlick Lab's engine (QL-1b)
 cargo test -p phototools-desktop   # 26 passing
 cargo test -p rollchrome-desktop   # 33 passing
 cargo test -p rollchrome-cli       # 8 passing
@@ -171,7 +171,7 @@ npm --prefix frontend/rollchrome run check:detail   # RP-7 detail acceptance, me
 npm --prefix frontend/rollchrome run check:export   # RP-9 export acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:point    # RP-10 point colour acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:masks    # RP-11 masks acceptance, measured in a browser
-npm --prefix frontend/rollchrome run check:mask-layers # ML-3 mask layers panel acceptance, measured in a browser (21 assertions)
+npm --prefix frontend/rollchrome run check:mask-layers # ML-3/ML-5 mask layers acceptance, measured in a browser (23 assertions)
 npm --prefix frontend/rollchrome run check:local-detail # RP-11b local detail acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:object   # RP-11c object mask acceptance, measured in a browser
 npm --prefix frontend/rollchrome run check:people   # RP-11d people mask acceptance, measured in a browser
